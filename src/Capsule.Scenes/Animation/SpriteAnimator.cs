@@ -57,6 +57,20 @@ public sealed class SpriteAnimator : Component
     private string[] _pending = new string[InitialEvents];
     private int _pendingCount;
 
+    /// <summary>Raised on the step that spends a non-looping clip's last tick, as <see cref="IsFinished"/> turns true.</summary>
+    /// <remarks>
+    /// A clip chained by <see cref="Play(SpriteClip, SpriteClip, bool)"/> raises it only as the clip after it finishes. A
+    /// play that lands finished raises nothing. <see cref="RemovesEntityWhenFinished"/> reads <see cref="IsFinished"/>
+    /// after the handlers return, and a handler that starts another clip from a tick it hasn't finished keeps the entity.
+    /// </remarks>
+    /// <example>
+    /// A burst that hides as its clip ends:
+    /// <code>
+    /// _animator.Finished += () => _burst.Visible = false;
+    /// </code>
+    /// </example>
+    public event Action? Finished;
+
     /// <summary>The clip playing, or null until one is played.</summary>
     public SpriteClip? Clip { get; private set; }
 
@@ -400,6 +414,7 @@ public sealed class SpriteAnimator : Component
         }
 
         int drawn = _playback.FrameIndex;
+        bool wasFinished = _playback.IsFinished;
         Advance(clip, ticks);
 
         // Only a new frame is written. Writing re-reads the frame's sockets and boxes.
@@ -416,6 +431,10 @@ public sealed class SpriteAnimator : Component
             _clock.DropCarry();
             Report(then.EventsAt(0), ref _readable, ref _readableCount);
             Write(then.Frames[0]);
+        }
+        else if (_playback.IsFinished && !wasFinished)
+        {
+            Finished?.Invoke();
         }
 
         if (RemovesEntityWhenFinished && _playback.IsFinished)

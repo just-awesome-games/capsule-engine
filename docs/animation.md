@@ -88,6 +88,13 @@ finishes:
 _animator.Play(CapsuleAssets.Sprites.DoorSheet.Clips.Opening, then: CapsuleAssets.Sprites.DoorSheet.Clips.Open);
 ```
 
+A component that ends with a clip subscribes to `Finished`, raised on the step a clip that doesn't loop ends. A clip
+chained with `then:` hands over without raising it, and the clip after it raises it if that one ends:
+
+```csharp
+_animator.Finished += () => _burst.Visible = false;
+```
+
 ## Variants and layers
 
 A sheet naming its base sheet in `"variantOf"` redraws each base frame from its own texture, and a frame

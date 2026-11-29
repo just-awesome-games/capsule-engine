@@ -211,6 +211,46 @@ public sealed class SpriteAnimatorPlaybackTests
         Assert.Throws<ArgumentException>(() => animator.Play(Walk, then: Land));
     }
 
+    // Land swaps to Shoot on step 3. Shoot's frames hold four ticks and one, and it finishes on step 8, once.
+    [Fact]
+    public void Finished_IsRaisedOnce_OnTheStepTheLastClipOfAChainFinishes()
+    {
+        (_, SpriteAnimator animator, SimulationHost run) = Animating();
+        int raised = 0;
+        animator.Finished += () => raised++;
+
+        animator.Play(Land, then: Shoot);
+
+        Assert.Equal([0, 0, 0, 0, 0, 0, 0, 1, 1, 1], AfterEachStep(run, 10, () => raised));
+    }
+
+    [Fact]
+    public void APlayThatLandsFinished_RaisesNoFinished()
+    {
+        (_, SpriteAnimator animator, SimulationHost run) = Animating();
+        bool raised = false;
+        animator.Finished += () => raised = true;
+
+        animator.Play(Land, atTick: 2);
+        run.Step(3);
+
+        Assert.True(animator.IsFinished);
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void AFinishedHandlerThatPlaysAnotherClip_KeepsAnEntityThatRemovesItselfWhenFinished()
+    {
+        Animated effect = new(onStart: Land) { Animator = { RemovesEntityWhenFinished = true } };
+        effect.Animator.Finished += () => effect.Animator.Play(Walk);
+        SimulationHost run = SceneFixtures.Simulate(effect);
+
+        run.Step(4);
+
+        Assert.Same(effect, Assert.Single(run.Simulation.Scene.Entities.ToArray()));
+        Assert.Same(Walk, effect.Animator.Clip);
+    }
+
     // Plays Blink on an entity out of the scene and adds it, on its own first step.
     private sealed class Spawner(Animated spawned) : Entity(System.Numerics.Vector2.Zero)
     {
