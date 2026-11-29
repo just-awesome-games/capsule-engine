@@ -25,7 +25,8 @@ the default rate.
 | Any value stepped through keys, such as a palette row or a flag | `ValueClip<T>` played by `ValueAnimator<T>` |
 | Keys blended linearly | `ValueClip.Linear`, for `float`, `Vector2`, `Vector4` and `ColorRgba` |
 | Keys authored as data | A `*.clip.json` value clip |
-| A value eased from 0 to 1 over steps | `Tween`, with an `Ease` and a `LoopMode` |
+| A value eased from where it stands to a target, such as a fade | `ValueTween<T>`, raising `Finished` |
+| A progress eased from 0 to 1 over steps, looped or sought | `Tween`, with an `Ease` and a `LoopMode` |
 | An ease applied to a progress of your own | `Easing.Apply` |
 | A value or a colour over a normalised time | `Curve`, `Gradient` |
 | A delay or a cooldown with no value to read | `Countdown` |
@@ -131,6 +132,22 @@ and its last key holds unless the clip loops back to the first. A type that does
 `"blend"` is `"step"` unless the file sets `"linear"`, and `"loop"` is false unless set.
 
 ## Tweens and timers
+
+A `ValueTween<T>` on an entity eases a `float`, `Vector2`, `Vector4` or `ColorRgba` from where it stands to a
+target and hands each value to a setter. It steps late, and a run a press starts shows its first tick on that press's
+step. It raises `Finished` on the step it lands:
+
+```csharp
+_fade = Add(new ValueTween<float>(alpha => _panel.Tint = ColorRgba.White with { A = (byte)(alpha * 255f) }));
+_fade.Finished += Arrived;
+```
+
+```csharp
+_fade.To(1f, 12, Ease.OutCubic);
+```
+
+Two values that move together are two tweens. A run that follows another starts from `Finished`, or from a routine
+that awaits `Wait.Until(_fade, static fade => !fade.IsRunning)`.
 
 Nothing raises a completion signal for a `Tween`, a `Countdown` or a `Sequence`. The owner that steps one
 reads `JustFinished`, `IsFinished` or `IsRunning` in its step:

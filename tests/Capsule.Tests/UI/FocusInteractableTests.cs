@@ -63,6 +63,37 @@ public sealed class FocusInteractableTests
         Assert.Equal(1, menu.FocusedIndex);
     }
 
+    // A panel that has eased in turns its navigator on in a late step, after the navigator has read that step. The
+    // next step's press is the player's first, and moves.
+    [Fact]
+    public void InteractableTurningTrueInALateStep_ReadsTheNextStepsPress()
+    {
+        using Menu menu = Column().Open();
+        menu.Navigator.Interactable = false;
+        menu.Navigator.Entity!.Add(new LateArming(menu.Navigator));
+
+        menu.Rest();
+        menu.Tap(Key.Down);
+
+        Assert.Equal(1, menu.FocusedIndex);
+    }
+
+    // Turned off and on again between two of its steps, it reads no step as frozen, and a direction held through that
+    // starts its repeat over.
+    [Fact]
+    public void InteractableTurnedOffAndOnBetweenSteps_StartsAHeldRepeatOver()
+    {
+        using Menu menu = Triple().Open();
+        menu.Navigator.RepeatDelay = 4;
+        menu.Hold(Key.Down).Rest().Rest();
+
+        menu.Navigator.Interactable = false;
+        menu.Navigator.Interactable = true;
+        menu.Rest().Rest();
+
+        Assert.Equal(1, menu.FocusedIndex);
+    }
+
     // Cancel comes after the step's move, and an empty menu can still be backed out of. A capture that
     // owns the input keeps it, as it does every other action.
     [Fact]
@@ -99,6 +130,11 @@ public sealed class FocusInteractableTests
         menu.Rest().Tap(Key.Right, Key.Escape);
 
         Assert.Equal(["adjusted 0 1"], menu.Log);
+    }
+
+    private sealed class LateArming(FocusNavigator navigator) : Component
+    {
+        protected internal override void OnLateStep(in StepContext context) => navigator.Interactable = true;
     }
 
     // Sits where a menu item would. It steps before the navigator, and arms Interactable on the

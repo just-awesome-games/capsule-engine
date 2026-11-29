@@ -206,6 +206,26 @@ public sealed class FocusPointerTests
         Assert.Equal(["adjusted 0 1"], menu.Log);
     }
 
+    // A handler that turns the navigator off and on again drops the rest of its step, and a part notch turned with it
+    // is not carried into the next.
+    [Fact]
+    public void AHandlerTogglingTheNavigator_DropsThatStepsPartNotch()
+    {
+        using Menu menu = Column();
+        menu.At(0).Adjusts = Axis.Horizontal;
+        menu.At(0).Adjusted += _ =>
+        {
+            menu.Navigator.Interactable = false;
+            menu.Navigator.Interactable = true;
+        };
+
+        menu.Open().Pointer(InFirst).Wheel(0.5f, Key.Right);
+        Assert.Equal(["adjusted 0 1"], menu.Log);
+
+        menu.Wheel(0.5f);
+        Assert.Empty(menu.Log);
+    }
+
     // A list scrolled under a resting pointer must not have a slider it passes grab the wheel.
     [Fact]
     public void TheWheelOverAnAdjustingItemWithoutTheFocus_DoesNothing()

@@ -139,7 +139,7 @@ public static class ValueClip
             Guard.Finite(value, nameof(keys));
         }
 
-        return new ValueClip<float>(keys, loop, static (from, to, t) => from == to ? from : (from * (1f - t)) + (to * t), static (a, b) => a == b);
+        return new ValueClip<float>(keys, loop, LinearBlend<float>.Blend, LinearBlend<float>.Same);
     }
 
     /// <summary>Creates a clip of vectors blending linearly between copies of <paramref name="keys"/>.</summary>
@@ -150,7 +150,7 @@ public static class ValueClip
             Guard.Finite(value, nameof(keys));
         }
 
-        return new ValueClip<Vector2>(keys, loop, static (from, to, t) => from == to ? from : (from * (1f - t)) + (to * t), static (a, b) => a == b);
+        return new ValueClip<Vector2>(keys, loop, LinearBlend<Vector2>.Blend, LinearBlend<Vector2>.Same);
     }
 
     /// <summary>Creates a clip of four-component vectors blending linearly between copies of <paramref name="keys"/>.</summary>
@@ -161,10 +161,10 @@ public static class ValueClip
             Guard.Finite(value, nameof(keys));
         }
 
-        return new ValueClip<Vector4>(keys, loop, static (from, to, t) => from == to ? from : (from * (1f - t)) + (to * t), static (a, b) => a == b);
+        return new ValueClip<Vector4>(keys, loop, LinearBlend<Vector4>.Blend, LinearBlend<Vector4>.Same);
     }
 
     /// <summary>Creates a clip of colours blending between copies of <paramref name="keys"/> through <see cref="ColorRgba.Lerp"/>.</summary>
     public static ValueClip<ColorRgba> Linear(ReadOnlySpan<(ColorRgba Value, int Ticks)> keys, bool loop = false) =>
-        new(keys, loop, ColorRgba.Lerp, static (a, b) => a == b);
+        new(keys, loop, LinearBlend<ColorRgba>.Blend, LinearBlend<ColorRgba>.Same);
 }

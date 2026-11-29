@@ -301,6 +301,9 @@ internal static class FocusFixtures
         /// <summary>Steps with the wheel turned <paramref name="notches"/> on each axis, positive right and away from the user.</summary>
         internal Menu Wheel(Vector2 notches) => Advance(_held.WithScroll(notches));
 
+        /// <summary>Steps with <paramref name="key"/> tapped and the vertical wheel turned <paramref name="notches"/> together.</summary>
+        internal Menu Wheel(float notches, Key key) => Advance(_held.With(key).WithScroll(new Vector2(0f, notches)));
+
         /// <summary>Steps with nothing new: the held state exactly as it stands.</summary>
         internal Menu Rest() => Advance(_held);
 

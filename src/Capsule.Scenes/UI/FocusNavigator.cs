@@ -49,9 +49,9 @@ public sealed class FocusNavigator : Component
     private bool _started;
     private bool _raising;
 
-    // Set by the Interactable setter on a false-to-true transition, and cleared by the next OnStep,
-    // whose read this navigator then skips.
-    private bool _justTurnedInteractable;
+    // The tick of the step on which Interactable last turned true, which this navigator reads nothing of. It is null
+    // when it turned true between steps, and the next step reads.
+    private long? _turnedInteractableOn;
 
     // Set when Leave drops the focused item, and cleared by every Move. The item may be live again
     // elsewhere before the next step, and the step repairs the focus all the same.
@@ -103,13 +103,21 @@ public sealed class FocusNavigator : Component
     /// Whether this navigator reads input, true by default. False holds the focus where it is and
     /// ignores every action and the pointer, as a menu does while a rebinding prompt owns the input.
     /// </summary>
-    /// <remarks>The step on which it turns true reads nothing either.</remarks>
+    /// <remarks>The step on which it turns true reads nothing either. Turned true after this navigator's step or between steps, it reads the next.</remarks>
     public bool Interactable
     {
         get;
         set
         {
-            _justTurnedInteractable |= value && !field;
+            // A gesture held from before it turned false starts over, even when no step of its own fell between.
+            if (value && !field)
+            {
+                _turnedInteractableOn = Entity?.SceneOrNull?.SteppingTick;
+                _repeat = default;
+                _dragging = null;
+                _notches = 0f;
+            }
+
             field = value;
         }
     } = true;
@@ -319,10 +327,7 @@ public sealed class FocusNavigator : Component
     /// </remarks>
     protected internal override void OnStep(in StepContext context)
     {
-        bool justTurnedInteractable = _justTurnedInteractable;
-        _justTurnedInteractable = false;
-
-        if (!Interactable || justTurnedInteractable)
+        if (!Reading)
         {
             _repeat = default;
             _dragging = null;
@@ -481,7 +486,8 @@ public sealed class FocusNavigator : Component
             return;
         }
 
-        if (Focused is not { Adjusts: { } axis } item || !Live(item) || item.Entity is not ScreenEntity ||
+        // A handler earlier in the step may have stopped this navigator reading, and the turn is dropped with the rest.
+        if (!Reading || Focused is not { Adjusts: { } axis } item || !Live(item) || item.Entity is not ScreenEntity ||
             !item.Bounds.Contains(input.Pointer) || !ClipRect.Admits(item.Entity, input.Pointer))
         {
             _notches = 0f;
@@ -553,7 +559,7 @@ public sealed class FocusNavigator : Component
 
     // A handler earlier in the step may have turned Interactable off, or off and on again, and either
     // way the step's cancel and drag are dropped.
-    private bool Reading => Interactable && !_justTurnedInteractable;
+    private bool Reading => Interactable && (_turnedInteractableOn is not { } turned || turned != Entity?.SceneOrNull?.SteppingTick);
 
     private void Cancel(InputState input)
     {
