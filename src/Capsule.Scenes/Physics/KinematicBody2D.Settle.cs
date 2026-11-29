@@ -9,21 +9,42 @@ namespace Capsule.Physics;
 public sealed partial class KinematicBody2D
 {
     // Where the body's sweeps start, the entity's place raised by the sink. A position the game set
-    // itself clears the sink.
-    private Vector2 Swept(Entity entity)
-    {
-        if (_sink == 0f)
-        {
-            return entity.WorldPosition;
-        }
+    // itself takes the sink that lifts the box clear of a floor it stands in, found against `blocking`.
+    private Vector2 Swept(Entity entity) => Swept(entity, Filter);
 
-        if (entity.Position != _written)
+    private Vector2 Swept(Entity entity, CollisionFilter blocking)
+    {
+        if (entity.Position != _written || (_placedWith is { } placed && placed != blocking))
         {
-            _sink = 0f;
-            return entity.WorldPosition;
+            _written = entity.Position;
+            _placedWith = blocking;
+            _sink = RestsOnCenter && _mode == BodyMode.Grounded ? Placed(entity.WorldPosition, blocking) : 0f;
         }
 
         return entity.WorldPosition - new Vector2(0f, _sink);
+    }
+
+    // The sink of an entity the game put at `pose`. A pose with the box in a floor, such as one standing on
+    // flat ground with a corner over the foot of a slope, sweeps from where the box comes down onto that
+    // floor, at most the allowance higher. A one-way floor never holds a box in it, and anything else in
+    // the box leaves it where it was put.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private float Placed(Vector2 pose, CollisionFilter blocking)
+    {
+        CollisionWorld2D world = _collider.World!;
+        Shape2D shape = world.ShapeOf(_collider.Handle);
+        float allowance = (shape.Bounds.Max.X - shape.Bounds.Min.X) * 0.5f * _floorTan;
+        Vector2 drop = -Up * allowance;
+        if (!world.ShapeCast(shape, pose - drop, drop, blocking, out ShapeCastHit2D floor, _collider.Handle)
+            || !IsFloor(floor.Normal)
+            || floor.Fraction == 0f
+            || world.IsOneWay(floor.Target))
+        {
+            return 0f;
+        }
+
+        float sink = (allowance * (1f - floor.Fraction)) + CollisionTolerance.LinearSlop;
+        return sink > 2f * CollisionTolerance.LinearSlop ? sink : 0f;
     }
 
     // Takes the sink out of a move that leaves the floor. A rise lifts the entity through the sink

@@ -482,7 +482,8 @@ public sealed partial class CollisionWorld2D
 
     // The first live edge of an edge cell the ray crosses inwards. A ray travelling along an edge or away
     // from it cannot cross it, which makes an edge one-sided. A ray starting inside a solid polygon hits
-    // at 0 on its nearest edge, as a ray starting inside a box does.
+    // at 0 on its nearest live edge, as a ray starting inside a box does. A start on an edge a neighbour
+    // covers, such as the seam between two slope cells, is inside, or it would be inside neither cell.
     private static bool FirstEdgeCrossed(
         CollisionGrid2D grid,
         int x,
@@ -501,7 +502,7 @@ public sealed partial class CollisionWorld2D
         ReadOnlySpan<CellEdge2D> edges = grid.EdgesAt(x, y);
         Vector2 corner = grid.CellCorner(x, y);
 
-        if ((state & CellState2D.OneWay) == 0 && Inside(edges, origin - corner, out normal))
+        if ((state & CellState2D.OneWay) == 0 && Inside(grid, x, y, state, edges, origin - corner, filter, admitsEvery, out normal))
         {
             return true;
         }
@@ -533,8 +534,18 @@ public sealed partial class CollisionWorld2D
         return true;
     }
 
-    // Whether a cell-space point lies strictly inside a solid polygon, and the normal of its nearest edge.
-    private static bool Inside(ReadOnlySpan<CellEdge2D> edges, Vector2 point, out Vector2 normal)
+    // Whether a cell-space point lies inside a solid polygon, strictly within its live edges and up to its
+    // culled ones, and the normal of its nearest live edge.
+    private static bool Inside(
+        CollisionGrid2D grid,
+        int x,
+        int y,
+        CellState2D state,
+        ReadOnlySpan<CellEdge2D> edges,
+        Vector2 point,
+        CollisionFilter filter,
+        bool admitsEvery,
+        out Vector2 normal)
     {
         normal = Vector2.Zero;
         float nearest = float.NegativeInfinity;
@@ -542,13 +553,20 @@ public sealed partial class CollisionWorld2D
         foreach (CellEdge2D edge in edges)
         {
             float outside = Vector2.Dot(point - edge.Start, edge.Normal);
-            if (outside >= 0f)
+            if (outside > 0f)
             {
                 normal = Vector2.Zero;
                 return false;
             }
 
-            if (outside > nearest)
+            bool live = grid.EdgeLive(x, y, state, edge, filter, admitsEvery);
+            if (outside == 0f && live)
+            {
+                normal = Vector2.Zero;
+                return false;
+            }
+
+            if (live && outside > nearest)
             {
                 nearest = outside;
                 normal = edge.Normal;

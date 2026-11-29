@@ -9,13 +9,13 @@ namespace Capsule.Tests.Physics;
 // below the pose it sweeps at the default MaxFloorAngle.
 public sealed class CenterRestTests
 {
-    private const float Speed = 2f;
+    internal const float Speed = 2f;
 
-    private const float Gravity = 0.5f;
+    internal const float Gravity = 0.5f;
 
-    private const float Edge = 8f;
+    internal const float Edge = 8f;
 
-    private const float Allowance = 4f;
+    internal const float Allowance = 4f;
 
     // A walk and a jump on a flat floor put a body at exactly the place it reaches with the mode off.
     [Fact]
@@ -299,33 +299,18 @@ public sealed class CenterRestTests
         Assert.Equal(reached[0], reached[1], CollisionFixtures.Tolerance);
     }
 
-    // A position the game sets clears the sink. The body then sweeps from where the game put it, and a
-    // ceiling 2 units above that place does not stop a 1.5 unit rise.
-    [Fact]
-    public void SettingThePosition_ClearsTheSink()
-    {
-        Scene scene = SceneFixtures.Terrain("........", "./......", "########").Started();
-        scene.Add(new Block([new(64f, 0f), new(128f, 0f), new(128f, 18f), new(64f, 18f)]));
-        SceneFixtures.Body body = Rest(scene, new Vector2(20f, 0f));
-        AssertOnCenterFloor(scene, body);
-
-        body.Position = new Vector2(96f, 20f);
-
-        Assert.False(body.Mover.TestMove(new Vector2(0f, -1.5f)));
-    }
-
     private static CollisionFilter Solid(Scene scene) => scene.Collision.CreateFilter("solid");
 
-    private static Vector2 Center(SceneFixtures.Body body) => body.Position + new Vector2(Edge / 2f, Edge);
+    internal static Vector2 Center(SceneFixtures.Body body) => body.Position + new Vector2(Edge / 2f, Edge);
 
-    private static void AssertOnCenterFloor(Scene scene, SceneFixtures.Body body, string layer = "solid")
+    internal static void AssertOnCenterFloor(Scene scene, SceneFixtures.Body body, string layer = "solid")
     {
         Assert.True(scene.Collision.Raycast(Center(body) - new Vector2(0f, 64f), Vector2.UnitY, 128f, scene.Collision.CreateFilter(layer), out RayHit2D ground));
         Assert.Equal(ground.Point.Y, Center(body).Y, CollisionTolerance.ContactSkin);
     }
 
     // Asserts the box, raised by `allowance`, overlaps nothing on `layer` by more than the tolerance.
-    private static void AssertClear(Scene scene, SceneFixtures.Body body, float allowance, string layer = "solid")
+    internal static void AssertClear(Scene scene, SceneFixtures.Body body, float allowance, string layer = "solid")
     {
         float inset = CollisionFixtures.Tolerance;
         Aabb2D box = CollisionFixtures.Box(body.Position.X + inset, body.Position.Y - allowance + inset, Edge - (2f * inset), Edge - (2f * inset));
@@ -334,7 +319,7 @@ public sealed class CenterRestTests
     }
 
     // Lands a grounded 8x8 body with RestsOnCenter, blocked by solid and wall, from where it starts.
-    private static SceneFixtures.Body Rest(Scene scene, Vector2 position, bool restsOnCenter = true) =>
+    internal static SceneFixtures.Body Rest(Scene scene, Vector2 position, bool restsOnCenter = true) =>
         CollisionFixtures.Grounded(
             scene,
             position,

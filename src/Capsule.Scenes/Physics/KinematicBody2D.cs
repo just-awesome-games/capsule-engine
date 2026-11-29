@@ -109,7 +109,9 @@ public sealed partial class KinematicBody2D : Component
     /// collider's width times the tangent of <see cref="MaxFloorAngle"/> below that pose. Walls, ceilings,
     /// <see cref="TestMove(Vector2)"/>, carries and shoves meet the swept pose. <see cref="FloorNormal"/>
     /// reports the floor under the center, and the translation a move returns includes any change in the
-    /// sink. Setting the entity's position directly clears the sink.
+    /// sink. An entity whose position the game sets with its box in a floor, such as one put on flat
+    /// ground with a corner over the foot of a slope, sweeps from where the box comes down onto that
+    /// floor, up to the allowance higher. A position set in the open clears the sink.
     /// <para>
     /// The entity never sinks over the edge of a ledge or a one-way floor. It keeps its height at a ledge
     /// until its whole box has left it, and stands on a ledge it steps up onto at once. A crest followed
@@ -171,8 +173,13 @@ public sealed partial class KinematicBody2D : Component
     // of the entity's box hangs lower. Zero when neither side is known.
     private float _restSide;
 
-    // The entity's local position as this body last wrote it. Any other position was set by the game.
-    private Vector2 _written;
+    // The entity's local position as this body last wrote or accounted for it, or null before the body
+    // first sweeps in a scene. Any other position was set by the game.
+    private Vector2? _written;
+
+    // The filter the sink of a position the game set was found against, or null once the body has moved
+    // itself. A move blocked by another filter finds that sink again.
+    private CollisionFilter? _placedWith;
 
     // The swept pose's floor normal from the last Move, which the next walk follows. FloorNormal reports
     // the floor under the center instead while the body rests on it.
@@ -582,7 +589,7 @@ public sealed partial class KinematicBody2D : Component
     private MoveResult2D Travel(CollisionWorld2D world, Entity entity, Vector2 translation, CollisionFilter blocking, bool through, out Vector2 centerNormal)
     {
         Shape2D shape = world.ShapeOf(_collider.Handle);
-        Vector2 origin = Swept(entity);
+        Vector2 origin = Swept(entity, blocking);
         float sunk = _sink;
         bool rests = RestsOnCenter && _mode == BodyMode.Grounded;
         bool rising = Vector2.Dot(translation, Up) > 0f;
@@ -1048,6 +1055,7 @@ public sealed partial class KinematicBody2D : Component
         {
             entity.Position += translation;
             _written = entity.Position;
+            _placedWith = null;
         }
         finally
         {
@@ -1159,6 +1167,8 @@ public sealed partial class KinematicBody2D : Component
         _sink = 0f;
         _restSide = 0f;
         _walkNormal = Vector2.Zero;
+        _written = null;
+        _placedWith = null;
     }
 
     // A hit landing at the end of a translation is recorded but stopped nothing. Only a contact of a

@@ -352,6 +352,13 @@ public sealed partial class CollisionWorld2D
     // Sets whether a one-way collider also blocks from the sides. Readers consult it only under one-way.
     internal void SetSolidSides(ColliderHandle handle, bool solidSides) => _slots[RequireShapeSlot(handle)].SolidSides = solidSides;
 
+    // Whether a target's top blocks only from above, solid sides or not.
+    internal bool IsOneWay(in CollisionTarget target)
+    {
+        ref ColliderSlot slot = ref _slots[RequireSlot(target.Collider)];
+        return slot.Grid is { } grid ? (grid.StateAt(target.CellX, target.CellY) & CellState2D.OneWay) != 0 : slot.OneWay;
+    }
+
     // Whether a target blocks only from above, as a one-way collider or cell without solid sides does.
     // No query meets its sides.
     internal bool IsTopOnly(in CollisionTarget target)

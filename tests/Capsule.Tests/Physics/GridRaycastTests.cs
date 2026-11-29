@@ -124,4 +124,31 @@ public sealed class GridRaycastTests
         Assert.Equal(new Vector2(16f, 16f), hit.Point);
         Assert.Equal((1, 1), (hit.Target.CellX, hit.Target.CellY));
     }
+
+    // Two 1:4 slope cells side by side share a seam their neighbour covers, which neither counts as a
+    // surface. A ray starting on that seam below the slopes is inside the terrain and meets it at once,
+    // naming the slope face as the nearest surface. Above the slopes it meets the face where it lies.
+    [Fact]
+    public void Raycast_StartingOnTheSeamOfTwoSlopeCells_IsInsideThemBelowTheirFace()
+    {
+        CollisionWorld2D world = new();
+        CollisionLayer solid = world.Layer(CollisionFixtures.Solid);
+        world.AddGrid(
+            CollisionFixtures.TileSize,
+            2,
+            1,
+            [1, 2],
+            [
+                new(null),
+                new(solid, Shape2D.Polygon([new(0f, 12f), new(16f, 8f), new(16f, 16f), new(0f, 16f)])),
+                new(solid, Shape2D.Polygon([new(0f, 8f), new(16f, 4f), new(16f, 16f), new(0f, 16f)])),
+            ]);
+
+        Assert.True(world.Raycast(new Vector2(16f, 12f), Vector2.UnitY, 8f, CollisionFilter.Everything, out RayHit2D inside));
+        Assert.Equal(0f, inside.Distance);
+        Assert.Equal(-0.97014254f, inside.Normal.Y, 1e-5f);
+
+        Assert.True(world.Raycast(new Vector2(16f, 4f), Vector2.UnitY, 8f, CollisionFilter.Everything, out RayHit2D above));
+        Assert.Equal(4f, above.Distance, 3);
+    }
 }
