@@ -7,29 +7,26 @@ namespace Capsule.Tests.Rendering;
 
 public sealed class LabelCaseTests
 {
-    // Every character the tests draw has a glyph of its own width. A measure tells the cases apart.
-    private const string Alphabet = "aAbBiIİıeEfFlLtTsShH []/=#cor0";
-
     [Theory]
     [InlineData(TextCase.AsWritten, "aB")]
     [InlineData(TextCase.Upper, "AB")]
     [InlineData(TextCase.Lower, "ab")]
     public void Case_ChangesWhatDraws_AndLeavesTheTextAsWritten(TextCase textCase, string drawn)
     {
-        Label label = new(Font(), "aB") { Case = textCase };
+        Label label = new(FontFixtures.AlphabetFont(), "aB") { Case = textCase };
 
         using SimulationHost host = FontFixtures.Shown(label);
         host.Step();
 
-        Assert.Equal(drawn, FontFixtures.Describe(host, Font(), Alphabet));
+        Assert.Equal(drawn, FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
         Assert.Equal("aB", label.Text);
     }
 
     [Fact]
     public void ACasedLabel_MeasuresAsItsCasedText()
     {
-        Label cased = new(Font(), "ab") { Case = TextCase.Upper };
-        Label written = new(Font(), "AB");
+        Label cased = new(FontFixtures.AlphabetFont(), "ab") { Case = TextCase.Upper };
+        Label written = new(FontFixtures.AlphabetFont(), "AB");
 
         using SimulationHost host = FontFixtures.Shown(cased);
         using SimulationHost other = FontFixtures.Shown(written);
@@ -40,12 +37,12 @@ public sealed class LabelCaseTests
     [Fact]
     public void ARichTextsTags_KeepTheirOwnCase()
     {
-        Label label = new(Font(), "[color=#ff0000]a[/color]b") { RichText = true, Case = TextCase.Upper };
+        Label label = new(FontFixtures.AlphabetFont(), "[color=#ff0000]a[/color]b") { RichText = true, Case = TextCase.Upper };
 
         using SimulationHost host = FontFixtures.Shown(label);
         host.Step();
 
-        Assert.Equal("AB", FontFixtures.Describe(host, Font(), Alphabet));
+        Assert.Equal("AB", FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
         Assert.Equal(new ColorRgba(255, 0, 0), host.Simulation.View.Sprites[0].Color);
     }
 
@@ -54,37 +51,37 @@ public sealed class LabelCaseTests
     [InlineData("tr", "İ")]
     public void EachCharacter_TakesTheActiveLanguagesRules(string? language, string drawn)
     {
-        Label label = new(Font(), "i") { Case = TextCase.Upper };
+        Label label = new(FontFixtures.AlphabetFont(), "i") { Case = TextCase.Upper };
 
         using SimulationHost host = FontFixtures.Shown(label, new Run { Language = language });
         host.Step();
 
-        Assert.Equal(drawn, FontFixtures.Describe(host, Font(), Alphabet));
+        Assert.Equal(drawn, FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
     }
 
     [Fact]
     public void AButtonsName_TakesTheCase()
     {
-        Label label = new(Font()) { Case = TextCase.Upper };
+        Label label = new(FontFixtures.AlphabetFont()) { Case = TextCase.Upper };
         label.SetText(Key.LeftShift);
 
         using SimulationHost host = FontFixtures.Shown(label);
         host.Step();
 
-        Assert.Equal("LEFT SHIFT", FontFixtures.Describe(host, Font(), Alphabet));
+        Assert.Equal("LEFT SHIFT", FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
     }
 
     [Fact]
     public void ACaseSetAfterTheFirstDraw_DrawsOnTheNext()
     {
-        Label label = new(Font(), "aB");
+        Label label = new(FontFixtures.AlphabetFont(), "aB");
 
         using SimulationHost host = FontFixtures.Shown(label);
         host.Step();
         label.Case = TextCase.Lower;
         host.Step();
 
-        Assert.Equal("ab", FontFixtures.Describe(host, Font(), Alphabet));
+        Assert.Equal("ab", FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
     }
 
     // "AB AB" is 53 pixels wide and "ab ab" 49. The 50-pixel box wraps only the capitals. A width measured in
@@ -94,7 +91,7 @@ public sealed class LabelCaseTests
     public void AMeasureInAnotherCase_LeavesTheLinesTheLaidOutCasesOwn()
     {
         TextInfo casing = CultureInfo.InvariantCulture.TextInfo;
-        BitmapFont font = Font();
+        BitmapFont font = FontFixtures.AlphabetFont();
         LabelLayout layout = new();
         LabelLayoutKey upper = new(1, font, 50, TextWrap.Word, HorizontalAlignment.Left, false, TextCase.Upper, casing, 0, null, 0, default);
 
@@ -103,12 +100,5 @@ public sealed class LabelCaseTests
         layout.Update("ab ab", in upper);
 
         Assert.Equal(2, layout.LineCount("ab ab"));
-    }
-
-    private static BitmapFont Font()
-    {
-        Glyph[] glyphs = [.. Alphabet.Select((c, index) => new Glyph(c, 0, new TextureRegion(index * 8, 0, 4 + (index % 3), 6), 0, 2, 5 + index))];
-
-        return new BitmapFont(FontFixtures.LineHeight, 8, [FontFixtures.Page], glyphs, []);
     }
 }

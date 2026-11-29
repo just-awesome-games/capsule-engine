@@ -46,6 +46,9 @@ public sealed class OptionsMenu : BoxContainer
     // The item a capture is listening for, or null while not capturing.
     private MenuItem? _listening;
 
+    // The language the switches' widths are held for.
+    private string? _widthsFor;
+
     public OptionsMenu()
         : base(Axis.Horizontal, Anchor.Center, Vector2.Zero)
     {
@@ -111,6 +114,7 @@ public sealed class OptionsMenu : BoxContainer
         _shake.Value = _settings.ShakeStrength;
         _rumble.Value = _settings.RumbleVolume;
         ShowDisplay();
+        HoldSwitchWidths();
         Run.Game.Music.Play(CapsuleAssets.Audio.Music.TitleSound);
     }
 
@@ -119,6 +123,12 @@ public sealed class OptionsMenu : BoxContainer
     /// <inheritdoc/>
     protected override void OnStep(in StepContext context)
     {
+        // A language request applies from the start of a step and is active by the time the menu steps.
+        if (!string.Equals(Run.Language, _widthsFor, StringComparison.Ordinal))
+        {
+            HoldSwitchWidths();
+        }
+
         if (_listening is not { } item)
         {
             return;
@@ -133,6 +143,19 @@ public sealed class OptionsMenu : BoxContainer
             Apply(item, (item == _jump ? _settings.Input.Jump : _settings.Input.Shoot).With(button));
             EndListening(item);
         }
+    }
+
+    // Each switch is as wide as its widest setting. The column holds still as the player flips one, in any language.
+    private void HoldSwitchWidths()
+    {
+        _widthsFor = Run.Language;
+        _fullscreen.HoldWidthFor(Run.GetText(CapsuleStrings.Options.Fullscreen), Run.GetText(CapsuleStrings.Options.Windowed));
+        _vsync.HoldWidthFor(
+            Run.GetText(CapsuleStrings.Options.Vsync, CapsuleStrings.Options.On),
+            Run.GetText(CapsuleStrings.Options.Vsync, CapsuleStrings.Options.Mailbox),
+            Run.GetText(CapsuleStrings.Options.Vsync, CapsuleStrings.Options.Off));
+        _lowLatency.HoldWidthFor(Run.GetText(CapsuleStrings.Options.LowLatency, CapsuleStrings.Options.On), Run.GetText(CapsuleStrings.Options.LowLatency, CapsuleStrings.Options.Off));
+        _integerScaling.HoldWidthFor(Run.GetText(CapsuleStrings.Options.IntegerScaling, CapsuleStrings.Options.On), Run.GetText(CapsuleStrings.Options.IntegerScaling, CapsuleStrings.Options.Off));
     }
 
     private void Listen(MenuItem item)

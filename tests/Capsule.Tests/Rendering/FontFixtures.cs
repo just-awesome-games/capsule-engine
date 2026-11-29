@@ -39,6 +39,16 @@ internal static class FontFixtures
     internal static BitmapFont Font() =>
         new(LineHeight, 8, [Page], [B, A, Emoji, Space], [AgainstB]);
 
+    // Every character a case or measure test draws. Each glyph has its own width, and a measure tells them apart.
+    internal const string Alphabet = "aAbBiIİıeEfFlLtTsShH []/=#cor0";
+
+    internal static BitmapFont AlphabetFont()
+    {
+        Glyph[] glyphs = [.. Alphabet.Select((c, index) => new Glyph(c, 0, new TextureRegion(index * 8, 0, 4 + (index % 3), 6), 0, 2, 5 + index))];
+
+        return new BitmapFont(LineHeight, 8, [Page], glyphs, []);
+    }
+
     // Each glyph a run of text lays out in font, with its pen and line.
     internal static (Glyph Glyph, int PenX, int Line)[] Placements(BitmapFont font, string text)
     {

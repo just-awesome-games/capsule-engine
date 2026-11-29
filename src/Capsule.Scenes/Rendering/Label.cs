@@ -83,6 +83,11 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     // The run laid out, built on the first draw or bounds read and kept until something it depends on changes.
     private LabelLayout? _layout;
 
+    // Lays out the texts Measure is given. It is apart from the drawn run, which a measure never evicts. Each measure
+    // takes a new version and always lays its text out.
+    private LabelLayout? _measured;
+    private int _measureVersion;
+
     /// <summary>The text to draw. Empty draws nothing.</summary>
     /// <remarks>
     /// A <c>\n</c> starts a new line, and a codepoint <see cref="Font"/> lacks draws its replacement
@@ -598,6 +603,29 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         }
     }
 
+    /// <summary>
+    /// The <see cref="ContentSize"/> this label would have if it showed <paramref name="text"/>, laid out with its
+    /// font, <see cref="Case"/>, wrap, markup and spacing in its box. It leaves the text it shows as it is.
+    /// </summary>
+    /// <remarks>
+    /// Case follows the run's active language, as a shown text's does. A label in no running scene cases by the
+    /// invariant rules. A label on no entity, whose content size reads zero, measures in its own <see cref="Size"/>
+    /// at a scale of one. A keyed text measures through <see cref="Run.GetText(TextKey)"/>.
+    /// </remarks>
+    /// <example>
+    /// A column as wide as the widest value it can show:
+    /// <code>
+    /// float widest = MathF.Max(value.Measure(Run.GetText(CapsuleStrings.Options.On)).X, value.Measure(Run.GetText(CapsuleStrings.Options.Off)).X);
+    /// </code>
+    /// </example>
+    public Vector2 Measure(ReadOnlySpan<char> text)
+    {
+        Vector2 scale = Entity is null ? Vector2.One : Vector2.Abs(RenderTransform.Scale);
+        LabelLayout layout = Laid(_measured ??= new LabelLayout(), text, ++_measureVersion, scale, ScreenEntity.Fill(Entity, Size), out _);
+
+        return layout.IsEmpty ? default : new Vector2(layout.Width, layout.Height);
+    }
+
     /// <inheritdoc/>
     protected internal override void CollectAssets(AssetCollection assets)
     {
@@ -663,10 +691,16 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     private LabelLayout Laid(Vector2 scale, Vector2 box, out Vector2 size)
     {
         Resolve();
+
+        return Laid(_layout ??= new LabelLayout(), _memory.Span, _textVersion, scale, box, out size);
+    }
+
+    private LabelLayout Laid(LabelLayout layout, ReadOnlySpan<char> text, int version, Vector2 scale, Vector2 box, out Vector2 size)
+    {
         size = box * scale;
 
         LabelLayoutKey key = new(
-            _textVersion,
+            version,
             Font,
             size.X > 0f ? TextBox.WrapWidth(size.X, scale.X) : -1,
             Wrap,
@@ -679,10 +713,9 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
             LineSpacing,
             !Exclusions.IsEmpty && Wrap == TextWrap.Word && VerticalAlignment == VerticalAlignment.Top && size.X > 0f ? Exclusions : default);
 
-        _layout ??= new LabelLayout();
-        _layout.Update(_memory.Span, in key);
+        layout.Update(text, in key);
 
-        return _layout;
+        return layout;
     }
 
     // Brings a keyed label's text up to its run's active language and, while it names a button, to the run's

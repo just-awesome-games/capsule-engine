@@ -93,6 +93,21 @@ public sealed class MenuItem : BoxContainer
     /// <summary>Shows <paramref name="text"/> inside the box with its placeholder filled by <paramref name="value"/>.</summary>
     public void SetCaption<T>(TextKey text, T value) => _caption.SetText(text, value);
 
+    /// <summary>
+    /// Holds the box at least as wide as the widest of <paramref name="captions"/> would make it. A column then keeps
+    /// its width as this item's caption changes between them.
+    /// </summary>
+    public void HoldWidthFor(params ReadOnlySpan<string> captions)
+    {
+        float widest = 0f;
+        foreach (string caption in captions)
+        {
+            widest = MathF.Max(widest, _caption.Measure(caption).X);
+        }
+
+        Size = new Vector2(MathF.Max(MinWidth, widest + HorizontalPadding + HorizontalPadding), BoxHeight);
+    }
+
     /// <summary>Whether the prompt after the caption shows. An item built with no prompt shows none.</summary>
     public bool ShowsPrompt
     {

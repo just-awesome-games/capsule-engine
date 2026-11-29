@@ -35,7 +35,7 @@ inner text follows the language as the outer one does. It takes no arguments of 
 A word whose form changes with its place in the sentence needs a whole text for each place.
 
 `Run.GetText` returns a text as a string in the active language, taking the arguments a label takes, for a
-log line, a platform call or a test. The string keeps that language after a switch. Text on screen belongs
+log line, a platform call, a test or a label's `Measure`. The string keeps that language after a switch. Text on screen belongs
 in a label, which follows the switch and allocates nothing.
 
 An array of texts is a list, as `"speech": ["Hello.", "Welcome back."]`. It declares a `TextList`,

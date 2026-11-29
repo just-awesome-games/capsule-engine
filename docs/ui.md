@@ -22,6 +22,7 @@ meter, a slider or a scroll bar is a few sprites the game sizes from a value, an
 | A menu | `FocusNavigator`, driven by the game's `FocusActions` |
 | A slider dragged by the pointer | `Focusable.Dragged`, which hands a `PointerDrag` |
 | A held direction that repeats | `FocusNavigator.RepeatDelay` and `RepeatInterval` |
+| A column as wide as the widest text it can show | `Label.Measure`, given `Run.GetText` for a keyed text |
 | A panel that fades or slides in and out | A `ValueTween<float>` on the panel ([`animation.md`](animation.md#tweens-and-timers)) |
 
 ## Layout
