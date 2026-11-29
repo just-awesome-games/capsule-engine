@@ -20,6 +20,7 @@ meter, a slider or a scroll bar is a few sprites the game sizes from a value, an
 | A panel, a fill or a caption | `NineSlice`, `ColorRect`, `Label` |
 | An item a menu can focus and press | `Focusable` |
 | A menu | `FocusNavigator`, driven by the game's `FocusActions` |
+| One response to any item's press or adjust, such as a menu's sound | `FocusNavigator.Pressed`, `SecondaryPressed` and `Adjusted` |
 | A slider dragged by the pointer | `Focusable.Dragged`, which hands a `PointerDrag` |
 | A held direction that repeats | `FocusNavigator.RepeatDelay` and `RepeatInterval` |
 | A column as wide as the widest text it can show | `Label.Measure`, given `Run.GetText` for a keyed text |

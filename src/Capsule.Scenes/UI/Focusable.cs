@@ -167,17 +167,9 @@ public sealed class Focusable(Vector2 size) : Component
         IsFocused = holder is not null;
     }
 
-    internal void Press(InputAction action, InputAction confirm)
-    {
-        if (action == confirm)
-        {
-            Pressed?.Invoke();
-        }
-        else
-        {
-            SecondaryPressed?.Invoke(action);
-        }
-    }
+    internal void Press() => Pressed?.Invoke();
+
+    internal void PressSecondary(InputAction action) => SecondaryPressed?.Invoke(action);
 
     internal void Adjust(int step) => Adjusted?.Invoke(step);
 

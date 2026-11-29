@@ -79,6 +79,19 @@ public sealed class FocusNavigator : Component
     /// </remarks>
     public event Action<Focusable>? FocusChanged;
 
+    /// <summary>Raised with the item <see cref="FocusActions.Confirm"/> pressed, after that item's <see cref="Focusable.Pressed"/>.</summary>
+    /// <remarks>
+    /// One handler here hears every item this navigator holds, including one added after it subscribed.
+    /// <see cref="SecondaryPressed"/> and <see cref="Adjusted"/> do the same.
+    /// </remarks>
+    public event Action<Focusable>? Pressed;
+
+    /// <summary>Raised with the item and the action when one of <see cref="FocusActions.Secondary"/> presses it, after that item's <see cref="Focusable.SecondaryPressed"/>.</summary>
+    public event Action<Focusable, InputAction>? SecondaryPressed;
+
+    /// <summary>Raised with the item and its step, +1 or -1, after that item's <see cref="Focusable.Adjusted"/>.</summary>
+    public event Action<Focusable, int>? Adjusted;
+
     /// <summary>
     /// Raised on the press edge of <see cref="FocusActions.Cancel"/>, after that step's focus move and
     /// press, at most once per step.
@@ -410,14 +423,14 @@ public sealed class FocusNavigator : Component
 
         if (adjusting is not null && Reading && ReferenceEquals(Focused, adjusting) && Live(adjusting))
         {
-            adjusting.Adjust(adjust);
+            Adjust(adjusting, adjust);
         }
 
         Wheel(input);
 
         if (pressing is { } action && Reading && Focused is { } pressed && Live(pressed))
         {
-            pressed.Press(action, _actions.Confirm);
+            Press(pressed, action);
         }
 
         if (_dragging is { } dragged)
@@ -504,7 +517,7 @@ public sealed class FocusNavigator : Component
 
         for (int i = 0; i < Math.Abs(whole) && Reading && ReferenceEquals(Focused, item) && Live(item); i++)
         {
-            item.Adjust(step);
+            Adjust(item, step);
         }
     }
 
@@ -885,6 +898,27 @@ public sealed class FocusNavigator : Component
         {
             _raising = false;
         }
+    }
+
+    // The item hears each of these before this navigator's listeners do.
+    private void Press(Focusable item, InputAction action)
+    {
+        if (action == _actions.Confirm)
+        {
+            item.Press();
+            Pressed?.Invoke(item);
+        }
+        else
+        {
+            item.PressSecondary(action);
+            SecondaryPressed?.Invoke(item, action);
+        }
+    }
+
+    private void Adjust(Focusable item, int step)
+    {
+        item.Adjust(step);
+        Adjusted?.Invoke(item, step);
     }
 
     private void RequireNotRaising()
