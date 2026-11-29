@@ -33,8 +33,9 @@ public sealed class TileGrid
     // What the palette's rule entries pick between, or null when none has rules.
     private readonly TileRules? _rules;
 
-    // Each palette entry's index by its name, built the first time a map sets a tile by name.
-    private Dictionary<string, int>? _indexByName;
+    // Each palette entry's index by its name, from the palette's cut. A map setting a tile by name during play
+    // allocates nothing.
+    private readonly Dictionary<string, int> _indexByName;
 
     // The palette index and TileTransform of every painted cell, never written.
     private readonly CellBlocks _cells;
@@ -156,6 +157,8 @@ public sealed class TileGrid
         _shapes = palette.Shapes;
         _sprites = palette.Sprites;
         _animations = palette.Animations;
+        _indexByName = palette.IndexByName;
+
         if (tiles is not null)
         {
             TileGridValidation.ValidateTiles(tiles, width, height, tileTypes.Length);
@@ -186,21 +189,7 @@ public sealed class TileGrid
     internal CellBlocks Cells => _cells;
 
     // The palette index of the entry named name, or -1 where none is. The index holds each unique name once.
-    internal int IndexOf(string name)
-    {
-        if (_indexByName is null)
-        {
-            Dictionary<string, int> indexByName = new(_tileTypes.Length, StringComparer.Ordinal);
-            for (int index = 0; index < _tileTypes.Length; index++)
-            {
-                indexByName[_tileTypes[index].Name] = index;
-            }
-
-            _indexByName = indexByName;
-        }
-
-        return _indexByName.GetValueOrDefault(name, -1);
-    }
+    internal int IndexOf(string name) => _indexByName.GetValueOrDefault(name, -1);
 
     // Every slot a cell can hold, each the palette entry it draws for.
     internal ReadOnlySpan<TileType> Slots => _slots;
@@ -273,13 +262,25 @@ public sealed class TileGrid
             rules,
             shapes,
             CutCells(tileTypes, rules, tileSize, texture, columns),
-            CutAnimations(tileTypes, tileSize, texture, columns));
+            CutAnimations(tileTypes, tileSize, texture, columns),
+            IndexByName(tileTypes));
         if (shared)
         {
             Palettes.AddOrUpdate(tileTypes, cut);
         }
 
         return cut;
+    }
+
+    private static Dictionary<string, int> IndexByName(TileType[] tileTypes)
+    {
+        Dictionary<string, int> indexByName = new(tileTypes.Length, StringComparer.Ordinal);
+        for (int index = 0; index < tileTypes.Length; index++)
+        {
+            indexByName[tileTypes[index].Name] = index;
+        }
+
+        return indexByName;
     }
 
     // Each sprite pivots on its centre. A mirrored or turned tile then stays inside its cell. A rule entry's own slot
@@ -355,7 +356,15 @@ public sealed class TileGrid
 
     // What a valid palette makes at one tile size, cut from one texture of so many columns. Every grid holding it
     // reads it and none writes it.
-    private sealed record PaletteCut(int TileSize, TextureHandle? Texture, int Columns, TileRules? Rules, Shape2D?[] Shapes, Sprite?[] Sprites, Animation[] Animations)
+    private sealed record PaletteCut(
+        int TileSize,
+        TextureHandle? Texture,
+        int Columns,
+        TileRules? Rules,
+        Shape2D?[] Shapes,
+        Sprite?[] Sprites,
+        Animation[] Animations,
+        Dictionary<string, int> IndexByName)
     {
         internal bool Makes(int tileSize, TextureHandle? texture, int columns) => TileSize == tileSize && Texture == texture && Columns == columns;
     }

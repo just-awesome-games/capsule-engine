@@ -462,7 +462,7 @@ internal sealed class DebugOverlay : IDisposable
         _picked.Clear();
         _drawRuns.Clear();
         ForgetPointerOnSceneChange();
-        _draws.ClearSelection();
+        _draws.ForgetScene();
         Scene.ClearPage();
     }
 

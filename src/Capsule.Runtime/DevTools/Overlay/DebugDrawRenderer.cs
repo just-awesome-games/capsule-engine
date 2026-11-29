@@ -71,11 +71,13 @@ internal sealed class DebugDrawRenderer : Renderer
     // Settles once at the frame's last tick. A multi-step frame's later draws leave early.
     internal void Settle() => _buffer.Settle(_scheduler.Tick);
 
-    // Drops the entities it holds of a scene the run has left. The overlay's next highlight selects again.
-    internal void ClearSelection()
+    // Drops the entities it holds of a scene the run has left, the draws they own among them, before the
+    // boundary collects that scene. The overlay's next highlight selects again.
+    internal void ForgetScene()
     {
         Selected = null;
         _lastOwner = null;
+        _buffer.Clear();
     }
 
     // Runs the held scene's debug pass unless the settled step drew. Its draws expire next step.

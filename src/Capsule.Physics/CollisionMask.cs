@@ -60,6 +60,9 @@ public sealed class CollisionMask
     // The layer names, in the order given.
     internal ReadOnlySpan<string> Names => _names;
 
+    // How many masks have reached a query so far, which a new world's table starts with room for.
+    internal static int QueryMaskCount => Volatile.Read(ref QueryMasks);
+
     /// <summary>A mask matching this mask's layers and every layer in <paramref name="names"/>.</summary>
     /// <remarks>It returns this mask when it already holds every name and allocates a new one otherwise.</remarks>
     /// <example>

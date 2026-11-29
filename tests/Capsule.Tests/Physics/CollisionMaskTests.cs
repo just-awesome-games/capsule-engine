@@ -122,6 +122,20 @@ public sealed class CollisionMaskTests
         Assert.InRange(after.MaskTableLength - before.MaskTableLength, 1, Churn / 10);
     }
 
+    // A mask queried in an earlier world has a slot ready in every later one.
+    [Fact]
+    public void AWorldBuiltAfterAMasksFirstQuery_ResolvesItWithoutGrowingItsTable()
+    {
+        CollisionMask mask = new(CollisionFixtures.Solid);
+        new CollisionWorld2D().Raycast(Vector2.Zero, Vector2.UnitX, 1f, mask, out _);
+        CollisionWorld2D later = new();
+        int length = later.MaskTableLength;
+
+        later.Raycast(Vector2.Zero, Vector2.UnitX, 1f, mask, out _);
+
+        Assert.Equal(length, later.MaskTableLength);
+    }
+
     // A component re-applies its layer each time its entity joins a scene. Composing what a mask
     // already says hands back the same instance, which allocates nothing after the first time.
     [Fact]

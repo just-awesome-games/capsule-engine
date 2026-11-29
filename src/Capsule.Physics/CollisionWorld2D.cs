@@ -87,8 +87,9 @@ public sealed partial class CollisionWorld2D
     private int _slotsUsed;
 
     // What each CollisionMask resolved to here, indexed by the mask's id. A resolved entry stays
-    // right because interned layers never move.
-    private CollisionFilter?[] _masks = [];
+    // right because interned layers never move. It starts with room for every mask already queried.
+    // A later scene then resolves those masks without growing it during play.
+    private CollisionFilter?[] _masks = new CollisionFilter?[CollisionMask.QueryMaskCount];
 
     // How many masks this world's table has room for.
     internal int MaskTableLength => _masks.Length;

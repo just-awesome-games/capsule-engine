@@ -58,6 +58,28 @@ public sealed class AudioMixAllocationTests
             measured: 400));
     }
 
+    // A new mixer starts every voice on its first step. The step's commands fit the room it was built with.
+    [Fact]
+    public void AFreshMixerStartingEveryVoiceInOneStep_AllocatesNothing()
+    {
+        AudioMixer mixer = new();
+        AudioPlayback playback = new(Step);
+
+        long bytes = StepMeasurement.Bytes(
+            _ =>
+            {
+                for (int voice = 0; voice < AudioMixer.MaxVoices; voice++)
+                {
+                    mixer.Play(playback);
+                }
+            },
+            warmup: 0,
+            measured: 1);
+
+        Assert.Equal(0, bytes);
+        Assert.Equal(AudioMixer.MaxVoices, mixer.Commands.Length);
+    }
+
     // With the voice table, the bus, its echo line and a stream already met, playing, retuning,
     // stopping, levelling the bus and fading its effects from the game thread allocates nothing there.
     // A stream's replay comes from the pool, and the source here is one object a test can arm again,

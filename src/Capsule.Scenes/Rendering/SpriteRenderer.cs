@@ -87,28 +87,20 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     /// </example>
     public SpriteVariant? Variant
     {
-        get => _extras?.Look?.Variant;
+        get => _extras?.Variant;
 
         set
         {
             Wake();
             if (value is not null)
             {
-                Extras extras = _extras ??= new();
-                if (extras.Look is { } look)
-                {
-                    look.Variant = value;
-                }
-                else
-                {
-                    extras.Look = new VariantLook(value);
-                }
-
+                (_extras ??= new()).Variant = value;
                 Resolve();
             }
             else if (_extras is { } extras)
             {
-                extras.Look = null;
+                extras.Variant = null;
+                extras.Drawn = null;
             }
 
             ScreenEntity.Remeasure(Entity);
@@ -358,9 +350,9 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
             assets.Add(drawn);
         }
 
-        if (_extras?.Look is { } look)
+        if (_extras?.Variant is { } variant)
         {
-            assets.Add(look.Variant);
+            assets.Add(variant);
         }
     }
 
@@ -371,7 +363,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         // Every sprite in a frame passes here. Copying the nullable frame per draw, and the code that grows
         // this method past what the JIT inlines, cost the frame build about a quarter.
-        if (_extras?.Look is { Drawn: null })
+        if (_extras is { Variant: not null, Drawn: null })
         {
             return;
         }
@@ -403,7 +395,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     }
 
     // The frame drawn: the held one, or what Variant maps it to, and null where that is nothing.
-    private Sprite? DrawnFrame => _extras?.Look is { } look ? look.Drawn : _sprite;
+    private Sprite? DrawnFrame => _extras is { Variant: not null } extras ? extras.Drawn : _sprite;
 
     // Whether two frames drawn from one place cover the same rect, whatever texels they show.
     private static bool SameCover(Sprite? before, Sprite? after) =>
@@ -415,18 +407,18 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     // Settled on every write to Sprite or Variant, and never by a draw.
     private void Resolve()
     {
-        if (_extras?.Look is not { } look)
+        if (_extras is not { Variant: { } variant } extras)
         {
             return;
         }
 
-        look.Drawn = look.Variant.TryGet(_sprite, out Sprite? drawn) ? drawn : _sprite;
+        extras.Drawn = variant.TryGet(_sprite, out Sprite? drawn) ? drawn : _sprite;
     }
 
     // A negative world scale axis mirrors the frame about the pivot as a flip does.
     private SpriteIntent Intent(in Transform2D previous, in Transform2D current)
     {
-        Sprite frame = _extras?.Look is { } look ? look.Drawn.GetValueOrDefault() : _sprite;
+        Sprite frame = _extras is { Variant: not null } extras ? extras.Drawn.GetValueOrDefault() : _sprite;
         Vector2 size = new Vector2(frame.Region.Width, frame.Region.Height) * current.Scale;
 
         return SpriteIntent.Signed(frame, previous.TransformPoint(Offset), current.TransformPoint(Offset), previous.Rotation, current.Rotation, size, FlipX, FlipY, Color, Blend);
@@ -605,11 +597,11 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         panel.Field("Sprite", string.Create(CultureInfo.InvariantCulture, $"({region.X}, {region.Y}) {region.Width}x{region.Height}"));
         panel.Field("Frame flips X", Sprite.FlipX);
         panel.Field("Frame flips Y", Sprite.FlipY);
-        if (_extras?.Look is { } look)
+        if (_extras is { Variant: not null } extras)
         {
             panel.Field(
                 "Variant draws",
-                look.Drawn is { Region: var drawn } ? string.Create(CultureInfo.InvariantCulture, $"({drawn.X}, {drawn.Y}) {drawn.Width}x{drawn.Height}") : "nothing");
+                extras.Drawn is { Region: var drawn } ? string.Create(CultureInfo.InvariantCulture, $"({drawn.X}, {drawn.Y}) {drawn.Width}x{drawn.Height}") : "nothing");
         }
 
         panel.Field("Offset", Offset);
@@ -650,13 +642,9 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     {
         internal List<SocketBinding>? Sockets;
         internal List<BoxBinding>? Boxes;
-        internal VariantLook? Look;
-    }
-
-    // The variant set and what it resolves the held frame to, null where that is nothing.
-    private sealed class VariantLook(SpriteVariant variant)
-    {
-        internal SpriteVariant Variant = variant;
+        // The variant set, and what it resolves the held frame to, null where that is nothing. Clearing the
+        // variant keeps this object. A renderer that switches its variant on and off allocates once.
+        internal SpriteVariant? Variant;
         internal Sprite? Drawn;
     }
 

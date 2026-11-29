@@ -30,7 +30,8 @@ public sealed partial class AudioMixer
 
     private const int MaxGeneration = 0xFFFFFF;
 
-    private readonly List<AudioCommand> _commands = [];
+    // Room for a step that starts every voice. A busier step grows it, and it keeps each increase.
+    private readonly List<AudioCommand> _commands = new(MaxVoices);
 
     // How many of _commands the host has taken this step.
     private int _taken;

@@ -101,5 +101,15 @@ internal sealed class DebugDrawBuffer
         _labels.RemoveRange(keptLabels, labels.Length - keptLabels);
     }
 
+    // Drops every draw and the owner they carry, as the scene that drew them is left. The channels stay
+    // listed, and the next step or held pass emits afresh.
+    internal void Clear()
+    {
+        _segments.Clear();
+        _labels.Clear();
+        Owner = null;
+        EmittedTick = long.MinValue;
+    }
+
     private long ExpiryFor(int steps) => _tick + Math.Max(steps, 1);
 }
