@@ -42,6 +42,20 @@ public readonly record struct Sprite(
     public static Sprite Light => new(TextureHandle.Light, new TextureRegion(0, 0, 128, 128), new Vector2(64f, 64f));
 
     /// <summary>
+    /// The rect this frame covers, measured from its <see cref="Pivot"/>: where its region sits about the position the
+    /// frame is drawn at.
+    /// </summary>
+    /// <remarks>Nothing mirrors, scales or offsets it as a renderer would.</remarks>
+    /// <example>
+    /// A solid cut to its art:
+    /// <code>
+    /// Rect deck = DeckFrame.Bounds;
+    /// Add(new BoxCollider2D(deck.Size) { Offset = deck.Position });
+    /// </code>
+    /// </example>
+    public Rect Bounds => new(-Pivot, new Vector2(Region.Width, Region.Height));
+
+    /// <summary>
     /// Returns the rect of the box named <paramref name="name"/> on this frame, measured from its
     /// <see cref="Pivot"/>: where the box sits about the position the frame is drawn at.
     /// </summary>

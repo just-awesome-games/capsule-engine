@@ -55,6 +55,13 @@ public sealed class SpriteBoxTests
         Assert.Equal(Rect.FromEdges(-3f, -6f, -1f, -2f), FrameSmall.Box(Hurt));
     }
 
+    // The full box covers the frame, and the frame's bounds are measured from the same pivot.
+    [Fact]
+    public void AFramesBounds_AreItsRegionFromThePivot()
+    {
+        Assert.Equal(FrameFull.Box(Hurt), FrameFull.Bounds);
+    }
+
     [Fact]
     public void AFramesBox_ItDoesNotCarry_IsRefusedNamingTheBoxesItDoes()
     {

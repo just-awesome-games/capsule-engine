@@ -3,8 +3,6 @@ namespace MinimalGame.Game.Entities;
 /// <summary>A portal the player walks into to leave for another room.</summary>
 public sealed class Door : Entity
 {
-    private static readonly Vector2 Size = new(16f, 32f);
-
     /// <summary>The whole of <c>textures/portal.png</c>, a stone arch round a violet void.</summary>
     private static readonly Sprite Arch = new(CapsuleAssets.Textures.PortalTexture, new TextureRegion(0, 0, 16, 32));
 
@@ -15,7 +13,7 @@ public sealed class Door : Entity
 
     /// <summary>Where the door leads.</summary>
     [Authorable]
-    public SceneExit Exit { get; } = new(Size);
+    public SceneExit Exit { get; } = new(Arch.Bounds.Size);
 
     /// <param name="spawn">The doorway's top-left corner.</param>
     public Door(EntitySpawn spawn)
