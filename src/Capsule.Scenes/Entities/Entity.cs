@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Capsule.Animation;
 using Capsule.Assets;
 using Capsule.Diagnostics;
 using Capsule.Rendering;
@@ -59,6 +60,9 @@ public partial class Entity
     // The name the game or its scene document asked for, null for the type name. Name spells a numbered one
     // on each read, and a find by name compares this one without allocating.
     private string? _requestedName;
+
+    // The sequences CreateSequence made, stopped as the entity leaves its scene. Null until the first.
+    private List<Sequence>? _sequences;
 
     // Facts a subclass fixes at construction, packed into one byte. Every entity carries them.
     private Traits _traits;
@@ -679,6 +683,44 @@ public partial class Entity
     {
     }
 
+    /// <summary>Creates a sequence this entity steps, which stops as the entity leaves its scene.</summary>
+    /// <remarks>
+    /// It stops after <see cref="OnRemovedFromScene"/> returns, and the hook can read <see cref="Sequence.IsRunning"/>
+    /// to undo what the routine set. A routine that removes its own entity outside a step runs on to its next wait
+    /// and stops there. The binding outlasts the scene, and a pooled entity's next life starts the sequence again.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// private readonly Sequence _beats;
+    ///
+    /// public Avatar() : base(Vector2.Zero) => _beats = CreateSequence();
+    /// </code>
+    /// </example>
+    protected Sequence CreateSequence() => Bind(ref _sequences);
+
+    // A sequence an owner of either kind binds. Each owner makes its few at construction.
+    internal static Sequence Bind(ref List<Sequence>? sequences)
+    {
+        Sequence sequence = new();
+        (sequences ??= []).Add(sequence);
+
+        return sequence;
+    }
+
+    // An owner that rejoined from its own removal hook keeps its sequences for the new life.
+    internal static void StopAll(List<Sequence>? sequences)
+    {
+        if (sequences is null)
+        {
+            return;
+        }
+
+        foreach (Sequence sequence in sequences)
+        {
+            sequence.StopWithOwner();
+        }
+    }
+
     /// <summary>
     /// Appends assets this entity declares beyond those its components own and its class's code names.
     /// Collection can run before <see cref="OnStart"/>.
@@ -791,15 +833,20 @@ public partial class Entity
             (failures ??= []).Add(exception);
         }
 
-        foreach (Component component in LiveComponents)
+        // A hook that added the entity back outside a step left it and its components in the scene.
+        if (!Joined)
         {
-            try
+            StopAll(_sequences);
+            foreach (Component component in LiveComponents)
             {
-                component.LeaveScene();
-            }
-            catch (Exception exception)
-            {
-                (failures ??= []).Add(exception);
+                try
+                {
+                    component.LeaveScene();
+                }
+                catch (Exception exception)
+                {
+                    (failures ??= []).Add(exception);
+                }
             }
         }
 

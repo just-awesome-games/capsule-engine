@@ -29,11 +29,13 @@ public sealed class TitleMenu : ScreenEntity
         VerticalAlignment = VerticalAlignment.Bottom,
     };
 
-    private readonly Sequence _tips = new();
+    private readonly Sequence _tips;
 
     public TitleMenu()
         : base(Anchor.Fill, Vector2.Zero)
     {
+        _tips = CreateSequence();
+
         // The label fills the canvas this menu spans. Centring the line centres the title.
         Add(new Label(CapsuleAssets.Fonts.MenuFont, CapsuleStrings.Title)
         {
@@ -59,9 +61,6 @@ public sealed class TitleMenu : ScreenEntity
     protected override void OnStart() => _tips.Start(TurnTips());
 
     protected override void OnStep(in StepContext context) => _tips.Step();
-
-    /// <inheritdoc/>
-    protected override void OnRemovedFromScene() => _tips.Stop();
 
     // Shows each tip in turn, back to the first after the last.
     private async Routine TurnTips()

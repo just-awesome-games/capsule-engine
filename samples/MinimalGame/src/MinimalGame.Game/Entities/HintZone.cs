@@ -25,7 +25,7 @@ public sealed class HintZone : Entity
     private readonly Label _hint;
     private readonly ActionPrompt? _prompt;
     private readonly Entity? _promptHolder;
-    private readonly Sequence _typing = new();
+    private readonly Sequence _typing;
 
     /// <summary>The area's width and height in world units.</summary>
     [Authorable(Required = true)]
@@ -43,6 +43,7 @@ public sealed class HintZone : Entity
     public HintZone(EntitySpawn spawn)
         : base(spawn)
     {
+        _typing = CreateSequence();
         _hint = new Label(CapsuleAssets.Fonts.MenuFont, Text)
         {
             Size = new Vector2(0f, ActionPrompt.Height),
@@ -69,9 +70,6 @@ public sealed class HintZone : Entity
 
     /// <inheritdoc/>
     protected override void OnStep(in StepContext context) => _typing.Step();
-
-    /// <inheritdoc/>
-    protected override void OnRemovedFromScene() => _typing.Stop();
 
     protected override void OnDebugDraw() => DebugDraw.Rect(Channel, new Rect(Position, Size));
 

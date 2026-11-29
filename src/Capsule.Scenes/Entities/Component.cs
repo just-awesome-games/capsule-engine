@@ -1,3 +1,4 @@
+using Capsule.Animation;
 using Capsule.Assets;
 using Capsule.Diagnostics;
 
@@ -14,6 +15,9 @@ namespace Capsule.Scenes;
 public abstract class Component
 {
     private bool _started;
+
+    // The sequences CreateSequence made, stopped as the component leaves its scene. Null until the first.
+    private List<Sequence>? _sequences;
 
     // Whether RunStep runs OnEngineStep. The constructor of an engine type that overrides it sets this,
     // and every other component skips a virtual call each step.
@@ -140,6 +144,13 @@ public abstract class Component
     {
     }
 
+    /// <summary>Creates a sequence this component steps, which stops as the component leaves its scene.</summary>
+    /// <remarks>
+    /// It stops after <see cref="OnRemovedFromScene"/> returns, and the hook can read <see cref="Sequence.IsRunning"/>
+    /// to undo what the routine set. It stops as <see cref="Entity.CreateSequence"/>'s does otherwise.
+    /// </remarks>
+    protected Sequence CreateSequence() => Scenes.Entity.Bind(ref _sequences);
+
     /// <summary>
     /// Appends assets this component declares beyond those its class's code names. Collection can run before
     /// <see cref="OnStart"/>.
@@ -264,7 +275,17 @@ public abstract class Component
         }
 
         InScene = false;
-        OnRemovedFromScene();
+        try
+        {
+            OnRemovedFromScene();
+        }
+        finally
+        {
+            if (!InScene)
+            {
+                Scenes.Entity.StopAll(_sequences);
+            }
+        }
     }
 }
 

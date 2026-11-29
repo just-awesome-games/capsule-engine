@@ -15,6 +15,7 @@ internal static class MetadataNames
     internal const string AuthorableAttribute = "Capsule.Scenes.AuthorableAttribute";
     internal const string Scene = "Capsule.Scenes.Scene";
     internal const string SceneContent = "Capsule.Scenes.SceneContent";
+    internal const string Sequence = "Capsule.Animation.Sequence";
     internal const string TileMap = "Capsule.Tiles.TileMap";
     internal const string InputDriver = "Capsule.Input.IInputDriver";
     internal const string ScenePayload = "Capsule.Scenes.IScenePayload";

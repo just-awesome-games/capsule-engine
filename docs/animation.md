@@ -144,8 +144,15 @@ _slide.Step();
 Position = DeterministicMath.Lerp(_hiddenAt, _shownAt, _slide.Value);
 ```
 
-A `Sequence` runs a routine, and its owner steps it the same way. A routine is an `async` method that returns
-`Routine` and awaits `Wait` values:
+A `Sequence` runs a routine, and its owner steps it the same way. An entity or component makes its sequences with
+`CreateSequence()` in its constructor, and each stops as its owner leaves the scene, after `OnRemovedFromScene`
+returns. That hook can still read `IsRunning` to undo what the routine set. `CAP111` refuses `new Sequence()` in an
+entity or component. A scene and a plain class make theirs with `new` and stop them themselves. A routine is an
+`async` method that returns `Routine` and awaits `Wait` values:
+
+```csharp
+_showDoor = CreateSequence();
+```
 
 ```csharp
 _showDoor.Start(ShowDoor(avatar));
@@ -167,8 +174,7 @@ A routine has no `StepContext`. A beat that moves its entity steps it each tick 
 the step running now.
 
 An optimized build pools routine calls by method. A method's pool grows only when more of its calls are live than
-ever before, and a call goes back when its routine ends or its sequence stops. An entity stops its sequence when it
-leaves the scene. A pooled entity then starts its behaviour as a routine on every spawn and allocates nothing. A
+ever before, and a call goes back when its routine ends or its sequence stops. A pooled entity then starts its behaviour as a routine on every spawn and allocates nothing. A
 debug build allocates on each call. A `Wait.Until` given its state and a `static` lambda, as above, allocates nothing. A lambda that captures anything allocates each time its `await` runs.
 
 `Stop` abandons the routine where it stands. Its `finally` blocks do not run, and the owner undoes what it set.

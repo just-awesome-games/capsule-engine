@@ -9,8 +9,9 @@ namespace Capsule.Animation;
 /// </summary>
 /// <remarks>
 /// A sequence holds whenever its owner does, through a pause or a freeze. A routine that pauses the scene
-/// belongs to the scene or to an entity whose step mode keeps it stepping. An entity that leaves the
-/// scene calls <see cref="Stop"/>, which hands the routine's calls back to their pools.
+/// belongs to the scene or to an entity whose step mode keeps it stepping. An entity or component makes its
+/// sequences with <c>CreateSequence</c>, and each stops as its owner leaves the scene, which hands the routine's
+/// calls back to their pools. An owner holding one made with <see langword="new"/> calls <see cref="Stop"/>.
 /// <para>
 /// <see cref="Stop"/> abandons the routine where it stands, and its <see langword="finally"/> blocks do not run. An
 /// owner undoes what the routine set where it stops it. When the routine throws, the sequence stops and the exception
@@ -19,7 +20,9 @@ namespace Capsule.Animation;
 /// </remarks>
 /// <example>
 /// <code>
-/// private readonly Sequence _showDoor = new();
+/// private readonly Sequence _showDoor;
+///
+/// public Lever() : base(Vector2.Zero) => _showDoor = CreateSequence();
 ///
 /// protected override void OnStep(in StepContext context) => _showDoor.Step();
 ///
@@ -42,6 +45,9 @@ public sealed class Sequence
 
     // Set while the routine runs, which may not start, stop or step the sequence running it.
     private bool _inRoutine;
+
+    // Set when the owner leaves while the routine runs. The routine is abandoned at its next wait.
+    private bool _stopping;
 
     /// <summary>Whether a routine is running. False before the first start and once the routine returns or is stopped.</summary>
     public bool IsRunning => _root is not null;
@@ -79,7 +85,12 @@ public sealed class Sequence
             return;
         }
 
-        if (parked.Wait.HasCondition ? Check(parked.Wait) : --parked.TicksLeft <= 0)
+        bool over = parked.Wait.HasCondition ? Check(parked.Wait) : --parked.TicksLeft <= 0;
+        if (_stopping)
+        {
+            Abandon();
+        }
+        else if (over)
         {
             parked.Wait = default;
             Run(parked);
@@ -109,6 +120,10 @@ public sealed class Sequence
                 if (call.Status == RoutineCallStatus.Waiting)
                 {
                     _parked = call;
+                    if (_stopping)
+                    {
+                        Abandon();
+                    }
 
                     return;
                 }
@@ -164,9 +179,24 @@ public sealed class Sequence
         }
     }
 
+    // Stops for an owner leaving its scene. From inside the routine it waits for the routine to park, since no call
+    // is released while its own MoveNext is on the stack.
+    internal void StopWithOwner()
+    {
+        if (_inRoutine)
+        {
+            _stopping = true;
+        }
+        else
+        {
+            Abandon();
+        }
+    }
+
     // Releases the parked call and every call awaiting it, innermost first.
     private void Abandon()
     {
+        _stopping = false;
         RoutineCall? call = _parked ?? _root;
         _root = null;
         _parked = null;

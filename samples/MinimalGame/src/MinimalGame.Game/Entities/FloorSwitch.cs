@@ -16,7 +16,7 @@ public sealed class FloorSwitch : Entity
     private const float PressSpeed = 16f;
 
     private readonly ColorRect _plate;
-    private readonly Sequence _showLift = new();
+    private readonly Sequence _showLift;
     private Player? _watcher;
 
     /// <summary>The lift this plate starts. room.scene.json names it by its entry id.</summary>
@@ -27,6 +27,7 @@ public sealed class FloorSwitch : Entity
     public FloorSwitch(EntitySpawn spawn)
         : base(spawn)
     {
+        _showLift = CreateSequence();
         _plate = Add(new ColorRect(Size) { Color = ColorRgba.FromHex("#a8433a") });
 
         BoxCollider2D plate = new(Size) { ReportsContacts = true, Detects = new(CollisionLayers.Player) };
@@ -43,7 +44,6 @@ public sealed class FloorSwitch : Entity
     {
         if (_showLift.IsRunning)
         {
-            _showLift.Stop();
             _watcher!.HasControl = true;
         }
     }

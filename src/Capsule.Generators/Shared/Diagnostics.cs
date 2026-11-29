@@ -12,6 +12,7 @@ internal static class Diagnostics
     private const string ScenesPage = "scenes.md";
     private const string LogicBoundaryPage = "architecture.md#logic-boundary";
     private const string PersistencePage = "persistence.md";
+    private const string SequencesPage = "animation.md#tweens-and-timers";
 
     private const string SegmentGrammar =
         "ASCII letters, digits, hyphens and underscores, starting with a letter";
@@ -191,6 +192,11 @@ internal static class Diagnostics
         "CAP110", ArchitectureCategory, LogicBoundaryPage,
         "Capsule never calls a method by this name",
         "'{0}' is never called. {1}");
+
+    internal static readonly DiagnosticDescriptor UnboundSequence = Rule(
+        "CAP111", ScenesCategory, SequencesPage,
+        "An entity or component makes its sequences with CreateSequence",
+        "'{0}' creates a sequence with new, which nothing stops as it leaves the scene. Call CreateSequence(), which stops it then");
 
     private static DiagnosticDescriptor Rule(string id, string category, string page, string title, string message) =>
         new(
