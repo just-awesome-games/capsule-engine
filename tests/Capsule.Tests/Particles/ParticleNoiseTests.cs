@@ -33,6 +33,27 @@ public sealed class ParticleNoiseTests
         Assert.True(largestTurn > 0.1f);
     }
 
+    // The four cells around a corner share its value, and the push runs on across a cell edge without a step. A
+    // cell that hashed a corner apart from its neighbour's fails it.
+    [Fact]
+    public void ThePush_IsContinuousAcrossEveryCellEdge()
+    {
+        const float H = 1e-4f;
+        for (int x = -3; x < 3; x++)
+        {
+            for (int y = -3; y < 3; y++)
+            {
+                Vector2 column = new(x, y + 0.4f);
+                Vector2 row = new(x + 0.6f, y);
+                float acrossColumn = Vector2.Distance(Push(column - new Vector2(H, 0f)), Push(column + new Vector2(H, 0f)));
+                float acrossRow = Vector2.Distance(Push(row - new Vector2(0f, H)), Push(row + new Vector2(0f, H)));
+
+                Assert.True(acrossColumn <= 1e-2f, $"the push steps {acrossColumn} across x = {x}");
+                Assert.True(acrossRow <= 1e-2f, $"the push steps {acrossRow} across y = {y}");
+            }
+        }
+    }
+
     [Fact]
     public void TwoEmittersOnOnePoint_SwirlApart_NeverFasterThanTheStrengthOnEitherAxis()
     {

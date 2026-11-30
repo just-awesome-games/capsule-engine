@@ -27,6 +27,7 @@ the prose marks a scan can find and packaging, and none of them is repeated here
 ## Code
 
 - An asset type's folder holds its format classes, its step and its generated-member writer.
+- A fact the engine needs about each entity or component class is a bit in the generated class traits table, read by symbol at build time: never reflection, and never another generated file.
 
 ## Docs
 

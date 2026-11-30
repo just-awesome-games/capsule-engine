@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Capsule;
 
@@ -23,15 +24,26 @@ internal static class ValueNoise
     {
         float floorX = MathF.Floor(point.X);
         float floorY = MathF.Floor(point.Y);
-        long x = (long)floorX;
-        long y = (long)floorY;
         float fx = point.X - floorX;
         float fy = point.Y - floorY;
 
-        float v00 = Lattice(channel, x, y);
-        float v10 = Lattice(channel, x + 1, y);
-        float v01 = Lattice(channel, x, y + 1);
-        float v11 = Lattice(channel, x + 1, y + 1);
+        // The next column's or row's product is one step's addition away. The four corners share three
+        // multiplies where hashing each alone takes twelve, and the sums wrap as the products would.
+        float v00, v10, v01, v11;
+        unchecked
+        {
+            ulong left = (ulong)(long)floorX * ColumnStep;
+            ulong right = left + ColumnStep;
+            ulong row = (ulong)(long)floorY * RowStep;
+            ulong mark = Mark(channel);
+            ulong top = row ^ mark;
+            ulong bottom = (row + RowStep) ^ mark;
+            v00 = Mix(left ^ top);
+            v10 = Mix(right ^ top);
+            v01 = Mix(left ^ bottom);
+            v11 = Mix(right ^ bottom);
+        }
+
         float twist = v11 - v01 - v10 + v00;
 
         // The smoothstep's slope, 6f(1 - f), peaks at 1.5. Two cell values at most 2 apart and that third
@@ -43,22 +55,33 @@ internal static class ValueNoise
 
     private static float Smooth(float fraction) => fraction * fraction * (3f - (2f * fraction));
 
-    // A 64-bit finalizer mix of the cell and channel. The top 24 bits scale exactly into [-1, 1).
-    // The X multiplier is 2^64 over the golden ratio, which spreads consecutive cells across the range,
-    // and the Y and channel multipliers are odd, well-mixed constants that keep rows and channels apart.
-    // The shift and multiply steps are MurmurHash3's 64-bit finalizer, fmix64.
-    private static float Lattice(uint channel, long x, long y)
+    // A cell's value hashes its column, row and channel products together. The column step is 2^64 over the
+    // golden ratio, which spreads consecutive cells across the range, and the row and channel steps are odd,
+    // well-mixed constants that keep rows and channels apart.
+    private const ulong ColumnStep = 0x9E3779B97F4A7C15UL;
+    private const ulong RowStep = 0xC2B2AE3D27D4EB4FUL;
+    private const ulong ChannelStep = 0xD1B54A32D192ED03UL;
+
+    private static float Lattice(uint channel, long x, long y) =>
+        Mix(unchecked(((ulong)x * ColumnStep) ^ ((ulong)y * RowStep)) ^ Mark(channel));
+
+    private static ulong Mark(uint channel) => unchecked(channel * ChannelStep);
+
+    // The shift and multiply steps are MurmurHash3's 64-bit finalizer, fmix64. The top 24 bits scale exactly
+    // into [-1, 1), and they convert as a signed int, which takes fewer instructions than an unsigned long and
+    // gives the same float.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Mix(ulong hash)
     {
         unchecked
         {
-            ulong hash = ((ulong)x * 0x9E3779B97F4A7C15UL) ^ ((ulong)y * 0xC2B2AE3D27D4EB4FUL) ^ (channel * 0xD1B54A32D192ED03UL);
             hash ^= hash >> 33;
             hash *= 0xFF51AFD7ED558CCDUL;
             hash ^= hash >> 33;
             hash *= 0xC4CEB9FE1A85EC53UL;
             hash ^= hash >> 33;
 
-            return ((hash >> 40) * (2f / (1 << 24))) - 1f;
+            return ((int)(hash >> 40) * (2f / (1 << 24))) - 1f;
         }
     }
 }
