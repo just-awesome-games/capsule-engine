@@ -33,7 +33,11 @@ public sealed class PointLight : Renderer
     public float Radius
     {
         get;
-        set => field = Guard.NonNegative(value, nameof(value));
+        set
+        {
+            field = Guard.NonNegative(value, nameof(value));
+            Wake();
+        }
     } = 32f;
 
     /// <summary>The light's colour, added into the light scaled by its alpha. White by default.</summary>
@@ -49,7 +53,11 @@ public sealed class PointLight : Renderer
     public float Intensity
     {
         get;
-        set => field = Guard.NonNegative(value, nameof(value));
+        set
+        {
+            field = Guard.NonNegative(value, nameof(value));
+            Wake();
+        }
     } = 1f;
 
     /// <summary>The frame the light is drawn as. <see cref="Rendering.Sprite.Light"/> by default, the engine's radial falloff.</summary>
@@ -57,10 +65,34 @@ public sealed class PointLight : Renderer
     /// A light adds the frame's colour times its alpha, as a sprite drawn additively would. Author a falloff in the
     /// alpha of a white image, or in the grey of an opaque one, but not in both, which squares it.
     /// </remarks>
-    public Sprite Sprite { get; set; } = Sprite.Light;
+    public Sprite Sprite
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    } = Sprite.Light;
 
     /// <summary>The point in the entity's own space where the light sits, placed by the entity's world transform. Zero by default.</summary>
-    public Vector2 Offset { get; set; }
+    public Vector2 Offset
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    }
+
+    /// <summary>A white light of radius 32.</summary>
+    public PointLight()
+        : base(restsWhenStill: true)
+    {
+    }
 
     /// <summary>
     /// The rect the light covers, under the rules <see cref="Renderer.Bounds"/> states. Reads empty

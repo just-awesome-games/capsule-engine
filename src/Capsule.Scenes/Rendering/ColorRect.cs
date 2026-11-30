@@ -15,7 +15,7 @@ namespace Capsule.Rendering;
 /// It draws the engine's white texel (<see cref="Sprite.White"/>) and loads no asset.
 /// </para>
 /// </remarks>
-public sealed class ColorRect(Vector2 size) : Renderer
+public sealed class ColorRect(Vector2 size) : Renderer(restsWhenStill: true)
 {
     /// <summary>
     /// The extent the rectangle covers, in the entity's units. A negative axis swings the rectangle to the
@@ -32,6 +32,7 @@ public sealed class ColorRect(Vector2 size) : Renderer
         set
         {
             field = value;
+            Wake();
             ScreenEntity.Remeasure(Entity);
         }
     } = size;
@@ -40,7 +41,16 @@ public sealed class ColorRect(Vector2 size) : Renderer
     /// The point in the entity's own space where the rectangle's top-left corner lands, placed by the
     /// entity's world transform. Zero by default, which puts the corner on the entity.
     /// </summary>
-    public Vector2 Offset { get; set; }
+    public Vector2 Offset
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    }
 
     /// <summary>The fill colour, in straight alpha. White and opaque by default.</summary>
     public ColorRgba Color { get; set; } = ColorRgba.White;

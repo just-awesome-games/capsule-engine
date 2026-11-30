@@ -22,13 +22,31 @@ namespace Capsule.Rendering;
 /// <param name="sprite">The frame to cut into slices. Its pivot is not read.</param>
 /// <param name="insets">Where the cuts fall inside the frame's region, in texels.</param>
 /// <param name="size">The extent the panel covers. A non-positive axis draws nothing.</param>
-public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) : Renderer
+public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) : Renderer(restsWhenStill: true)
 {
     /// <summary>The frame cut into slices.</summary>
-    public Sprite Sprite { get; set; } = sprite;
+    public Sprite Sprite
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    } = sprite;
 
     /// <summary>Where the cuts fall inside the frame's region, in texels of that region.</summary>
-    public SliceInsets Insets { get; set; } = insets;
+    public SliceInsets Insets
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    } = insets;
 
     /// <summary>
     /// The extent the panel covers, in the entity's units. One slice texel covers one unit.
@@ -45,6 +63,7 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
         set
         {
             field = value;
+            Wake();
             ScreenEntity.Remeasure(Entity);
         }
     } = size;
@@ -53,7 +72,16 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
     /// The point in the entity's own space where the panel's top-left corner lands, placed by the entity's
     /// world transform. Zero by default, which puts the corner on the entity.
     /// </summary>
-    public Vector2 Offset { get; set; }
+    public Vector2 Offset
+    {
+        get;
+
+        set
+        {
+            field = value;
+            Wake();
+        }
+    }
 
     /// <summary>A tint multiplied into every texel of every slice. White by default, which draws the frame unchanged.</summary>
     public ColorRgba Color { get; set; } = ColorRgba.White;

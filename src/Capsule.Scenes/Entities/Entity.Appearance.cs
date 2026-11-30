@@ -35,7 +35,7 @@ public partial class Entity
             }
 
             field = value;
-            StaleAppearance();
+            StaleAppearance(shows: true);
 
             // A hidden screen entity takes no slot in a container parent.
             if (OnScreen)
@@ -60,8 +60,9 @@ public partial class Entity
                 return;
             }
 
+            bool shows = value.A != field.A;
             field = value;
-            StaleAppearance();
+            StaleAppearance(shows);
         }
     } = ColorRgba.White;
 
@@ -87,7 +88,7 @@ public partial class Entity
             }
 
             field = value;
-            StaleAppearance();
+            StaleAppearance(shows: false);
         }
     }
 
@@ -111,7 +112,7 @@ public partial class Entity
             }
 
             field = value;
-            StaleAppearance();
+            StaleAppearance(shows: false);
         }
     }
 
@@ -128,7 +129,7 @@ public partial class Entity
             }
 
             field = value;
-            StaleAppearance();
+            StaleAppearance(shows: false);
         }
     } = ColorRgba.White;
 
@@ -231,23 +232,25 @@ public partial class Entity
     private static byte Unit(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 
     // Stops at an entity already stale, because the invariant makes everything beneath it stale too.
-    // A parent change re-stales the subtree through the transform's full walk instead.
-    private void StaleAppearance()
+    // A parent change re-stales the subtree through the transform's full walk instead. A write that can
+    // show or hide the subtree walks it whole and wakes what rests in it, since only what draws can rest
+    // and a renderer at rest counts as drawn. Colour, flash and lighting leave it at rest.
+    private void StaleAppearance(bool shows)
     {
-        if (_appearanceStale)
+        if (_appearanceStale && !shows)
         {
             return;
         }
 
         _appearanceStale = true;
-        if (_holdsRest)
+        if (shows && _holdsRest)
         {
             WakeRenderers();
         }
 
         foreach (Entity child in Children)
         {
-            child.StaleAppearance();
+            child.StaleAppearance(shows);
         }
     }
 }

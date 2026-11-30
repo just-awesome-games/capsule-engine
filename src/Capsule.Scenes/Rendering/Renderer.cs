@@ -19,24 +19,15 @@ namespace Capsule.Rendering;
 /// </remarks>
 public abstract class Renderer : Component
 {
-    // The frame dropped all this renderer last offered, and the next frame sees whether it can rest.
-    private const byte Dropped = 1;
-
-    // The most submissions a renderer at rest can stand for.
-    private const int MostRestOffers = byte.MaxValue - 2;
-
-    // Zero while the scene asks this renderer to draw each frame, and Dropped. Above that it is at rest:
-    // two more than the submissions its last draw offered, every one of which the frame dropped.
-    private byte _rest;
-
-    // While at rest: the world rect its offers reach, and which of its scene's scroll factors they were
-    // culled under. A frame whose view misses the rect leaves the renderer out.
-    private Rect _restReach;
-    private byte _restLayer;
+    // Whether the frame before dropped all this renderer offered. The next frame then sees whether it can rest.
+    private bool _dropped;
 
     // Whether what this renderer offers a frame follows from its entity's transform and from state whose
     // every write calls Wake. The scene then lets it rest while it stands still out of view.
     private readonly bool _restsWhenStill;
+
+    // Where its scene's rest grid holds this renderer while it rests, and -1 while frames draw it.
+    internal int RestSlot { get; private set; } = -1;
 
     /// <summary>This renderer's offset from its entity's summed <see cref="Entity.ZIndex"/>, zero by default.</summary>
     /// <remarks>The two values add as a <see cref="long"/> and neither is clamped.</remarks>
@@ -72,6 +63,7 @@ public abstract class Renderer : Component
             if (field != value)
             {
                 field = value;
+                Wake();
                 ScreenEntity.Remeasure(Entity);
             }
         }
@@ -143,7 +135,8 @@ public abstract class Renderer : Component
         get => Entity is { } entity ? PreviousPlaced(entity.PreviousWorld, entity) : Transform2D.Identity;
     }
 
-    internal bool Resting => _rest > Dropped;
+    // A renderer at rest stands out of the draw order, and frames pass it by without asking it to draw.
+    internal bool Resting => RestSlot >= 0;
 
     // The width this renderer asks of the screen entity it fills, where a renderer that wraps prefers no more
     // than `cap`. One that draws nothing of a size asks for nothing.
@@ -168,44 +161,31 @@ public abstract class Renderer : Component
         ScreenEntity.Remeasure(entity);
     }
 
-    // Whether the scene asks this renderer to draw each frame and has no rest in sight for it.
-    private protected bool Awake => _rest == 0;
-
     // Whether the frame before dropped all this renderer offered, and it is one that can rest.
-    internal bool MayRest => _rest == Dropped;
-
-    internal int RestOffers => _rest - 2;
+    internal bool MayRest => _dropped;
 
     // A frame kept nothing this renderer offered.
-    internal void NoteDropped()
+    internal void NoteDropped() => _dropped = _restsWhenStill;
+
+    // The rest grid files this renderer at a slot, or lets it go at -1. Either way it starts again from
+    // awake, and a frame must drop it whole once more before it rests.
+    internal void FileAt(int slot)
     {
-        if (_rest == 0 && _restsWhenStill)
-        {
-            _rest = Dropped;
-        }
+        RestSlot = slot;
+        _dropped = false;
     }
 
-    internal ref readonly Rect RestReach => ref _restReach;
-
-    internal int RestLayer => _restLayer;
-
-    // Puts the renderer at rest. False where it offered more than a rest can count.
-    internal bool Rest(in Rect reach, int layer, int offers)
+    // What this renderer offers may have changed, and the next frame asks it again. One at rest goes back
+    // into the draw order first.
+    internal void Wake()
     {
-        if ((uint)offers > MostRestOffers)
+        if (Resting)
         {
-            return false;
+            Entity!.SceneOrNull!.Drawing.Recall(this);
         }
 
-        _restReach = reach;
-        _restLayer = (byte)layer;
-        _rest = (byte)(offers + 2);
-
-        return true;
+        _dropped = false;
     }
-
-    // What this renderer offers may have changed, and the next frame asks it again.
-    internal void Wake() => _rest = 0;
 
     private static Transform2D Placed(in Transform2D world, Entity entity) =>
         world.With(world.Position + entity.SpaceOrigin, world.Scale);

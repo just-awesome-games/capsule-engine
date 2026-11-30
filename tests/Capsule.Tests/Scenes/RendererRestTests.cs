@@ -16,31 +16,6 @@ public sealed class RendererRestTests
     private static readonly Vector2 Out = new(400f, 90f);
 
     [Fact]
-    public void ASpriteStandingStillOutOfView_RestsAndIsStillCountedAsSubmitted()
-    {
-        using SimulationHost run = Rested(out Fixture fixture);
-
-        run.Step();
-        FrameView view = run.Simulation.View;
-
-        Assert.True(fixture.Renderer.Resting);
-        Assert.Equal([1], Order(view.Sprites));
-        Assert.Equal(2, view.Metrics.Submitted);
-    }
-
-    [Fact]
-    public void ACameraReachingASpriteAtRest_DrawsItAndLeavesItAtRest()
-    {
-        using SimulationHost run = Rested(out Fixture fixture);
-
-        run.Scene.Camera.Teleport(new Vector2(500f, 90f));
-        run.Step();
-
-        Assert.Equal([400], Order(run.Simulation.View.Sprites));
-        Assert.True(fixture.Renderer.Resting);
-    }
-
-    [Fact]
     public void AFrameOfTheSameSizeAndPivot_LeavesASpriteAtRest()
     {
         using SimulationHost run = Rested(out Fixture fixture);
@@ -49,6 +24,51 @@ public sealed class RendererRestTests
         Assert.True(fixture.Renderer.Resting);
 
         fixture.Renderer.Sprite = SceneFixtures.Frame(100, 8);
+        Assert.False(fixture.Renderer.Resting);
+    }
+
+    // Only what draws can rest. Of the writes to appearance, only one that could hide a sprite wakes it. Any
+    // change of alpha could, because alphas multiply down the tree and two faint ones round to nothing.
+    [Theory]
+    [InlineData("recoloured", true)]
+    [InlineData("flashed", true)]
+    [InlineData("unlit", true)]
+    [InlineData("faded a little", false)]
+    public void AnAppearanceWriteAbove_WakesASpriteAtRestOnlyWhenItCouldHideIt(string write, bool rests)
+    {
+        using SimulationHost run = Rested(out Fixture fixture);
+        Node parent = fixture.Parent;
+
+        switch (write)
+        {
+            case "recoloured":
+                parent.Tint = new ColorRgba(128, 128, 255);
+                break;
+            case "flashed":
+                parent.Flash = 0.5f;
+                break;
+            case "unlit":
+                parent.Unlit = true;
+                break;
+            default:
+                parent.Tint = ColorRgba.White with { A = 254 };
+                break;
+        }
+
+        Assert.Equal(rests, fixture.Renderer.Resting);
+        run.Step();
+        _ = run.Simulation.View;
+    }
+
+    // The first write leaves the parent's appearance stale, and the second must still reach the sprite beneath.
+    [Fact]
+    public void AParentHiddenAfterARecolour_WakesASpriteAtRest()
+    {
+        using SimulationHost run = Rested(out Fixture fixture);
+
+        fixture.Parent.Tint = new ColorRgba(128, 128, 255);
+        fixture.Parent.Visible = false;
+
         Assert.False(fixture.Renderer.Resting);
     }
 
@@ -107,6 +127,28 @@ public sealed class RendererRestTests
 
         Assert.Equal(fresh.Simulation.View.Sprites.ToArray(), rested.Simulation.View.Sprites.ToArray());
         Assert.Equal(fresh.Simulation.View.Metrics, rested.Simulation.View.Metrics);
+    }
+
+    // A frame no wider than a line covers no area, which no view reaches, but a camera that culls nothing
+    // keeps it too.
+    [Fact]
+    public void ACameraThatCullsNothing_DrawsWhatWasAtRest()
+    {
+        using SimulationHost run = Rested(out Fixture fixture);
+        SpriteRenderer line = new(SceneFixtures.Frame(0, 8));
+        fixture.Entity.Add(line);
+        for (int frame = 0; frame < 2; frame++)
+        {
+            run.Step();
+            Assert.Equal([1], Order(run.Simulation.View.Sprites));
+        }
+
+        Assert.True(line.Resting);
+
+        run.Scene.Camera.ViewportSize = Vector2.Zero;
+        run.Step();
+
+        Assert.Equal([1, 400, 400], Order(run.Simulation.View.Sprites));
     }
 
     private static void Write(string write, Fixture fixture, Scene scene)

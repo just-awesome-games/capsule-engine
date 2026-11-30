@@ -9,19 +9,28 @@ namespace Capsule.Rendering;
 
 // A scene's draw pass and the cached draw order it walks. The pass refuses a change to the order while
 // it runs, which keeps the order valid for the whole pass.
+//
+// A renderer standing still out of view goes to rest: it leaves the order for the scene's rest grid, and
+// frames pass it by without reading it. It comes back into the order awake when the view reaches it or a
+// write wakes it. A world standing still out of view then costs a frame nothing.
 internal sealed class SceneDrawing
 {
     // The widest span of bands a rebuild groups by counting. A wider one sorts by comparison.
     private const int MostCountedBands = 4096;
 
-    // Whether a frame draws each renderer it leaves out into a view of its own and throws where the
-    // renderer would have drawn. The engine's tests run with it on.
+    // Whether a frame draws each renderer at rest into a view of its own and throws where the renderer
+    // would have drawn. The engine's tests run with it on.
     private static readonly bool ChecksRests = AppContext.TryGetSwitch("Capsule.CheckRests", out bool on) && on;
 
     private readonly Scene _scene;
 
-    // The view a renderer left out is drawn into under ChecksRests.
+    // The view a renderer at rest is drawn into under ChecksRests.
     private FrameView? _restCheck;
+
+    // The renderers at rest, and those taken back from the grid since the order was last read, which
+    // rejoin it at that read.
+    private readonly RestGrid _rests = new();
+    private readonly List<Renderer> _returning = [];
 
     // The scroll factors renderers have gone to rest under, which each names by its place here. A scene
     // scrolls a handful of layers. Past a byte's worth, a renderer under a new factor does not rest.
@@ -100,27 +109,16 @@ internal sealed class SceneDrawing
         _drawing = true;
         try
         {
+            RecallReached(view);
             ReadOnlySpan<Renderer> renderers = GetDrawOrder(scene.Entities);
+            int filedOffers = _rests.Offers;
             ClipRect? clip = null;
 
-            RestCull rests = new() { Layer = -1, Factors = _restFactors };
             for (int index = 0; index < renderers.Length; index++)
             {
                 Renderer renderer = renderers[index];
                 if (!renderer.Visible)
                 {
-                    continue;
-                }
-
-                // A renderer at rest offers what it last did, and a view that misses all of it drops it
-                // again. It is left out before its entity is read.
-                if (renderer.Resting && LeavesOut(renderer, view, ref rests))
-                {
-                    if (Development.IsSupported && ChecksRests)
-                    {
-                        CheckRest(renderer, in framed, view.Canvas);
-                    }
-
                     continue;
                 }
 
@@ -161,7 +159,7 @@ internal sealed class SceneDrawing
                     // A renderer the frame keeps something of pays one comparison here.
                     if (renderer.MayRest)
                     {
-                        DrawToRest(renderer, entity, view, _restFactors);
+                        DrawToRest(index, renderer, entity, view, framed.Size);
                     }
                     else
                     {
@@ -175,7 +173,12 @@ internal sealed class SceneDrawing
                 }
             }
 
-            view.CountDropped(rests.Dropped);
+            // What rested before the walk counts as the frame dropping it.
+            view.CountDropped(filedOffers);
+            if (Development.IsSupported && ChecksRests)
+            {
+                CheckFiled(in framed, view.Canvas);
+            }
         }
         finally
         {
@@ -191,32 +194,11 @@ internal sealed class SceneDrawing
         }
     }
 
-    // Whether the frame's view misses all a renderer at rest offers. The region its scroll factor is culled
-    // against is worked out where the factor changes from the renderer at rest before it.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool LeavesOut(Renderer renderer, FrameView view, ref RestCull rests)
-    {
-        if (renderer.RestLayer != rests.Layer)
-        {
-            rests.Layer = renderer.RestLayer;
-            rests.Culls = view.TryGetWorldCull(rests.Factors[rests.Layer], out rests.Region);
-        }
-
-        if (!rests.Culls || renderer.RestReach.Intersects(in rests.Region))
-        {
-            return false;
-        }
-
-        rests.Dropped += renderer.RestOffers;
-
-        return true;
-    }
-
     // Draws a renderer the frame before dropped whole. Where it stands still in the world and the frame drops
-    // all it offers again, it goes to rest, and the reach then holds until the entity moves, its appearance
-    // changes or the renderer wakes itself. The frame keeps account of the offers of no other renderer.
+    // all it offers again, it goes to rest, and the reach then holds until the entity moves, something hides
+    // it or the renderer wakes itself. The frame keeps account of the offers of no other renderer.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void DrawToRest(Renderer renderer, Entity entity, FrameView view, List<Vector2> factors)
+    private void DrawToRest(int slot, Renderer renderer, Entity entity, FrameView view, Vector2 viewSize)
     {
         if (!entity.Still)
         {
@@ -229,9 +211,11 @@ internal sealed class SceneDrawing
         view.OpenOffer(open: true);
         renderer.Draw(view);
         if (view.TryCloseOffer(stores, out Rect reach) && entity.Space == RenderSpace.World
-            && LayerOf(entity.ScrollFactor, factors) is var layer and >= 0
-            && renderer.Rest(in reach, layer, view.Submitted - submitted))
+            && LayerOf(entity.ScrollFactor, _restFactors) is var layer and >= 0)
         {
+            _rests.File(renderer, in reach, layer, view.Submitted - submitted, viewSize);
+            _renderers[slot] = null!;
+            _firstVacated = Math.Min(_firstVacated ?? slot, slot);
             entity.HoldRest();
         }
         else if (view.Stores != stores)
@@ -240,6 +224,47 @@ internal sealed class SceneDrawing
         }
 
         view.OpenOffer(open: false);
+    }
+
+    // Takes back every renderer at rest that the view now reaches, and every one under a scroll factor the
+    // view does not cull. A reach of no area meets no region, but a view that culls nothing keeps it.
+    private void RecallReached(FrameView view)
+    {
+        if (_rests.Count == 0)
+        {
+            return;
+        }
+
+        for (int layer = 0; layer < _restFactors.Count; layer++)
+        {
+            if (view.TryGetWorldCull(_restFactors[layer], out Rect region))
+            {
+                _rests.TakeReached(layer, in region, _returning);
+            }
+            else
+            {
+                _rests.TakeLayer(layer, _returning);
+            }
+        }
+    }
+
+    // A renderer at rest woke, and rejoins the order at its next read.
+    internal void Recall(Renderer renderer)
+    {
+        _rests.Take(renderer);
+        _returning.Add(renderer);
+    }
+
+    // Draws every renderer at rest as the frame would have, under ChecksRests.
+    private void CheckFiled(in CameraView framed, Vector2 canvas)
+    {
+        foreach (ref readonly RestGrid.Entry entry in _rests.Entries)
+        {
+            if (entry.Renderer is { } renderer)
+            {
+                CheckRest(renderer, entry.Offers, entry.Layer, in framed, canvas);
+            }
+        }
     }
 
     // A scroll factor's place among those renderers rest under, added where it is new, or -1 past a byte's worth.
@@ -255,8 +280,8 @@ internal sealed class SceneDrawing
         return layer;
     }
 
-    // Draws a renderer the frame left out as the frame would have, and throws where it is not dropped whole.
-    private void CheckRest(Renderer renderer, in CameraView framed, Vector2 canvas)
+    // Draws a renderer at rest as the frame would have, and throws where it is not dropped whole.
+    private void CheckRest(Renderer renderer, int offers, int layer, in CameraView framed, Vector2 canvas)
     {
         FrameView check = _restCheck ??= new FrameView();
         check.Clear();
@@ -272,10 +297,10 @@ internal sealed class SceneDrawing
             renderer.Draw(check);
         }
 
-        if (!shown || check.Stores != 0 || check.Submitted != renderer.RestOffers || entity.ScrollFactor != _restFactors[renderer.RestLayer])
+        if (!shown || !renderer.Visible || check.Stores != 0 || check.Submitted != offers || entity.ScrollFactor != _restFactors[layer])
         {
             throw new InvalidOperationException(
-                $"A {renderer.GetType().Name} on a {entity.GetType().Name} was left out of a frame at rest, and drawn now it offers {check.Submitted} and the frame keeps {check.Stores}, where it rested on {renderer.RestOffers} offered and none kept. A write that changes what it draws did not wake it.");
+                $"A {renderer.GetType().Name} on a {entity.GetType().Name} was left at rest, and drawn now it offers {check.Submitted} and the frame keeps {check.Stores}, where it rested on {offers} offered and none kept. A write that changes what it draws did not wake it.");
         }
     }
 
@@ -289,8 +314,24 @@ internal sealed class SceneDrawing
         }
     }
 
+    // The order brought up to date.
     private ReadOnlySpan<Renderer> GetDrawOrder(ReadOnlySpan<Entity> entities)
     {
+        if (!_renderersStale)
+        {
+            // Departures and gaps close first. A re-sort moves slots, which would leave a gap's recorded place
+            // stale, and the order then counts only what it holds.
+            DropDeparted();
+            if (_firstVacated is { } first)
+            {
+                CloseVacated(first);
+            }
+
+            // Most of the world coming back at once costs less to walk again than to sort and merge. Those coming
+            // back still wait for a frame that drops them whole before they rest again.
+            _renderersStale = _returning.Count > entities.Length / 2;
+        }
+
         if (_renderersStale)
         {
             RebuildRenderers(entities);
@@ -299,11 +340,10 @@ internal sealed class SceneDrawing
         {
             if (YSort)
             {
-                DropDeparted();
                 Resort();
             }
 
-            if (_firstVacated is not null || _arrived.Count > 0)
+            if (_arrived.Count > 0 || _returning.Count > 0)
             {
                 Patch();
             }
@@ -394,6 +434,7 @@ internal sealed class SceneDrawing
             return;
         }
 
+        // A renderer at rest, or on its way back, holds no key.
         Span<DrawKey> keys = CollectionsMarshal.AsSpan(_keys);
         int ordinal = 0;
         foreach (Component component in entity.Components)
@@ -401,8 +442,11 @@ internal sealed class SceneDrawing
             if (component is Renderer renderer)
             {
                 int slot = keys.BinarySearch(new DrawKey(entity.DrawBand + renderer.ZIndex, entity.Order, ordinal++));
-                _renderers[slot] = null!;
-                _firstVacated = Math.Min(_firstVacated ?? slot, slot);
+                if (slot >= 0)
+                {
+                    _renderers[slot] = null!;
+                    _firstVacated = Math.Min(_firstVacated ?? slot, slot);
+                }
             }
         }
     }
@@ -453,17 +497,16 @@ internal sealed class SceneDrawing
         _keys.EnsureCapacity(renderers);
         _spareRenderers.EnsureCapacity(renderers);
         _spareKeys.EnsureCapacity(renderers);
+        _returning.EnsureCapacity(renderers);
+        _rests.Reserve(renderers);
         _arrived.EnsureCapacity(entities);
     }
 
     internal void Clear()
     {
         // A renderer at rest names a scroll factor by its place in this scene's list.
-        foreach (Renderer? renderer in _renderers)
-        {
-            renderer?.Wake();
-        }
-
+        _rests.TakeAll(_returning);
+        _returning.Clear();
         _renderers.Clear();
         _keys.Clear();
         _arrived.Clear();
@@ -476,6 +519,8 @@ internal sealed class SceneDrawing
     // ZIndex, or its own ZIndex alone where that is absolute.
     private void RebuildRenderers(ReadOnlySpan<Entity> entities)
     {
+        // Renderers at rest stay in the grid and hold no key. Those coming back are awake, and the walk finds them.
+        _returning.Clear();
         _renderers.Clear();
         _keys.Clear();
         _arrived.Clear();
@@ -491,19 +536,27 @@ internal sealed class SceneDrawing
             long band = entity.SumDrawBand();
 
             // An entity takes another root only by a parent write, which rebuilds a Y-sorted order. The key can hold it.
-            Entity? root = ySort && entity.Space == RenderSpace.World ? entity.Root : null;
+            Entity? root = SortRoot(entity, ySort);
             entity.AwaitsDrawOrder = false;
             int ordinal = 0;
             foreach (Component component in entity.Components)
             {
-                if (component is Renderer renderer)
+                if (component is not Renderer renderer)
+                {
+                    continue;
+                }
+
+                // A renderer at rest keeps its place among its entity's renderers.
+                if (!renderer.Resting)
                 {
                     long key = band + renderer.ZIndex;
                     lowest = Math.Min(lowest, key);
                     highest = Math.Max(highest, key);
-                    _keys.Add(new DrawKey(key, entity.Order, ordinal++, root?.Position.Y ?? float.NegativeInfinity, root));
+                    _keys.Add(new DrawKey(key, entity.Order, ordinal, root));
                     _renderers.Add(renderer);
                 }
+
+                ordinal++;
             }
         }
 
@@ -571,17 +624,24 @@ internal sealed class SceneDrawing
         _spareRenderers.Clear();
     }
 
-    // Takes out the entities that left and merges in those that arrived, with no comparison among the
-    // rest. Each renderer held moves at most once, however many arrive below it.
+    // Merges in the renderers that arrived or came back from rest, with no comparison among the rest. Each
+    // renderer held moves at most once, however many arrive below it.
     private void Patch()
     {
-        if (_firstVacated is { } first)
-        {
-            CloseVacated(first);
-        }
-
         bool inOrder = true;
         bool ySort = YSort;
+
+        // A returning renderer whose entity left the scene stays out. One whose entity awaits the order comes
+        // back with it below.
+        foreach (Renderer renderer in CollectionsMarshal.AsSpan(_returning))
+        {
+            if (renderer.Entity is { AwaitsDrawOrder: false } entity && ReferenceEquals(entity.SceneOrNull, _scene))
+            {
+                Admit(new DrawKey(entity.DrawBand + renderer.ZIndex, entity.Order, OrdinalOf(renderer, entity), SortRoot(entity, ySort)), renderer, ref inOrder);
+            }
+        }
+
+        _returning.Clear();
         foreach (Entity entity in CollectionsMarshal.AsSpan(_arrived))
         {
             if (!entity.AwaitsDrawOrder || !ReferenceEquals(entity.SceneOrNull, _scene))
@@ -592,16 +652,13 @@ internal sealed class SceneDrawing
             // A parent that arrived too may stand later in the list, its own band not yet summed.
             entity.AwaitsDrawOrder = false;
             long band = entity.SumDrawBandFromAncestors();
-            Entity? root = ySort && entity.Space == RenderSpace.World ? entity.Root : null;
+            Entity? root = SortRoot(entity, ySort);
             int ordinal = 0;
             foreach (Component component in entity.Components)
             {
                 if (component is Renderer renderer)
                 {
-                    DrawKey key = new(band + renderer.ZIndex, entity.Order, ordinal++, root?.Position.Y ?? float.NegativeInfinity, root);
-                    inOrder &= _spareKeys.Count == 0 || _spareKeys[^1].CompareTo(key) < 0;
-                    _spareKeys.Add(key);
-                    _spareRenderers.Add(renderer);
+                    Admit(new DrawKey(band + renderer.ZIndex, entity.Order, ordinal++, root), renderer, ref inOrder);
                 }
             }
         }
@@ -639,6 +696,37 @@ internal sealed class SceneDrawing
         _spareRenderers.Clear();
     }
 
+    // Lines a renderer up to merge into the order, noting whether the line still stands sorted.
+    private void Admit(in DrawKey key, Renderer renderer, ref bool inOrder)
+    {
+        inOrder &= _spareKeys.Count == 0 || _spareKeys[^1].CompareTo(key) < 0;
+        _spareKeys.Add(key);
+        _spareRenderers.Add(renderer);
+    }
+
+    // The root whose Y orders an entity's renderers, and null where Y takes no part.
+    private static Entity? SortRoot(Entity entity, bool ySort) => ySort && entity.Space == RenderSpace.World ? entity.Root : null;
+
+    // The renderer's place among its entity's renderers, the last part of its key.
+    private static int OrdinalOf(Renderer renderer, Entity entity)
+    {
+        int ordinal = 0;
+        foreach (Component component in entity.Components)
+        {
+            if (ReferenceEquals(component, renderer))
+            {
+                break;
+            }
+
+            if (component is Renderer)
+            {
+                ordinal++;
+            }
+        }
+
+        return ordinal;
+    }
+
     private void CloseVacated(int first)
     {
         Span<DrawKey> keys = CollectionsMarshal.AsSpan(_keys);
@@ -671,10 +759,10 @@ internal sealed class SceneDrawing
         Span<Renderer> renderers = CollectionsMarshal.AsSpan(_renderers);
         for (int slot = 0; slot < renderers.Length; slot++)
         {
-            if (renderers[slot].Entity is not { AwaitsDrawOrder: false } entity || !ReferenceEquals(entity.SceneOrNull, _scene))
+            if (renderers[slot]?.Entity is not { AwaitsDrawOrder: false } entity || !ReferenceEquals(entity.SceneOrNull, _scene))
             {
                 renderers[slot] = null!;
-                _firstVacated ??= slot;
+                _firstVacated = Math.Min(_firstVacated ?? slot, slot);
             }
         }
 
@@ -722,17 +810,6 @@ internal sealed class SceneDrawing
         }
     }
 
-    // The region the renderers at rest under one scroll factor are culled against, whether it culls at all,
-    // and the submissions of those left out so far. Layer names the factor among Factors, and none before the first.
-    private struct RestCull
-    {
-        internal List<Vector2> Factors;
-        internal int Layer;
-        internal Rect Region;
-        internal bool Culls;
-        internal int Dropped;
-    }
-
     // Each key carries its entity's label in tree order and its renderer's place among that entity's,
     // beside the band and the root's Y. No two keys compare equal, and the runtime's unstable sort
     // produces the same order a stable sort would. Root is null where Y takes no part: with Y-sorting off,
@@ -741,6 +818,12 @@ internal sealed class SceneDrawing
     private readonly record struct DrawKey(long Band, long Order, int Ordinal, float Y = float.NegativeInfinity, Entity? Root = null)
         : IComparable<DrawKey>
     {
+        // A key whose Y is its root's, or below every root's where it has none.
+        internal DrawKey(long band, long order, int ordinal, Entity? root)
+            : this(band, order, ordinal, root?.Position.Y ?? float.NegativeInfinity, root)
+        {
+        }
+
         // The re-sort of a Y-sorted order compares in its inner loop, where a call costs more than the comparison.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int CompareTo(DrawKey other)

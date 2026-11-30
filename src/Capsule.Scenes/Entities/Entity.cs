@@ -577,8 +577,8 @@ public partial class Entity
         init => _traits = value ? _traits | Traits.Anchored : _traits & ~Traits.Anchored;
     }
 
-    // A renderer here went to rest. Its world transform and its appearance are both fresh, and whatever
-    // stales either reaches this entity.
+    // A renderer here went to rest. Whatever moves this entity reaches it while its world transform is
+    // fresh, and a write that can hide it walks down to it.
     internal void HoldRest() => _holdsRest = true;
 
     // Whether the entity stands where the previous step left it.

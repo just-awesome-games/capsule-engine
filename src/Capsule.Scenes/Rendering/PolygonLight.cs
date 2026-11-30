@@ -32,16 +32,22 @@ public sealed class PolygonLight : Renderer
     public float Intensity
     {
         get;
-        set => field = Guard.NonNegative(value, nameof(value));
+        set
+        {
+            field = Guard.NonNegative(value, nameof(value));
+            Wake();
+        }
     } = 1f;
 
     /// <summary>A light with no points, which adds nothing until <see cref="SetPoints"/> gives it an outline.</summary>
     public PolygonLight()
+        : base(restsWhenStill: true)
     {
     }
 
     /// <summary>A light with the outline <paramref name="points"/> describes. See <see cref="SetPoints"/>.</summary>
-    public PolygonLight(ReadOnlySpan<Vector2> points) => SetPoints(points);
+    public PolygonLight(ReadOnlySpan<Vector2> points)
+        : this() => SetPoints(points);
 
     /// <summary>The outline's points in order, in the entity's own units. Empty until an outline is set.</summary>
     public ReadOnlySpan<Vector2> Points => _outline.Points;
@@ -61,6 +67,7 @@ public sealed class PolygonLight : Renderer
     public void SetPoints(ReadOnlySpan<Vector2> points)
     {
         _outline.Set(points);
+        Wake();
     }
 
     /// <inheritdoc/>
