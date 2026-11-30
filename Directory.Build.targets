@@ -5,4 +5,12 @@
   <Import Project="build/engine/Capsule.Packing.targets" />
   <Import Project="build/engine/Capsule.Documentation.targets" />
 
+  <!-- IsAotCompatible makes the SDK reference the ILLink pack at its own bundled runtime version, so
+       each SDK patch would rewrite the lock files and break CI's locked restore. Bump this by hand. -->
+  <ItemGroup>
+    <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks">
+      <ILLinkPackVersion Condition="'%(TargetFramework)' == 'net10.0'">10.0.14</ILLinkPackVersion>
+    </KnownILLinkPack>
+  </ItemGroup>
+
 </Project>
