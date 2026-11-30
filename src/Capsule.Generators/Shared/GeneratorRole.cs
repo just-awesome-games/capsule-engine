@@ -5,7 +5,7 @@ namespace Capsule.Generators;
 /// <summary>The role a project's file declares, which decides what the generator and analyzers do in it.</summary>
 internal enum GeneratorRole
 {
-    /// <summary>Neither role: an engine module, a test or a tool. Nothing is generated or checked.</summary>
+    /// <summary>Neither role: an engine module, a test or a tool. Only the class traits table is generated.</summary>
     None,
 
     /// <summary><c>&lt;CapsuleGameLogic&gt;</c>: the game's registries are generated here.</summary>

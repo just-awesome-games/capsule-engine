@@ -55,8 +55,6 @@ public sealed class BoxCollider2D : Collider2D
         }
     }
 
-    internal override bool Steps => false;
-
     internal override TransformSupport Supports => TransformSupport.Resize;
 
     // Scales both corners about the entity's position. A scale of one keeps the plain translation, which

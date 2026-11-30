@@ -11,7 +11,7 @@ namespace Capsule.Navigation;
 /// and the points are relative to that position as the follower starts. Starting places the entity at
 /// <see cref="Offset"/> with no motion drawn between. The follower keeps its origin and <see cref="Offset"/> while
 /// its entity is out of a scene, and carries on from them when it returns. Code writing the entity's position
-/// elsewhere is overwritten on the follower's next move.
+/// elsewhere is overwritten on the follower's next move. A finished follower, or one at zero speed, makes none.
 /// <para>
 /// <see cref="LoopMode.Repeat"/> on a path that is not <see cref="Path2D.Closed"/> jumps from the last point to
 /// the first. The jump is drawn with no motion between.
@@ -49,14 +49,22 @@ public sealed class PathFollower2D : Component
     public float Speed
     {
         get;
-        set => field = Guard.Finite(value, nameof(value));
+        set
+        {
+            field = Guard.Finite(value, nameof(value));
+            FollowSteps();
+        }
     }
 
     /// <summary>What the follower does at the end of the path it travels toward. <see cref="LoopMode.Once"/> by default.</summary>
     public LoopMode Loop
     {
         get;
-        set => field = Guard.RequireLoop(value, nameof(value));
+        set
+        {
+            field = Guard.RequireLoop(value, nameof(value));
+            FollowSteps();
+        }
     }
 
     /// <summary>Creates a follower of <paramref name="path"/>, standing at its first point.</summary>
@@ -78,6 +86,7 @@ public sealed class PathFollower2D : Component
         set
         {
             _offset = Math.Clamp(Guard.Finite(value, nameof(value)), 0f, Path.Length);
+            FollowSteps();
             Place(teleport: false);
         }
     }
@@ -101,7 +110,8 @@ public sealed class PathFollower2D : Component
     /// <inheritdoc/>
     protected internal override void OnStep(in StepContext context)
     {
-        if (Speed == 0f)
+        // A finished follower stands still, as one at zero speed does, whatever else steps its entity.
+        if (Speed == 0f || IsFinished)
         {
             return;
         }
@@ -128,8 +138,16 @@ public sealed class PathFollower2D : Component
                 break;
         }
 
+        if (IsFinished)
+        {
+            FollowSteps();
+        }
+
         Place(jumped);
     }
+
+    // A follower steps only while it travels. One finished or standing still leaves its entity where it stands.
+    internal override bool Steps => Speed != 0f && !IsFinished;
 
     /// <inheritdoc/>
     protected internal override void OnDebugPanel(DebugPanel panel)

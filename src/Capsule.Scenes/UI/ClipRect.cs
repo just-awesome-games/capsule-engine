@@ -27,8 +27,6 @@ namespace Capsule.UI;
 /// </example>
 public sealed class ClipRect : Component
 {
-    internal override bool Steps => false;
-
     internal override TransformSupport Supports => TransformSupport.Scale;
 
     internal override void OnAttachedTo(Entity entity)

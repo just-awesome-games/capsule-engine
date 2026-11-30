@@ -74,8 +74,6 @@ public sealed class TileMapCollider2D : Component
 
     internal override TransformSupport Supports => TransformSupport.Position;
 
-    internal override bool Steps => false;
-
     // Only a map whose palette names a layer can collide, and one grid covers the whole map.
     internal override void OnAttachedTo(Entity entity)
     {

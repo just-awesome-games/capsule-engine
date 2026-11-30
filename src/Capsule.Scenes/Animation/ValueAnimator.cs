@@ -111,6 +111,7 @@ public sealed class ValueAnimator<T> : Component
         _playback.Restart();
         _clock.Start(Entity?.SceneOrNull?.SteppingTick);
         _rewound = false;
+        FollowSteps();
         Write(clip.Values[0], clip.ValueId(0));
     }
 
@@ -146,6 +147,7 @@ public sealed class ValueAnimator<T> : Component
         _playback.Restart();
         _clock.Start(null);
         _rewound = true;
+        FollowSteps();
     }
 
     /// <inheritdoc/>
@@ -167,6 +169,11 @@ public sealed class ValueAnimator<T> : Component
             _playback.Step(clip.KeyTicks, clip.Loop);
         }
 
+        if (_playback.IsFinished)
+        {
+            FollowSteps();
+        }
+
         // Nothing compares a T per step except a blending type, which compares without boxing.
         int key = _playback.FrameIndex;
         if (clip.IsLinear)
@@ -182,6 +189,9 @@ public sealed class ValueAnimator<T> : Component
             Write(clip.Values[key], clip.ValueId(key));
         }
     }
+
+    // An animator steps only while a clip has ticks to spend.
+    internal override bool Steps => Clip is not null && !_playback.IsFinished;
 
     private void Write(T value, int valueId = 0)
     {

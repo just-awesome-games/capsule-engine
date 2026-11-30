@@ -4,6 +4,8 @@
        logic, and the absence is the enforcement. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- A game publishes it with NativeAOT. Every build runs the AOT and trim analyzers over it. -->
+    <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Capsule</RootNamespace>
     <!-- Packed as part of JAG.Capsule, never as an ID of its own: Capsule/Capsule.csproj. -->
     <IsPackable>false</IsPackable>

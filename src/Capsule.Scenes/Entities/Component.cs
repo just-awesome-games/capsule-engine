@@ -23,6 +23,12 @@ public abstract class Component
     // and every other component skips a virtual call each step.
     private protected bool EngineSteps;
 
+    // The walks its entity counts it in. FollowSteps keeps them equal to Walks.
+    private StepWalks _counted;
+
+    // Which of OnStep and OnLateStep the class overrides, read as the component is built.
+    private readonly StepWalks _hooks;
+
     // One more than the stamp of the component attached before it, which keeps stamps rising along the list.
     internal int AttachStamp { get; set; }
 
@@ -31,6 +37,9 @@ public abstract class Component
 
     /// <summary>Whether the entity holding this component has joined a scene.</summary>
     protected bool InScene { get; private set; }
+
+    /// <summary>Creates a component, which steps only when its class overrides <see cref="OnStep"/> or <see cref="OnLateStep"/>.</summary>
+    protected Component() => _hooks = ClassTraits.Walks(GetType());
 
     /// <summary>The run of the scene holding this component's entity.</summary>
     /// <exception cref="InvalidOperationException">
@@ -187,10 +196,35 @@ public abstract class Component
     {
     }
 
-    // False on an engine component that overrides neither OnStep nor OnLateStep. An entity whose
-    // components all return false skips its component walk. Only a sealed type may return false. A
-    // component whose answer changes while attached tells its entity through Entity.CountStepper.
-    internal virtual bool Steps => true;
+    // Whether the component's class overrides OnStep or OnLateStep, or it has engine work each step. An
+    // entity whose components all return false skips its component walk, and leaves the step walks when
+    // it does not step itself. A component whose answer changes while attached calls FollowSteps.
+    internal virtual bool Steps => EngineSteps || _hooks != StepWalks.None;
+
+    // The walks a component that steps takes: those of its hooks, and the step for engine work.
+    private StepWalks Walks => !Steps ? StepWalks.None : _hooks | (EngineSteps ? StepWalks.Step : StepWalks.None);
+
+    // Brings the entity's counts of stepping components in line with Walks. A change made inside another
+    // change, such as a handler replaying a clip, is counted once.
+    internal void FollowSteps()
+    {
+        StepWalks walks = Walks;
+        if (Entity is { } entity && walks != _counted)
+        {
+            entity.CountSteppers(_counted, walks);
+            _counted = walks;
+        }
+    }
+
+    // Takes the component out of its entity's counts as it leaves.
+    internal void LeaveStepCount()
+    {
+        if (_counted != StepWalks.None)
+        {
+            Entity!.CountSteppers(_counted, StepWalks.None);
+            _counted = StepWalks.None;
+        }
+    }
 
     // Safe to call twice. An entity notifies its components when it joins a scene, and Entity.Add notifies
     // a component attached to an entity already in one. Without the flag, a component attached from inside

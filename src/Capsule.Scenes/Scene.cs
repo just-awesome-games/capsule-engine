@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Capsule.Assets;
@@ -51,6 +52,15 @@ public partial class Scene
     // tree resolves again anyway.
     private readonly List<Entity> _movedHolds = [];
 
+    // The entities a transform write reached since the last step began. Every other entity's previous
+    // transform already equals its current one.
+    private EntityEntry[] _written = new EntityEntry[16];
+    private int _writtenCount;
+
+    // Whether each step checks that every entity's previous transform equals its current one once saved.
+    // The engine's tests run with it on.
+    private static readonly bool ChecksSaves = AppContext.TryGetSwitch("Capsule.CheckSaves", out bool on) && on;
+
     // How many steps have begun, wrapping. A held particle emitter compares it for equality to tell its
     // particles spawned this step from older ones.
     internal int StepsBegun { get; private set; }
@@ -65,6 +75,11 @@ public partial class Scene
     internal ScenePools Pools { get; }
 
     internal SceneDrawing Drawing { get; }
+
+    // The entities the step walks visit.
+    internal StepList StepList { get; }
+
+    internal StepList LateStepList { get; }
 
     // Every texture and sound the document's placements author, which the preload collects. Null for a scene built in code.
     internal AssetCollection? AuthoredAssets { get; }
@@ -234,6 +249,8 @@ public partial class Scene
         Visibility = new(this);
         Pools = new(this);
         Drawing = new(this);
+        StepList = new(this, late: false);
+        LateStepList = new(this, late: true);
     }
 
     /// <summary>
@@ -670,18 +687,125 @@ public partial class Scene
         ForgetMovedHolds();
 
         Camera.SavePrevious();
+        SaveWritten();
 
-        foreach (Entity entity in Entities)
+        // Reading the entities lays the list out in tree order, which every walk of this step reads.
+        ReadOnlySpan<Entity> entities = Entities;
+        if (resolve)
         {
-            if (resolve)
+            foreach (Entity entity in entities)
             {
                 entity.ResolveHold(paused, frozen);
             }
+        }
 
-            entity.SavePrevious();
+        if (Development.IsSupported && ChecksSaves)
+        {
+            CheckSaves(entities);
         }
 
         Visibility.SettleArrivals();
+    }
+
+    // The entity's transform was written. The next step saves it as the previous transform. Every transform
+    // write inlines this, and growing stays out of line.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Written(Entity entity)
+    {
+        EntityEntry[] written = _written;
+        int count = _writtenCount;
+        if ((uint)count < (uint)written.Length)
+        {
+            written[count] = new EntityEntry(entity);
+            _writtenCount = count + 1;
+            return;
+        }
+
+        WrittenGrowing(entity);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WrittenGrowing(Entity entity)
+    {
+        if (!CompactWritten())
+        {
+            Array.Resize(ref _written, _writtenCount * 2);
+        }
+
+        _written[_writtenCount++] = new EntityEntry(entity);
+    }
+
+    // An entity that left and rejoined since the last step began holds a stale entry beside its new one.
+    // Drops those, and returns whether that freed room.
+    private bool CompactWritten()
+    {
+        Span<EntityEntry> written = _written.AsSpan(0, _writtenCount);
+        int kept = 0;
+        foreach (EntityEntry entry in written)
+        {
+            // The first entry of an entity still waiting here clears its mark, which passes by the rest.
+            if (entry.Entity.AwaitsSave && ReferenceEquals(entry.Entity.SceneOrNull, this))
+            {
+                entry.Entity.AwaitsSave = false;
+                written[kept++] = entry;
+            }
+        }
+
+        foreach (EntityEntry entry in written[..kept])
+        {
+            entry.Entity.AwaitsSave = true;
+        }
+
+        written[kept..].Clear();
+        _writtenCount = kept;
+        return kept < written.Length;
+    }
+
+    // Saves the previous transform of each entity a write reached since the last step began. One that left
+    // since is passed by, and one that joined another scene is that scene's to save.
+    private void SaveWritten()
+    {
+        foreach (EntityEntry written in _written.AsSpan(0, _writtenCount))
+        {
+            Entity entity = written.Entity;
+            if (entity.AwaitsSave && ReferenceEquals(entity.SceneOrNull, this))
+            {
+                entity.AwaitsSave = false;
+                entity.SavePrevious();
+            }
+        }
+
+        _written.AsSpan(0, _writtenCount).Clear();
+        _writtenCount = 0;
+    }
+
+    // Drops the save list. An entity that left for another scene holds its mark there.
+    private void ForgetWritten()
+    {
+        foreach (EntityEntry written in _written.AsSpan(0, _writtenCount))
+        {
+            if (ReferenceEquals(written.Entity.SceneOrNull, this))
+            {
+                written.Entity.AwaitsSave = false;
+            }
+        }
+
+        _written.AsSpan(0, _writtenCount).Clear();
+        _writtenCount = 0;
+    }
+
+    // Throws where an entity's previous transform differs from its current one as a step begins: a write
+    // that reached it without asking the step to save it.
+    private void CheckSaves(ReadOnlySpan<Entity> entities)
+    {
+        foreach (Entity entity in entities)
+        {
+            if (entity.PreviousTransform != entity.Transform || entity.PreviousWorld != entity.World)
+            {
+                throw new InvalidOperationException(
+                    $"A {entity.GetType().Name} began a step with a previous transform its last write did not save. A transform write bypassed the save list.");
+            }
+        }
     }
 
     // Makes the next step resolve every entity's hold again.
@@ -749,21 +873,9 @@ public partial class Scene
         OnStep(context);
     }
 
-    internal void StepEntities(in StepContext context)
-    {
-        foreach (Entity entity in Entities)
-        {
-            entity.RunStep(context);
-        }
-    }
+    internal void StepEntities(in StepContext context) => StepList.Walk(context);
 
-    internal void LateStepEntities(in StepContext context)
-    {
-        foreach (Entity entity in Entities)
-        {
-            entity.RunLateStep(context);
-        }
-    }
+    internal void LateStepEntities(in StepContext context) => LateStepList.Walk(context);
 
     internal void RunLateStep(in StepContext context)
     {

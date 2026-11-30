@@ -54,8 +54,6 @@ public sealed class ColorRect(Vector2 size) : Renderer
     {
     }
 
-    internal override bool Steps => false;
-
     internal override float MeasureWidth(float cap) => Extent(Size.X);
 
     internal override float MeasureHeight(float width) => Extent(Size.Y);

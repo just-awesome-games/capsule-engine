@@ -21,6 +21,11 @@ public partial class Entity
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The value names no StepMode. Pass one of its declared members.");
             }
 
+            if (value == field)
+            {
+                return;
+            }
+
             field = value;
             SceneOrNull?.InvalidateHolds();
         }

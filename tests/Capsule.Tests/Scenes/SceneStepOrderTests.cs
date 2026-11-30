@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Capsule.Animation;
+using Capsule.Physics;
 using Capsule.Rendering;
 using Capsule.Runtime;
 using Capsule.Scenes;
@@ -79,26 +79,109 @@ public sealed class SceneStepOrderTests
         Assert.Equal(["holder", "game", "holder.late", "game.late"], log);
     }
 
-    // A stepless type that a game could subclass, or that steps, would have its hooks skipped.
+    // Whether a component steps reads its class, which finds a game subclass's hooks. A type that answers for
+    // itself answers for its subclasses too, and would skip their hooks.
     [Fact]
-    public void EverySteplessEngineComponent_IsSealed_AndOverridesNeitherStepHook()
+    public void EveryEngineComponentAnsweringWhetherItSteps_IsSealed()
     {
-        const BindingFlags Hook = BindingFlags.Instance | BindingFlags.NonPublic;
-        Type[] stepless =
+        const BindingFlags Member = BindingFlags.Instance | BindingFlags.NonPublic;
+        Type[] answering =
         [
             .. new[] { typeof(Component).Assembly, typeof(WindowHost).Assembly }
                 .SelectMany(assembly => assembly.GetTypes())
-                .Where(type => type.IsSubclassOf(typeof(Component)) && !type.IsAbstract && !type.ContainsGenericParameters)
-                .Where(type => !((Component)RuntimeHelpers.GetUninitializedObject(type)).Steps),
+                .Where(type => type.IsSubclassOf(typeof(Component)) && type.GetProperty("Steps", Member)!.DeclaringType == type),
         ];
 
-        Assert.Contains(typeof(SpriteRenderer), stepless);
-        Assert.All(stepless, type =>
+        Assert.Contains(typeof(KinematicBody2D), answering);
+        Assert.All(answering, type => Assert.True(type.IsSealed, type.Name));
+    }
+
+    // An entity that does nothing is never visited. One that starts stepping where the walk has yet to reach
+    // steps in its tree place this step, and one the walk has passed takes this step's late step.
+    [Fact]
+    public void AnEntityStartingToStepMidStep_StepsFromTheFirstWalkThatReachesItsTreePlace()
+    {
+        List<string> log = [];
+        Idle behind = new();
+        Idle ahead = new();
+        Adder adder = new(() =>
         {
-            Assert.True(type.IsSealed, type.Name);
-            Assert.Equal(typeof(Component), type.GetMethod("OnStep", Hook)!.DeclaringType);
-            Assert.Equal(typeof(Component), type.GetMethod("OnLateStep", Hook)!.DeclaringType);
+            behind.Add(new SceneFixtures.RecordingComponent("behind", log));
+            ahead.Add(new SceneFixtures.RecordingComponent("ahead", log));
         });
+        SceneSimulation simulation = Simulation(new SceneFixtures.HookScene(), behind, adder, ahead);
+
+        simulation.Step(SceneFixtures.Step(0));
+
+        Assert.Equal(["ahead", "behind.late", "ahead.late"], log);
+        log.Clear();
+        simulation.Step(SceneFixtures.Step(1));
+        Assert.Equal(["behind", "ahead", "behind.late", "ahead.late"], log);
+    }
+
+    // Each walk visits only the entities with its hook, in tree order. One that starts to late step during
+    // the step walk takes its late step in that same step, wherever it stands.
+    [Fact]
+    public void EachWalkVisitsOnlyItsOwnHooks_InTreeOrder()
+    {
+        List<string> log = [];
+        Holder early = new(Vector2.Zero, new StepOnly("early", log));
+        Holder late = new(Vector2.Zero, new LateOnly("late", log));
+        Idle starter = new();
+        Adder adder = new(() => starter.Add(new LateOnly("starter", log)));
+        SceneSimulation simulation = Simulation(new HookScene(), starter, late, adder, early);
+
+        simulation.Step(SceneFixtures.Step(0));
+
+        Assert.Equal(["early", "starter.late", "late.late"], log);
+        log.Clear();
+        simulation.Step(SceneFixtures.Step(1));
+        Assert.Equal(["early", "starter.late", "late.late"], log);
+        Assert.False(early.Marked(Entity.StepMarks.LateListed));
+        Assert.False(late.Marked(Entity.StepMarks.Listed));
+        Assert.False(starter.Marked(Entity.StepMarks.Listed));
+        Assert.True(starter.Marked(Entity.StepMarks.LateListed));
+    }
+
+    // An entity that leaves a scene before that scene walks again steps in the next scene it joins.
+    [Fact]
+    public void AnEntityMovedToAnotherSceneBetweenWalks_StepsThere()
+    {
+        List<string> log = [];
+        SceneFixtures.HookScene first = new();
+        SceneFixtures.HookScene second = new();
+        SceneSimulation firstRun = Simulation(first);
+        SceneSimulation secondRun = Simulation(second);
+        SceneFixtures.Recorder mover = new("mover", log);
+
+        first.Add(mover);
+        first.Remove(mover);
+        second.Add(mover);
+        log.Clear();
+        firstRun.Step(SceneFixtures.Step(0));
+        secondRun.Step(SceneFixtures.Step(0));
+
+        Assert.Equal(["mover", "mover.late"], log);
+    }
+
+    // A parent write moves the subtree in tree order, and the walks follow it.
+    [Fact]
+    public void AStepperMovedUnderAnotherParent_StepsInItsNewTreePlace()
+    {
+        List<string> log = [];
+        SceneFixtures.Recorder first = new("first", log);
+        SceneFixtures.Recorder second = new("second", log);
+        SceneFixtures.Recorder moved = new("moved", log) { Parent = first };
+        SceneSimulation simulation = Simulation(new SceneFixtures.HookScene(), first, second);
+        log.Clear();
+
+        simulation.Step(SceneFixtures.Step(0));
+        moved.Parent = second;
+        simulation.Step(SceneFixtures.Step(1));
+
+        Assert.Equal(
+            ["first", "moved", "second", "first.late", "moved.late", "second.late", "first", "second", "moved", "first.late", "second.late", "moved.late"],
+            log);
     }
 
     [Fact]
@@ -260,5 +343,32 @@ public sealed class SceneStepOrderTests
 
         Assert.Equal(0f, before);
         Assert.Equal([(float)(1.0 / 30.0), (float)(1.0 / 60.0)], read);
+    }
+
+    private sealed class Idle() : Entity(Vector2.Zero);
+
+    private sealed class StepOnly(string name, List<string> log) : Component
+    {
+        protected internal override void OnStep(in StepContext context) => log.Add(name);
+    }
+
+    private sealed class LateOnly(string name, List<string> log) : Component
+    {
+        protected internal override void OnLateStep(in StepContext context) => log.Add(name + ".late");
+    }
+
+    // Runs `add` in its first step.
+    private sealed class Adder(Action add) : Entity(Vector2.Zero)
+    {
+        private bool _added;
+
+        protected internal override void OnStep(in StepContext context)
+        {
+            if (!_added)
+            {
+                _added = true;
+                add();
+            }
+        }
     }
 }

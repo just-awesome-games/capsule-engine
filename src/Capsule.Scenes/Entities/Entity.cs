@@ -49,8 +49,13 @@ public partial class Entity
     // Count of colliders in this subtree, used to avoid redundant writes.
     private int _movementTrackers;
 
-    // Count of attached components that step. The step skips the component walk when it is zero.
-    private int _steppers;
+    // Counts of attached components that take the step and the late step. A walk skips the components
+    // when its count is zero. Two ushorts keep an entity at its old size.
+    private ushort _steppers;
+    private ushort _lateSteppers;
+
+    // What the scene's step bookkeeping holds for the entity, packed together.
+    private StepMarks _stepMarks;
     private bool _started;
 
     // Whether a renderer here may be at rest. Whatever moves the entity or changes how it shows wakes them.
@@ -234,6 +239,19 @@ public partial class Entity
     // resolves the subtree's holds again. The scene keeps one entry for it while this is set.
     internal bool AwaitsHold { get; set; }
 
+    // Whether a write reached the entity's transform since its scene's last step began, and the next saves
+    // it as the previous transform. The scene keeps one entry for it while this is set.
+    internal bool AwaitsSave
+    {
+        get => Marked(StepMarks.AwaitsSave);
+        set => Mark(StepMarks.AwaitsSave, value);
+    }
+
+    // The marks a step list keeps on the entity.
+    internal bool Marked(StepMarks mark) => (_stepMarks & mark) != 0;
+
+    internal void Mark(StepMarks mark, bool on) => _stepMarks = on ? _stepMarks | mark : _stepMarks & ~mark;
+
     /// <summary>
     /// A marker or pivot at <paramref name="parent"/>'s origin. It has a place in the world and no
     /// behaviour of its own.
@@ -267,6 +285,8 @@ public partial class Entity
     protected Entity(Vector2 position)
     {
         _root = this;
+        _stepMarks = (StepMarks)ClassTraits.Walks(GetType());
+
         Position = position;
         _previousLocal = _local;
         _previousWorld = _local;
@@ -853,8 +873,35 @@ public partial class Entity
         Scenes.Scene.ThrowCleanupFailures(failures);
     }
 
-    // Follows a component whose Steps changed while attached to this entity.
-    internal void CountStepper(bool steps) => _steppers += steps ? 1 : -1;
+    // Whether the scene's step walk visits this entity, and whether its late step walk does.
+    internal bool Steps => _steppers > 0 || Marked(StepMarks.Itself);
+
+    internal bool LateSteps => _lateSteppers > 0 || Marked(StepMarks.LateItself);
+
+    // Follows a component that took the walks `was` and now takes `now`. Neither count passes the
+    // number of attached components, which Add caps at MaxComponents.
+    internal void CountSteppers(StepWalks was, StepWalks now)
+    {
+        bool steps = Steps;
+        bool lateSteps = LateSteps;
+        _steppers = (ushort)(_steppers + Change(was, now, StepWalks.Step));
+        _lateSteppers = (ushort)(_lateSteppers + Change(was, now, StepWalks.Late));
+        if (Joined && SceneOrNull is { } scene)
+        {
+            if (Steps != steps)
+            {
+                scene.StepList.Changed(this);
+            }
+
+            if (LateSteps != lateSteps)
+            {
+                scene.LateStepList.Changed(this);
+            }
+        }
+
+        static int Change(StepWalks was, StepWalks now, StepWalks walk) =>
+            ((now & walk) != 0 ? 1 : 0) - ((was & walk) != 0 ? 1 : 0);
+    }
 
     // An entity that has not started or is held does not step, and neither do its components.
     internal void RunStep(in StepContext context)
@@ -887,7 +934,7 @@ public partial class Entity
 
         OnLateStep(context);
 
-        if (_steppers == 0)
+        if (_lateSteppers == 0)
         {
             return;
         }
@@ -980,6 +1027,25 @@ public partial class Entity
         Vector2 motion = position - _previousWorld.Position;
         DebugDraw.Line(DebugDraw.Origins, position - new Vector2(OriginArm, 0f), position + new Vector2(OriginArm, 0f), null, motion);
         DebugDraw.Line(DebugDraw.Origins, position - new Vector2(0f, OriginArm), position + new Vector2(0f, OriginArm), null, motion);
+    }
+
+    [Flags]
+    internal enum StepMarks : ushort
+    {
+        None = 0,
+
+        // Whether the class overrides OnStep and OnLateStep, in the bits of StepWalks the constructor copies.
+        Itself = (ushort)StepWalks.Step,
+        LateItself = (ushort)StepWalks.Late,
+        AwaitsSave = 4,
+
+        // The marks of the step list, then the late step list.
+        Listed = 8,
+        Queued = 16,
+        Ahead = 32,
+        LateListed = 64,
+        LateQueued = 128,
+        LateAhead = 256,
     }
 
     [Flags]

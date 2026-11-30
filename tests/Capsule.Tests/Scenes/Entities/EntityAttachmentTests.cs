@@ -10,6 +10,25 @@ namespace Capsule.Tests.Scenes;
 
 public sealed class EntityAttachmentTests
 {
+    // The cap keeps an entity's counts of stepping components in range. The component past it stays
+    // unattached and changes nothing.
+    [Fact]
+    public void AnEntityHoldingTheMostComponents_RefusesAnother()
+    {
+        Bare holder = new();
+        for (int index = 0; index < Entity.MaxComponents; index++)
+        {
+            holder.Add(new Ticker());
+        }
+
+        Ticker refused = new();
+
+        Assert.Throws<InvalidOperationException>(() => holder.Add(refused));
+        Assert.Null(refused.Entity);
+        Assert.Equal(Entity.MaxComponents, holder.Components.Length);
+        Assert.True(holder.Steps);
+    }
+
     [Fact]
     public void APlainEntityUnderAScreenRoot_DrawsOnTheScreenLayerFromTheAnchor()
     {
@@ -180,6 +199,15 @@ public sealed class EntityAttachmentTests
         entity.RunStep(SceneFixtures.Step());
 
         Assert.Equal(expected, log.Take(reattaches ? expected.Length : log.Count));
+    }
+
+    private sealed class Bare() : Entity(Vector2.Zero);
+
+    private sealed class Ticker : Component
+    {
+        protected internal override void OnStep(in StepContext context)
+        {
+        }
     }
 
     private sealed class StepRecorder(Action record) : Component

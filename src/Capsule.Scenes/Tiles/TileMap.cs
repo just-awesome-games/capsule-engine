@@ -453,8 +453,6 @@ public class TileMap : Entity
         // The tint and flash the map was last drawn under.
         private (ColorRgba Tint, ColorRgba Flash) _style = (ColorRgba.White, default);
 
-        internal override bool Steps => false;
-
         TextureHandle ITileSource.Texture => grid.Texture!.Value;
 
         // Draws only the cells the camera's swept bounds reach, row by row, and skips each stretch of a row whose

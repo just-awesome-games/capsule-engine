@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- Every frame a test builds draws each renderer it left out at rest and throws where it would have drawn. -->
     <RuntimeHostConfigurationOption Include="Capsule.CheckRests" Value="true" />
+    <!-- Every step a test runs checks that each entity's previous transform equals its current one once saved. -->
+    <RuntimeHostConfigurationOption Include="Capsule.CheckSaves" Value="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,9 +43,10 @@
     <ProjectReference Include="../../src/Capsule.Core/Capsule.Core.csproj" />
     <ProjectReference Include="../../src/Capsule.Runtime/Capsule.Runtime.csproj" />
     <ProjectReference Include="../../src/Capsule.Scenes/Capsule.Scenes.csproj" />
-    <!-- Referenced as an ordinary library, not as an analyzer: these specs drive the generator
-         directly so that a rejected input is an assertion here rather than a broken build. -->
-    <ProjectReference Include="../../src/Capsule.Generators/Capsule.Generators.csproj" />
+    <!-- Referenced as an ordinary library: these specs drive the generator directly, and a rejected
+         input is an assertion here rather than a broken build. It also runs as an analyzer, which in a
+         project of no role writes only the class traits table for the fixtures. -->
+    <ProjectReference Include="../../src/Capsule.Generators/Capsule.Generators.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
 
   <!-- xunit.v3 brings the test platform's usage telemetry, and the build leaves it unregistered. -->

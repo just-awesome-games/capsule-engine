@@ -2,8 +2,8 @@
 
   <!-- The JAG.Capsule package graph, one row per module: Admits lists the projects it may reference,
        and NoPackages marks a module whose dependency set is the framework alone. A package that
-       excludes its compile and runtime assets puts no type in reach and is admitted. A module absent
-       from the table is unconstrained. -->
+       excludes its compile and runtime assets, or a project referenced for its analyzers alone, puts
+       no type in reach and is admitted. A module absent from the table is unconstrained. -->
   <ItemGroup>
     <CapsuleModule Include="Capsule.Core" Admits="" NoPackages="true" />
     <CapsuleModule Include="Capsule.Physics" Admits="Capsule.Core" NoPackages="true" />
@@ -22,7 +22,7 @@
 
     <ItemGroup Condition="'@(_CapsuleThisModule)' != ''">
       <_CapsuleForbiddenProject Include="@(ProjectReference->'%(Filename)')"
-          Condition="!$(_CapsuleAdmits.Contains(';%(Filename);'))" />
+          Condition="!$(_CapsuleAdmits.Contains(';%(Filename);')) and !('%(ProjectReference.OutputItemType)' == 'Analyzer' and '%(ProjectReference.ReferenceOutputAssembly)' == 'false')" />
       <!-- Ignore SDK-injected references such as the NativeAOT compiler pack. -->
       <_CapsuleForbiddenPackage Include="@(PackageReference)"
           Condition="'@(_CapsuleThisModule->'%(NoPackages)')' == 'true' and '%(PackageReference.IsImplicitlyDefined)' != 'true' and !($([System.String]::Copy('%(PackageReference.ExcludeAssets)').Contains('compile')) and $([System.String]::Copy('%(PackageReference.ExcludeAssets)').Contains('runtime')))" />

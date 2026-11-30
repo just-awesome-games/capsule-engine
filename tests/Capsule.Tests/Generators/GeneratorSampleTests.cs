@@ -130,6 +130,7 @@ public sealed class GeneratorSampleTests
     [InlineData("Boot/CapsuleRegistryProvider", false)]
     [InlineData("Boot/CapsuleBoot", true)]
     [InlineData("Preloads/CapsulePreloads", false)]
+    [InlineData("ClassTraits/CapsuleClassTraits", false)]
     public void EachCommittedSample_IsWhatTheGeneratorWrites(string sample, bool shell)
     {
         string generated = GeneratorHarness.Emitted((shell ? ShellAssembly : LogicAssembly).Value, Path.GetFileName(sample) + ".g.cs");

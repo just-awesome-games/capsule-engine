@@ -118,4 +118,27 @@ public sealed class PathFollower2DTests
         Assert.Equal(5f, follower.Offset);
         Assert.Equal(left, holder.Position);
     }
+
+    // A finished follower costs its entity no step and leaves it where other writes put it, as a follower standing
+    // still does, even while something else steps the entity. Turning its speed back steps it again.
+    [Fact]
+    public void AFinishedFollower_StepsItsEntityNoMore_UntilItsSpeedTurnsBack()
+    {
+        PathFollower2D follower = new(Track) { Speed = UnitAStep };
+        SceneFixtures.Holder holder = new(Origin, follower);
+        using SimulationHost run = SceneFixtures.Simulate(holder);
+
+        run.Step(12);
+        Assert.True(follower.IsFinished);
+        Assert.False(holder.Steps);
+        holder.Add(new SceneFixtures.RecordingComponent("sibling", []));
+        holder.Position = Origin;
+        run.Step();
+        Assert.Equal(Origin, holder.Position);
+
+        follower.Speed = -UnitAStep;
+        Assert.True(holder.Steps);
+        run.Step(2);
+        Assert.Equal(Origin.X + 8f, holder.Position.X, Tolerance);
+    }
 }

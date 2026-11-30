@@ -99,8 +99,6 @@ public sealed class VisibleOnScreenNotifier2D : Component, ISettleListEntry
     /// </summary>
     public bool IsOnScreen { get; private set; }
 
-    internal override bool Steps => false;
-
     internal override TransformSupport Supports => TransformSupport.Resize;
 
     // Its place among its scene's notifiers.

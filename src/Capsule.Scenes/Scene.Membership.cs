@@ -164,6 +164,13 @@ public partial class Scene
         _pendingRemoves.EnsureCapacity(entities);
         _pendingRemoveSet.EnsureCapacity(entities);
         _movedHolds.EnsureCapacity(entities);
+        if (_written.Length < entities)
+        {
+            Array.Resize(ref _written, entities);
+        }
+
+        StepList.Reserve(entities);
+        LateStepList.Reserve(entities);
     }
 
     // Drain queues while lifecycle hooks grow them. Dropped entities are not retried next step.
@@ -376,6 +383,9 @@ public partial class Scene
         // parent already collapsed onto its current transform.
         entity.SavePrevious();
 
+        StepList.Changed(entity);
+        LateStepList.Changed(entity);
+
         // Enter components before the entity hook. Components attached from OnAddedToScene notify separately.
         entity.EnterScene();
         entity.OnAddedToScene();
@@ -575,6 +585,9 @@ public partial class Scene
 
         // Its entry among the moved holds is skipped. Another scene it joins keeps one of its own.
         entity.AwaitsHold = false;
+        entity.AwaitsSave = false;
+        StepList.Left(entity);
+        LateStepList.Left(entity);
         if (entity.WaitsToStart)
         {
             entity.WaitsToStart = false;
@@ -664,7 +677,10 @@ public partial class Scene
         _pendingRemoves.Clear();
         _pendingRemoveSet.Clear();
         ForgetMovedHolds();
+        ForgetWritten();
         _tree.Reset();
+        StepList.Clear();
+        LateStepList.Clear();
         Drawing.Clear();
         Physics.ClearContactReporters();
         Visibility.Clear();

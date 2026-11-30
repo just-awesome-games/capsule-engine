@@ -35,8 +35,6 @@ internal sealed class DebugDrawRenderer : Renderer
         _scenes = scenes;
     }
 
-    internal override bool Steps => false;
-
     internal bool AnyEnabled => _enabled.Count > 0;
 
     // Channels named since the buffer was attached, in reading order.

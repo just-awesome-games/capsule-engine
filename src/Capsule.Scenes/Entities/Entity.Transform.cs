@@ -256,7 +256,8 @@ public partial class Entity
     // invariant makes everything beneath it stale too. With `previous`, the walk visits every descendant
     // and rebuilds what a parent change or a previous-value write left wrong: the root pointer and the
     // previous world, parent first. It also stales the composed tint, visibility and clip, which a parent
-    // change moves.
+    // change moves. Every entity it visits saves its previous transform as the next step begins. One it
+    // stops at is stale, and the visit that staled it already asked.
     // The last child is visited by the loop instead of a call. A deep chain then costs no stack.
     private void Invalidate(bool previous)
     {
@@ -264,6 +265,12 @@ public partial class Entity
         while (!entity._worldStale || previous)
         {
             entity._worldStale = true;
+            if (!entity.AwaitsSave && entity.SceneOrNull is { } scene)
+            {
+                scene.Written(entity);
+                entity.AwaitsSave = true;
+            }
+
             if (entity._holdsRest)
             {
                 entity.WakeRenderers();

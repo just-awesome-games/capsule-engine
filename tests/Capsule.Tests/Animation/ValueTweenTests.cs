@@ -1,3 +1,4 @@
+using System.Numerics;
 using Capsule.Animation;
 using Capsule.Scenes;
 using Capsule.Tests.Scenes;
@@ -146,6 +147,37 @@ public sealed class ValueTweenTests
     [Fact]
     public void ATypeWithNoBlend_IsRefusedAtConstruction() =>
         Assert.Throws<NotSupportedException>(() => new ValueTween<int>(_ => { }));
+
+    // A tween runs in the late step, and with no run left costs its entity no step. A run its Finished
+    // starts carries straight on.
+    [Fact]
+    public void ATween_LateStepsItsEntityOnlyWhileARunHasTicksToSpend()
+    {
+        List<float> set = [];
+        ValueTween<float> tween = new(set.Add);
+        SceneFixtures.Holder holder = new(Vector2.Zero, tween);
+        using SimulationHost run = SceneFixtures.Simulate(holder);
+        bool chained = false;
+        tween.Finished += () =>
+        {
+            if (!chained)
+            {
+                chained = true;
+                tween.To(4f, 2);
+            }
+        };
+
+        Assert.False(holder.LateSteps);
+        tween.To(2f, 2);
+        Assert.True(holder.LateSteps);
+        run.Step(2);
+        Assert.True(holder.LateSteps);
+        run.Step(2);
+
+        Assert.Equal([1f, 2f, 3f, 4f], set);
+        Assert.False(holder.LateSteps);
+        Assert.False(holder.Steps);
+    }
 
     private static (ValueTween<float> Tween, List<float> Set, SimulationHost Run) Tweening()
     {

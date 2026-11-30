@@ -513,8 +513,6 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         SetText(text);
     }
 
-    internal override bool Steps => false;
-
     internal override TransformSupport Supports => TransformSupport.Scale;
 
     // A wrapping label with no width of its own takes the width it is given, and under a cap prefers its

@@ -71,6 +71,7 @@ public sealed class ValueTween<T> : Component
         _run.Start(ticks, ease);
         _from = Value;
         _to = target;
+        FollowSteps();
     }
 
     /// <summary>Stops any run and hands <paramref name="value"/> to the setter at once.</summary>
@@ -78,12 +79,17 @@ public sealed class ValueTween<T> : Component
     {
         LinearBlend<T>.RequireFinite!(value, nameof(value));
         _run = default;
+        FollowSteps();
         Value = value;
         _setter(value);
     }
 
     /// <summary>Stops any run where it stands, raising nothing.</summary>
-    public void Stop() => _run = default;
+    public void Stop()
+    {
+        _run = default;
+        FollowSteps();
+    }
 
     /// <summary>Stops a run where it stands, as <see cref="Stop"/> does.</summary>
     /// <inheritdoc/>
@@ -102,6 +108,11 @@ public sealed class ValueTween<T> : Component
         // Read before the setter, which may start the next run. The last tick lands on the target exactly, whatever the
         // blend does at one.
         bool finished = _run.IsFinished;
+        if (finished)
+        {
+            FollowSteps();
+        }
+
         T value = finished ? _to : LinearBlend<T>.Blend!(_from, _to, _run.Value);
         if (!LinearBlend<T>.Same!(value, Value))
         {
@@ -114,6 +125,9 @@ public sealed class ValueTween<T> : Component
             Finished?.Invoke();
         }
     }
+
+    // A tween steps only while a run has ticks to spend.
+    internal override bool Steps => _run.IsRunning;
 
     /// <inheritdoc/>
     protected internal override void OnDebugPanel(DebugPanel panel)

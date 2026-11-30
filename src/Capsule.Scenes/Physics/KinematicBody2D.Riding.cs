@@ -192,9 +192,8 @@ public sealed partial class KinematicBody2D
     {
         if (ReferenceEquals(_floor, floor))
         {
-            bool stepped = Steps;
             _floor = null;
-            FollowSteps(stepped);
+            FollowSteps();
         }
     }
 
@@ -215,7 +214,6 @@ public sealed partial class KinematicBody2D
 
     private void Ride(Collider2D? floor, TileContact2D? cell)
     {
-        bool stepped = Steps;
         if (!ReferenceEquals(_floor, floor))
         {
             _carriedMotion = Vector2.Zero;
@@ -237,16 +235,7 @@ public sealed partial class KinematicBody2D
         _floorCell = cell;
         _floorTile = cell?.Type;
         _floorGrid = cell?.Map.AttachedCollider?.Grid;
-        FollowSteps(stepped);
-    }
-
-    // Tells the entity when a change of floor starts or ends this body's stepping.
-    private void FollowSteps(bool stepped)
-    {
-        if (Steps != stepped)
-        {
-            Entity?.CountStepper(Steps);
-        }
+        FollowSteps();
     }
 
     // Clears the riding link both ways.

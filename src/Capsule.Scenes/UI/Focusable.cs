@@ -141,8 +141,6 @@ public sealed class Focusable(Vector2 size) : Component
     {
     }
 
-    internal override bool Steps => false;
-
     internal override TransformSupport Supports => TransformSupport.Scale;
 
     internal void TakeFocus(FocusNavigator holder)

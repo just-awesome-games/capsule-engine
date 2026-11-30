@@ -62,6 +62,14 @@ public sealed class RegistryGenerator : IIncrementalGenerator
             .Select(static (models, _) => PreloadResolver.Resolve(models))
             .WithTrackingName("PreloadPlan");
 
+        // What the engine reads from each entity and component class, in every project whatever its role.
+        IncrementalValueProvider<EquatableArray<ClassTraitsModel>> classTraits = Collected(context.SyntaxProvider
+                .CreateSyntaxProvider(static (node, _) => ClassTraitsDescriber.MayHaveTraits(node), ClassTraitsDescriber.Describe)
+                .Where(static model => model is not null)
+                .Select(static (model, _) => model!.Value))
+            .WithTrackingName("ClassTraits");
+        IncrementalValueProvider<string> assemblyName = project.Select(static (configured, _) => configured.AssemblyName);
+
         // What each [Authorable] member is, checked where it is declared, whether or not a class spawns it.
         IncrementalValuesProvider<AuthorableFault> authorableFaults = context.SyntaxProvider
             .ForAttributeWithMetadataName(
@@ -121,6 +129,7 @@ public sealed class RegistryGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(payloadPlan.Combine(isLogicAssembly), static (production, input) => NamedClassRenderer.Emit(production, input, NamedRegistry.ScenePayloads));
         context.RegisterSourceOutput(preloadPlan.Combine(isLogicAssembly), PreloadRenderer.Emit);
         context.RegisterSourceOutput(providerName, RegistryProviderRenderer.Emit);
+        context.RegisterSourceOutput(classTraits.Combine(assemblyName), ClassTraitsRenderer.Emit);
         context.RegisterSourceOutput(bootPlan, BootRenderer.Emit);
         context.RegisterSourceOutput(project, RoleCheck.Report);
     }

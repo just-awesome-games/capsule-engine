@@ -51,8 +51,6 @@ public sealed class ColorPolygon : Renderer
     /// <summary>The outline's points in order, in the entity's own units. Empty until an outline is set.</summary>
     public ReadOnlySpan<Vector2> Points => _outline.Points;
 
-    internal override bool Steps => false;
-
     /// <summary>
     /// The rect the outline covers, under the rules <see cref="Renderer.Bounds"/> states. Reads empty while the
     /// polygon has no outline.

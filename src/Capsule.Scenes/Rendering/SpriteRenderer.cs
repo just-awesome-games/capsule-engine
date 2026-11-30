@@ -182,8 +182,6 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     /// <summary>How the frame's colour combines with what is already drawn. Alpha by default.</summary>
     public BlendMode Blend { get; set; }
 
-    internal override bool Steps => false;
-
     internal override float MeasureWidth(float cap) => Reach.X;
 
     internal override float MeasureHeight(float width) => Reach.Y;

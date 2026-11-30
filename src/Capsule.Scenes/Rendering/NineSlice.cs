@@ -66,8 +66,6 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
     {
     }
 
-    internal override bool Steps => false;
-
     internal override float MeasureWidth(float cap) => Extent(Size.X);
 
     internal override float MeasureHeight(float width) => Extent(Size.Y);

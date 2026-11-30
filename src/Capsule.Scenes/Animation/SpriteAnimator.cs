@@ -144,7 +144,15 @@ public sealed class SpriteAnimator : Component
     /// _animator.Play(CapsuleAssets.Sprites.EffectsSheet.Clips.Impact);
     /// </code>
     /// </example>
-    public bool RemovesEntityWhenFinished { get; set; }
+    public bool RemovesEntityWhenFinished
+    {
+        get;
+        set
+        {
+            field = value;
+            FollowSteps();
+        }
+    }
 
     /// <summary>Creates an animator writing its frame into <paramref name="renderer"/> and each of <paramref name="layers"/>.</summary>
     /// <param name="renderer">The renderer whose frame this animator writes, and which <see cref="Frame"/> reads before a clip plays.</param>
@@ -247,6 +255,7 @@ public sealed class SpriteAnimator : Component
         if (ReferenceEquals(Clip, clip) && !restart)
         {
             _then = null;
+            FollowSteps();
 
             return;
         }
@@ -288,6 +297,7 @@ public sealed class SpriteAnimator : Component
 
         Play(clip, restart);
         _then = then;
+        FollowSteps();
     }
 
     /// <summary>
@@ -367,6 +377,7 @@ public sealed class SpriteAnimator : Component
             Report(clip.EventsAt(_playback.FrameIndex), ref _pending, ref _pendingCount);
         }
 
+        FollowSteps();
         Write(clip.Frames[_playback.FrameIndex]);
     }
 
@@ -383,19 +394,36 @@ public sealed class SpriteAnimator : Component
         _readableCount = 0;
         Array.Clear(_pending, 0, _pendingCount);
         _pendingCount = 0;
-        if (Clip is not { } clip)
+        if (Clip is { } clip)
         {
-            return;
+            _playback.Restart();
+            _clock.Start(null);
+            Report(clip.EventsAt(0), ref _pending, ref _pendingCount);
+            Write(clip.Frames[0]);
         }
 
-        _playback.Restart();
-        _clock.Start(null);
-        Report(clip.EventsAt(0), ref _pending, ref _pendingCount);
-        Write(clip.Frames[0]);
+        FollowSteps();
     }
 
     /// <inheritdoc/>
     protected internal override void OnStep(in StepContext context)
+    {
+        StepClip(context);
+
+        // A clip with ticks to spend keeps stepping. Only one finished, or none, can end it.
+        if (Clip is null || _playback.IsFinished)
+        {
+            FollowSteps();
+        }
+    }
+
+    // An animator steps while a clip has ticks to spend or a clip to chain, while a finished clip still owes
+    // its entity's removal, and for the step after one reports events, which clears them.
+    internal override bool Steps =>
+        (Clip is not null && (!_playback.IsFinished || _then is not null || RemovesEntityWhenFinished))
+        || _readableCount + _pendingCount > 0;
+
+    private void StepClip(in StepContext context)
     {
         // A paused or clipless step still rolls the reports over. The buffers swap to stay allocation-free.
         (_readable, _pending) = (_pending, _readable);

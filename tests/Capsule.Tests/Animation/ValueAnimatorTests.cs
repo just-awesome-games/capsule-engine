@@ -1,3 +1,4 @@
+using System.Numerics;
 using Capsule.Animation;
 using Capsule.Scenes;
 using Capsule.Tests.Scenes;
@@ -213,6 +214,26 @@ public sealed class ValueAnimatorTests
 
         Assert.Equal([1f, 2f, 2f, 2f, 2f], ValuesOver(run, animator, 5));
         Assert.Equal([1f, 2f], set);
+    }
+
+    // An animator whose clip has finished costs its entity no step, and a replay steps it again.
+    [Fact]
+    public void AnAnimator_StepsItsEntityOnlyWhileItsClipHasTicksToSpend()
+    {
+        ValueAnimator<float> animator = new(_ => { });
+        SceneFixtures.Holder holder = new(Vector2.Zero, animator);
+        using SimulationHost run = SceneFixtures.Simulate(holder);
+        ValueClip<float> clip = new([(1f, 1), (2f, 1)]);
+
+        Assert.False(holder.Steps);
+        animator.Play(clip);
+        Assert.True(holder.Steps);
+        run.Step(3);
+        Assert.True(animator.IsFinished);
+        Assert.False(holder.Steps);
+
+        animator.Play(clip, restart: true);
+        Assert.True(holder.Steps);
     }
 
     private static (ValueAnimator<float> Animator, List<float> Set, SimulationHost Run) Animating()

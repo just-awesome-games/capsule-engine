@@ -256,8 +256,6 @@ public sealed class AudioSource(AudioClip clip) : Component, IAudioAnchor
     /// <summary>Continues this source's held voice. Does nothing when the source owns no voice.</summary>
     public void Resume() => _playing?.Resume(_voice);
 
-    internal override bool Steps => false;
-
     // The mixer's settle reads this for a positional voice. The voice stops when the entity leaves the
     // scene, and a detached source is never read.
     Vector2 IAudioAnchor.Position => Entity?.WorldPosition ?? new Vector2(float.NaN);

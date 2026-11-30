@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- A game publishes it with NativeAOT. Every build runs the AOT and trim analyzers over it. -->
+    <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Capsule.Runtime</RootNamespace>
     <PackageId>JAG.Capsule.Runtime</PackageId>
     <Description>The Capsule host a game's shell references, on SDL3 for Windows, Linux and macOS: window, GPU device, clock, input sampling, the renderer, sound playback, scene hosting, content and saves, and the HostPlatform a port overrides.</Description>
@@ -154,6 +156,14 @@
     <!-- The serializer generator documents every member of the context it emits; the shipped
          reference lists only the public surface. -->
     <CapsuleGeneratedInternalType Include="Capsule.Runtime.Persistence.SaveFileJsonContext" />
+  </ItemGroup>
+
+  <!-- The class traits table for the engine's own entity and component classes. -->
+  <ItemGroup>
+    <ProjectReference Include="../Capsule.Generators/Capsule.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

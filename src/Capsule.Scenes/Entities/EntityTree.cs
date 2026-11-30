@@ -150,6 +150,9 @@ internal sealed class EntityTree(Scene scene)
                 continue;
             }
 
+            scene.StepList.Moved(entity);
+            scene.LateStepList.Moved(entity);
+
             _entities[slot] = null!;
             _firstHole = _holes++ == 0 ? slot : Math.Min(_firstHole, slot);
             entity.SceneSlot = _entities.Count;

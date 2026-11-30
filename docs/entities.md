@@ -41,10 +41,13 @@ entity's life, on its first join. A removed and re-added entity, a pooled one in
 again. Until a scene starts, an add or a removal runs no hook. The scene joins everything composed after
 its assets are preloaded and before any `OnStart`.
 
-Each step, `OnStep` runs on every entity in tree order: a root, then its components in the order they
-were attached, then its children the same way. Contacts then settle, and `OnLateStep` runs in that same
-order. A component that must see its entity's move this step reads it in its own hook. Logic that must run
-after a component goes in a later component, or in the late step when the component works in the step.
+Each step, `OnStep` runs in tree order: a root, then its components in the order they were attached, then its
+children the same way. Contacts then settle, and `OnLateStep` runs in that same order. A component that must
+see its entity's move this step reads it in its own hook. Logic that must run after a component goes in a
+later component, or in the late step when the component works in the step. An entity takes a pass only while
+its class or a component has work in it: an override of that pass's hook, or engine work such as a body riding
+a floor. A file-local class takes both passes. An animator, tween or path follower stops stepping once it has
+nothing left to play.
 [`architecture.md`](architecture.md#determinism-contract) states the full order.
 
 ## Parenting

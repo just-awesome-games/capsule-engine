@@ -12,6 +12,9 @@ public partial class Entity
 {
     internal ReadOnlySpan<Component> Components => CollectionsMarshal.AsSpan(_components);
 
+    // The most components an entity holds. Its counts of stepping components then never overflow.
+    internal const int MaxComponents = ushort.MaxValue;
+
     // Walks the component list. A hook may detach components, and the walk still visits each one after
     // the one it last visited. A component attached once that one and every later one have gone may be
     // skipped until the next walk.
@@ -20,8 +23,8 @@ public partial class Entity
     /// <summary>Attaches <paramref name="component"/>, which no entity may already own, and returns it.</summary>
     /// <typeparam name="T">The component's type, which the call site keeps.</typeparam>
     /// <exception cref="InvalidOperationException">
-    /// The component is already attached to an entity, or this entity refuses it. An entity refuses
-    /// a second <see cref="Physics.KinematicBody2D"/>, a collider, body, tile-map collider or notifier
+    /// The component is already attached to an entity, or this entity refuses it. An entity refuses a
+    /// component past its 65,535th, a second <see cref="Physics.KinematicBody2D"/>, a collider, body, tile-map collider or notifier
     /// when its <see cref="ScrollFactor"/> is not one or anything in its ancestry is scaled, and a
     /// component that cannot rotate when anything in its ancestry is rotated. Only a
     /// <see cref="Tiles.TileMap"/> whose palette names a layer takes one
@@ -43,6 +46,12 @@ public partial class Entity
         {
             throw new InvalidOperationException(
                 $"A {component.GetType().Name} is already attached to a {component.Entity.GetType().Name}. Detach it before attaching it elsewhere.");
+        }
+
+        if (_components.Count == MaxComponents)
+        {
+            throw new InvalidOperationException(
+                $"A {GetType().Name} already holds {MaxComponents} components, the most an entity takes. Detach one before attaching another.");
         }
 
         TransformSupport supports = component.Supports;
@@ -69,10 +78,7 @@ public partial class Entity
         component.Entity = this;
         component.AttachStamp = _components.Count == 0 ? 1 : _components[^1].AttachStamp + 1;
         _components.Add(component);
-        if (component.Steps)
-        {
-            _steppers++;
-        }
+        component.FollowSteps();
 
         bool registered = false;
         try
@@ -165,11 +171,7 @@ public partial class Entity
     {
         NoteRendererChange(component);
         _components.RemoveAt(IndexOf(_components, component));
-        if (component.Steps)
-        {
-            _steppers--;
-        }
-
+        component.LeaveStepCount();
         component.Entity = null;
     }
 

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Capsule.Animation;
 using Capsule.Rendering;
 using Capsule.Scenes;
@@ -181,6 +182,55 @@ public sealed class SpriteAnimatorEventTests
         animator.Play(clip, restart: true);
 
         Assert.Equal([0, 0, 1], Frames(animator, run, 3));
+    }
+
+    // A finished clip steps once more, which clears the events it raised as it finished, and then costs its entity no
+    // step. A removal it still owes steps it again.
+    [Fact]
+    public void AFinishedAnimator_StepsItsEntityUntilItsLastEventsClear_AndAgainForARemovalItOwes()
+    {
+        (SceneFixtures.Holder holder, SpriteAnimator animator, SimulationHost run) = Held();
+        animator.Speed = 2f;
+
+        animator.Play(new SpriteClip([Frame(0), Frame(1)], [1, 1], frameEvents: [[], [Hit]]));
+        run.Step(2);
+        Assert.True(animator.IsFinished && animator.Reached(Hit));
+        Assert.True(holder.Steps);
+        run.Step();
+        Assert.False(animator.Reached(Hit));
+        Assert.False(holder.Steps);
+
+        animator.RemovesEntityWhenFinished = true;
+        Assert.True(holder.Steps);
+        run.Step();
+        Assert.Null(holder.SceneOrNull);
+    }
+
+    // A clip chained after one already finished steps its entity again, and plays from the next step.
+    [Fact]
+    public void ChainingAfterAFinishedClip_StepsItsEntityAgain_AndSwapsOnTheNextStep()
+    {
+        (SceneFixtures.Holder holder, SpriteAnimator animator, SimulationHost run) = Held();
+        SpriteClip once = new([Frame(0)], [1]);
+        animator.Play(once);
+        run.Step(2);
+        Assert.False(holder.Steps);
+
+        animator.Play(once, then: Cycle);
+        Assert.True(holder.Steps);
+        run.Step();
+
+        Assert.Same(Cycle, animator.Clip);
+    }
+
+    private static (SceneFixtures.Holder Holder, SpriteAnimator Animator, SimulationHost Run) Held()
+    {
+        SpriteRenderer renderer = new(Frame(9));
+        SpriteAnimator animator = new(renderer);
+        SceneFixtures.Holder holder = new(Vector2.Zero, renderer);
+        holder.Add(animator);
+
+        return (holder, animator, SceneFixtures.Simulate(holder));
     }
 
     private static bool[] Read(SpriteAnimator animator) =>
