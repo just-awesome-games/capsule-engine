@@ -10,7 +10,7 @@ namespace Capsule.Build.Atlases;
 /// </remarks>
 internal static class AtlasPacker
 {
-    /// <summary>Texels kept clear between one cell and the next on either axis.</summary>
+    /// <summary>Texels kept clear between one cell and the next on either axis, unless a pack names its own.</summary>
     internal const int Spacing = 2;
 
     /// <summary>A page's extent is rounded up to this.</summary>
@@ -21,9 +21,10 @@ internal static class AtlasPacker
 
     /// <param name="items">The cells to place, each a key and its extent in texels.</param>
     /// <param name="maxSize">The largest extent a page may reach on either axis.</param>
+    /// <param name="spacing">Texels kept clear between one cell and the next on either axis.</param>
     /// <returns>Every placement in sorted order, and each page's extent in page order.</returns>
     /// <exception cref="ArgumentException">A cell is empty or larger than a page on either axis.</exception>
-    internal static (Placement[] Placements, (int Width, int Height)[] Pages) Pack(IReadOnlyList<(string Key, int Width, int Height)> items, int maxSize)
+    internal static (Placement[] Placements, (int Width, int Height)[] Pages) Pack(IReadOnlyList<(string Key, int Width, int Height)> items, int maxSize, int spacing = Spacing)
     {
         (string Key, int Width, int Height)[] ordered = [.. items];
         Array.Sort(ordered, static (a, b) =>
@@ -47,12 +48,12 @@ internal static class AtlasPacker
             {
                 if (page == bins.Count)
                 {
-                    // The page is Spacing wider on both axes so every cell carries its trailing
+                    // The page is spacing wider on both axes so every cell carries its trailing
                     // gap, and the gap of a cell on the far edge falls off the page.
-                    bins.Add(new Bin(maxSize + Spacing, maxSize + Spacing));
+                    bins.Add(new Bin(maxSize + spacing, maxSize + spacing));
                 }
 
-                if (bins[page].TryInsert(width + Spacing, height + Spacing, out xs[i], out ys[i]))
+                if (bins[page].TryInsert(width + spacing, height + spacing, out xs[i], out ys[i]))
                 {
                     pageOf[i] = page;
                     break;
@@ -76,7 +77,7 @@ internal static class AtlasPacker
             // Rounding never passes maxSize, since a cell ends at or before it and maxSize is a
             // multiple of the granularity.
             (int Width, int Height) extent = (RoundUp(members.Max(i => xs[i] + ordered[i].Width)), RoundUp(members.Max(i => ys[i] + ordered[i].Height)));
-            Compact(cells, maxSize, ref extent, cellX, cellY);
+            Compact(cells, maxSize, spacing, ref extent, cellX, cellY);
 
             for (int m = 0; m < members.Length; m++)
             {
@@ -94,20 +95,20 @@ internal static class AtlasPacker
 
     // Packs one page's cells into strips of fixed width and open height, and keeps any layout
     // better than the one held in extent, x and y.
-    private static void Compact((string Key, int Width, int Height)[] cells, int maxSize, ref (int Width, int Height) extent, int[] x, int[] y)
+    private static void Compact((string Key, int Width, int Height)[] cells, int maxSize, int spacing, ref (int Width, int Height) extent, int[] x, int[] y)
     {
         int[] tryX = new int[cells.Length];
         int[] tryY = new int[cells.Length];
         Bin bin = new(0, 0);
 
         // Every cell carries its trailing gap, and so does the strip, whose padded height is the page's.
-        int paddedHeight = maxSize + Spacing;
-        long paddedArea = cells.Sum(static cell => (long)(cell.Width + Spacing) * (cell.Height + Spacing));
-        long row = cells.Sum(static cell => (long)cell.Width + Spacing) - Spacing;
+        int paddedHeight = maxSize + spacing;
+        long paddedArea = cells.Sum(cell => (long)(cell.Width + spacing) * (cell.Height + spacing));
+        long row = cells.Sum(cell => (long)cell.Width + spacing) - spacing;
 
         // The narrowest strip holds the widest cell and has the area of every padded cell at full height.
         int minimumPaddedWidth = (int)((paddedArea + paddedHeight - 1) / paddedHeight);
-        int narrowest = RoundUp(Math.Max(cells.Max(static cell => cell.Width), minimumPaddedWidth - Spacing));
+        int narrowest = RoundUp(Math.Max(cells.Max(static cell => cell.Width), minimumPaddedWidth - spacing));
         int widest = RoundUp((int)Math.Min(row, maxSize));
 
         // WidthsTried widths span this many intervals. Rounding the step up tries no more widths than that.
@@ -117,7 +118,7 @@ internal static class AtlasPacker
 
         for (int width = narrowest; width <= widest; width += step)
         {
-            if (TryStrip(bin, cells, width, maxSize, extent, tryX, tryY, out int usedWidth, out int usedHeight))
+            if (TryStrip(bin, cells, width, maxSize, spacing, extent, tryX, tryY, out int usedWidth, out int usedHeight))
             {
                 extent = (usedWidth, usedHeight);
                 Array.Copy(tryX, x, x.Length);
@@ -128,16 +129,16 @@ internal static class AtlasPacker
 
     // Fills a strip width texels wide and maxSize tall, and succeeds only when its page is smaller
     // than best or as large and squarer. An attempt stops as soon as its page outgrows best.
-    private static bool TryStrip(Bin bin, (string Key, int Width, int Height)[] cells, int width, int maxSize, (int Width, int Height) best, int[] x, int[] y, out int usedWidth, out int usedHeight)
+    private static bool TryStrip(Bin bin, (string Key, int Width, int Height)[] cells, int width, int maxSize, int spacing, (int Width, int Height) best, int[] x, int[] y, out int usedWidth, out int usedHeight)
     {
-        bin.Reset(width + Spacing, maxSize + Spacing);
+        bin.Reset(width + spacing, maxSize + spacing);
         usedWidth = 0;
         usedHeight = 0;
 
         for (int i = 0; i < cells.Length; i++)
         {
             (_, int cellWidth, int cellHeight) = cells[i];
-            if (!bin.TryInsert(cellWidth + Spacing, cellHeight + Spacing, out x[i], out y[i]))
+            if (!bin.TryInsert(cellWidth + spacing, cellHeight + spacing, out x[i], out y[i]))
             {
                 return false;
             }

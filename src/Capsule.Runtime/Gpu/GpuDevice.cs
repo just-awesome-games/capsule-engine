@@ -51,8 +51,14 @@ internal sealed unsafe class GpuDevice : IDisposable
     private Transfer[] _transfers = new Transfer[64];
     private int _transferCount;
 
+    // Bytes of device memory the textures this device created and has not released hold, render
+    // targets included. Read on any thread.
+    private long _textureBytes;
+
     // The shader format whose files this device creates shaders from: spirv, dxil or msl.
     internal string ShaderFormat { get; }
+
+    internal long TextureBytes => Interlocked.Read(ref _textureBytes);
 
     // One line for the development log: the driver, the device and its driver version.
     internal string Description { get; }
@@ -81,7 +87,7 @@ internal sealed unsafe class GpuDevice : IDisposable
     {
         (_device, SwapchainFormat) = created;
         _window = window;
-        _swapchain = new GpuTexture(0, 0, SwapchainFormat, 0, 0);
+        _swapchain = new GpuTexture(null, 0, SwapchainFormat, 0, 0);
 
         uint formats = Sdl3.SDL_GetGPUShaderFormats(_device);
         (_shaderFormat, ShaderFormat) = (formats & Sdl3.GpuShaderFormatDxil) != 0 ? (Sdl3.GpuShaderFormatDxil, "dxil")
@@ -157,10 +163,26 @@ internal sealed unsafe class GpuDevice : IDisposable
         };
         nint texture = Sdl3.SDL_CreateGPUTexture(_device, &create);
 
-        return texture != 0
-            ? new GpuTexture(_device, texture, info.Format, info.Width, info.Height)
-            : throw new InvalidOperationException($"A {info.Width} by {info.Height} texture could not be created: {Sdl3.Error()}");
+        if (texture == 0)
+        {
+            throw new InvalidOperationException($"A {info.Width} by {info.Height} texture could not be created: {Sdl3.Error()}");
+        }
+
+        Interlocked.Add(ref _textureBytes, GpuTexture.BytesOf(info.Format, info.Width, info.Height));
+
+        return new GpuTexture(this, texture, info.Format, info.Width, info.Height);
     }
+
+    // Releases a texture this device created, which held bytes of device memory.
+    internal void Release(nint texture, long bytes)
+    {
+        Sdl3.SDL_ReleaseGPUTexture(_device, texture);
+        Interlocked.Add(ref _textureBytes, -bytes);
+    }
+
+    // Whether the device samples textures of format.
+    internal bool Samples(GpuTextureFormat format) =>
+        Sdl3.SDL_GPUTextureSupportsFormat(_device, format, Sdl3.GpuTextureType2D, GpuTextureUsage.Sampler);
 
     internal GpuSampler CreateSampler(in GpuSamplerInfo info)
     {
@@ -369,8 +391,9 @@ internal sealed unsafe class GpuDevice : IDisposable
         EndFrame();
     }
 
-    // Stages the texels in bands of rows that fit the steady staging size. Only a single row larger
-    // than that grows the buffer, and a band overflowing it continues in a fresh copy of it.
+    // Stages the texels in bands of rows that fit the steady staging size, each a whole number of the
+    // format's block rows. Only a single block row larger than that grows the buffer, and a band
+    // overflowing it continues in a fresh copy of it.
     internal void UploadToTexture(nint copyPass, GpuTexture texture, int x, int y, int width, int height, ReadOnlySpan<byte> texels)
     {
         if (height == 0)
@@ -379,7 +402,8 @@ internal sealed unsafe class GpuDevice : IDisposable
         }
 
         int rowBytes = texels.Length / height;
-        int bandRows = StagingSettle.BandRows(rowBytes);
+        int blockRows = GpuTexture.BlockRows(texture.Format);
+        int bandRows = Math.Max(blockRows, StagingSettle.BandRows(rowBytes) / blockRows * blockRows);
         for (int row = 0; row < height; row += bandRows)
         {
             int rows = Math.Min(bandRows, height - row);

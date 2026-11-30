@@ -75,6 +75,9 @@ public sealed class AssetConfigTests
     [InlineData("Assets/Other/Game.atlas.json", "{}", "declares the atlas \"game\", which 'Assets/Atlases/game.atlas.json' already declares.")]
     [InlineData("Assets/spare.atlas.json", """{ "textures": ["**"] }""", "has an unknown kind or setting at $.textures (line 1, byte 14). An atlas file holds only the atlas's own settings")]
     [InlineData("Assets/spare.atlas.json", """{ "maxSize": 3000 }""", "sets \"maxSize\" to 3000. An atlas file holds only the atlas's own settings")]
+    [InlineData("Assets/glow.png.config.json", """{ "compression": "BC7" }""", "has an invalid value at $.compression")]
+    [InlineData("Assets/glow.png.config.json", """{ "compression": true }""", "has an invalid value at $.compression")]
+    [InlineData("Assets/glow.png.config.json", """{ "compression": "none" }""", "has an invalid value at $.compression")]
     public void ADefectiveConfig_FailsNamingItsFile(string file, string text, string defect)
     {
         using ToolWorkspace workspace = new();
@@ -86,5 +89,31 @@ public sealed class AssetConfigTests
         workspace.Write(file, text);
 
         Assert.Contains($"{file}: {defect}", workspace.Fail(), StringComparison.Ordinal);
+    }
+
+    // An r8 texture is refused compression, inherited or its own. A compressed texture's summary names
+    // the setting and the file that set it.
+    [Fact]
+    public void AnR8Texture_IsRefusedCompression_AndAnRgbaOnesSummaryNamesIt()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.WritePng("Assets/hero.png", 4, 4);
+        workspace.WriteGreyPng("Assets/glow.png", 4, 4);
+        workspace.Write("Assets/.config.json", """{ "texture": { "compression": "bc7" } }""");
+        workspace.Write("Assets/glow.png.config.json", """{ "format": "r8" }""");
+
+        Assert.Contains(
+            "Assets/glow.png: is an r8 texture and cannot be compressed, as '.config.json' sets. Set \"compression\": false in its config.",
+            workspace.Fail(),
+            StringComparison.Ordinal);
+
+        workspace.Write("Assets/glow.png.config.json", """{ "format": "r8", "compression": false }""");
+        workspace.Succeed();
+
+        Assert.Contains(
+            """/// <summary><c>hero.png</c>, with compression "bc7" from <c>.config.json</c>.</summary>""",
+            workspace.Generated,
+            StringComparison.Ordinal);
+        Assert.Equal(["glow.png", "hero.dds", "textures.json"], workspace.Shipped);
     }
 }

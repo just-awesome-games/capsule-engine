@@ -28,6 +28,7 @@ internal static class TextureMembers
         Describe(parts, "atlas", texture.Atlas is { } atlas ? $"\"{atlas}\"" : null, texture.AtlasSetBy);
         Describe(parts, "format", texture.Format == default ? null : Spell(texture.Format, AssetConfigJsonContext.Default.TextureFormatSetting), texture.FormatSetBy);
         Describe(parts, "sampling", texture.Sampling == default ? null : Spell(texture.Sampling, AssetConfigJsonContext.Default.TextureSampling), texture.SamplingSetBy);
+        Describe(parts, "compression", texture.Compression == default ? null : Spell(texture.Compression, AssetConfigJsonContext.Default.TextureCompression), texture.CompressionSetBy);
 
         return parts.Count switch
         {

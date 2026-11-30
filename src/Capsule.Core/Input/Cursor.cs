@@ -42,9 +42,10 @@ public sealed class Cursor
     /// <summary>The sprite drawn as the cursor, or null for the system arrow.</summary>
     /// <remarks>
     /// The sprite's pivot is the hotspot, the texel that points. Any unflipped sprite cut from the game's
-    /// textures works, including an atlas-packed texture or a frame of a sheet. A flipped frame is
-    /// refused. The host scales the image with the canvas by the nearest whole factor, at least 1, with
-    /// nearest-neighbour sampling. The factor is lowered, down to 1, to keep each side within 256 window
+    /// uncompressed textures works, including an atlas-packed texture or a frame of a sheet. A flipped
+    /// frame is refused. The host reads the image's texels back, and shows the system arrow with a
+    /// warning for a texture configured with <c>"compression": "bc7"</c>. The host scales the image with
+    /// the canvas by the nearest whole factor, at least 1, with nearest-neighbour sampling. The factor is lowered, down to 1, to keep each side within 256 window
     /// pixels, and a region already wider than that stays at 1.
     /// </remarks>
     /// <example>

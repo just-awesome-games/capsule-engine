@@ -120,6 +120,25 @@ public sealed class FontBuildTests
         Assert.Contains("Assets/Fonts/menu.png.config.json: sets \"atlas\" for a font's page", workspace.Errors, StringComparison.Ordinal);
     }
 
+    // A glyph page stays exact. Compression it inherits is ignored, and its own config setting one
+    // fails.
+    [Fact]
+    public void AnInheritedCompression_SkipsAFontsPageAndItsOwnConfigSettingOneFails()
+    {
+        using ToolWorkspace workspace = ToolWorkspace.Authored(("Fonts/menu.fnt", Source(Info, Common, Page, CharA)));
+        workspace.WritePng("Assets/Fonts/menu.png", 32, 32);
+        workspace.WritePng("Assets/hero.png", 4, 4);
+        workspace.Write("Assets/.config.json", """{ "texture": { "compression": "bc7" } }""");
+        workspace.Succeed();
+
+        Assert.Equal(["fonts/menu.png", "hero.dds", "textures.json"], workspace.Shipped);
+
+        workspace.Write("Assets/Fonts/menu.png.config.json", """{ "compression": "bc7" }""");
+
+        Assert.Equal(1, workspace.Run());
+        Assert.Contains("Assets/Fonts/menu.png.config.json: sets \"compression\" for a font's page", workspace.Errors, StringComparison.Ordinal);
+    }
+
     // A page the build does not ship would carry a handle that finds no file at run time. The
     // font fails the build instead.
     [Theory]

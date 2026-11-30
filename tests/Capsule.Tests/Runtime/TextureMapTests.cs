@@ -75,6 +75,39 @@ public sealed class TextureMapTests
         Assert.True(page.Disposed);
     }
 
+    // A compressed page is a DDS file, and its members resolve to it there. The store checks the device
+    // for BC7 at boot only when some page is compressed.
+    [Fact]
+    public void ACompressedPage_IsItsDdsFile()
+    {
+        TextureMap map = Parse("""
+            { "textures": { "far/away": { "page": "atlases/game.1", "x": 1, "y": 1, "width": 4, "height": 4 } },
+              "pages": { "atlases/game.1": { "sampling": "point", "compression": "bc7" } } }
+            """);
+
+        Assert.True(map.TryGet(Away, out AtlasSlot away));
+        Assert.Equal(new TextureHandle("atlases/game.1", ".dds"), away.Page);
+        Assert.Equal(new TextureFacts(false, TextureSampling.Point, TextureCompression.Bc7), map.Facts(away.Page));
+        Assert.Equal("atlases/game.1", map.Compressed);
+        Assert.Null(Parse(Map).Compressed);
+    }
+
+    // A cursor's texels are read back on the CPU, and a compressed texture's blocks are not texels.
+    [Fact]
+    public void ReadRegion_RefusesACompressedTexture_NamingTheFix()
+    {
+        using TempWorkspace workspace = new("capsule-region-");
+        ContentPlatform platform = Content(
+            workspace, "atlases/game.0", new byte[8 * 4 * 4], 8, 4, 4,
+            """{ "textures": { "hero": { "page": "atlases/game.0", "x": 1, "y": 1, "width": 2, "height": 2 } }, "pages": { "atlases/game.0": { "compression": "bc7" } } }""");
+        TextureMap map = TextureMap.Load(platform);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => TextureStore.ReadRegion(platform, map, new TextureHandle("hero", ".png"), new TextureRegion(0, 0, 1, 1)));
+
+        Assert.Contains("\"compression\": false", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Load_ReturnsTheEmptyMapWhenNoneShipped()
     {
@@ -87,6 +120,9 @@ public sealed class TextureMapTests
     [InlineData("""{ "textures": { "hero": { "x": 1, "y": 1 } } }""")]
     [InlineData("""{ "textures": { "hero": { "page": "atlases/game.0", "x": 1, "y": 1 } } }""")]
     [InlineData("""{ "textures": { "hero": { "sampling": "bilinear" } } }""")]
+    [InlineData("""{ "textures": { "hero": { "compression": "bc7" } } }""")]
+    [InlineData("""{ "textures": { "hero": { "page": "p", "x": 0, "y": 0, "width": 4, "height": 4 } }, "pages": { "p": { "format": "r8", "compression": "bc7" } } }""")]
+    [InlineData("""{ "textures": { "hero": { "page": "p", "x": 0, "y": 0, "width": 4, "height": 4 } }, "pages": { "p": { "compression": "bc4" } } }""")]
     [InlineData("not json")]
     public void Parse_RefusesAMapTheBuildDidNotWrite(string json)
     {

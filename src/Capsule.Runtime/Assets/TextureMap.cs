@@ -13,12 +13,13 @@ internal readonly record struct AtlasSlot(TextureHandle Page, int X, int Y, int 
         new((float)X / pageWidth, (float)Y / pageHeight, (float)Width / pageWidth, (float)Height / pageHeight);
 }
 
-// A texture file's settings. The default is four channels, filtered linearly.
-internal readonly record struct TextureFacts(bool SingleChannel, TextureSampling Sampling);
+// A texture file's settings. The default is four channels, filtered linearly, uncompressed.
+internal readonly record struct TextureFacts(bool SingleChannel, TextureSampling Sampling, TextureCompression Compression = TextureCompression.None);
 
 // The map the build shipped: which texture handles are served from a page instead of a file of their
-// own, and which files carry a non-default format or sampling. Read once at boot. A game with every
-// texture unpacked and default ships no map, and every handle resolves to itself.
+// own, and which files carry a non-default format, sampling or compression. A compressed page is a
+// .dds file. Read once at boot. A game with every texture unpacked and default ships no map, and every
+// handle resolves to itself.
 internal sealed class TextureMap
 {
     private const string MapPath = "assets/textures.json";
@@ -28,10 +29,14 @@ internal sealed class TextureMap
     private readonly Dictionary<TextureHandle, AtlasSlot> _slots;
     private readonly Dictionary<TextureHandle, TextureFacts> _facts;
 
+    // A compressed page's name, or null when the game ships none.
+    internal string? Compressed { get; }
+
     private TextureMap(Dictionary<TextureHandle, AtlasSlot> slots, Dictionary<TextureHandle, TextureFacts> facts)
     {
         _slots = slots;
         _facts = facts;
+        Compressed = facts.FirstOrDefault(static file => file.Value.Compression != TextureCompression.None).Key.Name;
     }
 
     // The map shipped at the content root, or Empty when none shipped.
@@ -72,8 +77,23 @@ internal sealed class TextureMap
             throw new InvalidDataException($"The texture map '{path}' declares no \"textures\".");
         }
 
-        Dictionary<TextureHandle, AtlasSlot> slots = new(textures.Count);
+        // Pages first, since a page's compression names its file.
         Dictionary<TextureHandle, TextureFacts> facts = [];
+        Dictionary<string, string> extensions = new(StringComparer.Ordinal);
+        foreach ((string page, TextureEntryJson? entry) in raw.Pages ?? new Dictionary<string, TextureEntryJson>())
+        {
+            TextureFacts pageFacts = Facts(entry ?? new TextureEntryJson());
+            if (pageFacts.Compression != TextureCompression.None && pageFacts.SingleChannel)
+            {
+                throw new InvalidDataException($"The texture map '{path}' compresses the r8 page '{page}', which only an rgba page can be.");
+            }
+
+            string extension = pageFacts.Compression == TextureCompression.None ? ".png" : ".dds";
+            extensions.Add(page, extension);
+            facts.Add(new TextureHandle(page, extension), pageFacts);
+        }
+
+        Dictionary<TextureHandle, AtlasSlot> slots = new(textures.Count);
         foreach ((string key, TextureEntryJson? entry) in textures)
         {
             TextureHandle handle = new(key, ".png");
@@ -89,7 +109,11 @@ internal sealed class TextureMap
                     throw new InvalidDataException($"The texture map '{path}' gives '{key}' a page and no size or an empty one.");
                 }
 
-                slots.Add(handle, new AtlasSlot(new TextureHandle(page, ".png"), entry.X.Value, entry.Y.Value, entry.Width.Value, entry.Height.Value));
+                slots.Add(handle, new AtlasSlot(new TextureHandle(page, extensions.GetValueOrDefault(page, ".png")), entry.X.Value, entry.Y.Value, entry.Width.Value, entry.Height.Value));
+            }
+            else if (entry?.Compression is not null)
+            {
+                throw new InvalidDataException($"The texture map '{path}' compresses '{key}' outside a page, and only a page is compressed.");
             }
             else if (entry is null || (entry.Format is null && entry.Sampling is null))
             {
@@ -99,11 +123,6 @@ internal sealed class TextureMap
             {
                 facts.Add(handle, Facts(entry));
             }
-        }
-
-        foreach ((string page, TextureEntryJson? entry) in raw.Pages ?? new Dictionary<string, TextureEntryJson>())
-        {
-            facts.Add(new TextureHandle(page, ".png"), Facts(entry ?? new TextureEntryJson()));
         }
 
         return new TextureMap(slots, facts);
@@ -133,5 +152,6 @@ internal sealed class TextureMap
         return pages;
     }
 
-    private static TextureFacts Facts(TextureEntryJson entry) => new(entry.Format == TextureFormatSetting.R8, entry.Sampling ?? TextureSampling.Linear);
+    private static TextureFacts Facts(TextureEntryJson entry) =>
+        new(entry.Format == TextureFormatSetting.R8, entry.Sampling ?? TextureSampling.Linear, entry.Compression ?? TextureCompression.None);
 }

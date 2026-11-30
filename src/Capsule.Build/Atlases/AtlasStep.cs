@@ -19,6 +19,9 @@ internal static class AtlasStep
     /// <summary>Texels of border duplicated outward on every side of a member.</summary>
     internal const int Extrude = 1;
 
+    // Clear texels between the borders of two members of a compressed page.
+    private const int CompressedSpacing = 3;
+
     // Where every page ships below assets/, as atlases/game.0.png. No key holds a '.', and no asset
     // ships at a page's path.
     private const string PageDirectory = "atlases/";
@@ -39,7 +42,8 @@ internal static class AtlasStep
             }
         }
 
-        // An atlas derives from its own settings and every member's texels, format and sampling.
+        // An atlas derives from its own settings and every member's texels, format, sampling and
+        // compression.
         foreach ((_, TextureMapJson packed) in pass.Each(
             Step,
             atlases,
@@ -66,13 +70,15 @@ internal static class AtlasStep
     private static string PageName(string atlas, int page) =>
         $"{PageDirectory}{atlas}.{page.ToString(CultureInfo.InvariantCulture)}";
 
-    // The atlas's name and page size, then each member's key, format and sampling in key order.
+    // The atlas's name and page size, then each member's key, format, sampling and compression in key
+    // order.
     private static string Settings(Packing atlas, IReadOnlyDictionary<string, ResolvedTexture> settings) =>
         $"name={atlas.Name}; maxSize={atlas.MaxSize.ToString(CultureInfo.InvariantCulture)}; members="
-            + string.Join(", ", atlas.Members.Select(key => $"{key} {settings[key].Format} {settings[key].Sampling}"));
+            + string.Join(", ", atlas.Members.Select(key => $"{key} {settings[key].Format} {settings[key].Sampling} {settings[key].Compression}"));
 
-    // Decodes, packs and writes every page of one atlas, one run of pages per format and sampling with
-    // the defaults first. Reports every member that cannot be packed, which fails the atlas.
+    // Decodes, packs and writes every page of one atlas, one run of pages per format, sampling and
+    // compression with the defaults first. A compressed page is a DDS file, and any other a PNG. Reports
+    // every member that cannot be packed, which fails the atlas.
     private static TextureMapJson Repack(PipelinePass pass, Packing packing, DerivedFiles files)
     {
         (string atlas, int maxSize, string atlasPath, List<string> members) = packing;
@@ -100,10 +106,11 @@ internal static class AtlasStep
         Dictionary<string, TextureEntryJson> pageFacts = new(StringComparer.Ordinal);
         int first = 0;
 
-        foreach (IGrouping<(TextureFormatSetting Format, TextureSampling Sampling), string> group in members
-            .GroupBy(key => (settings[key].Format, settings[key].Sampling))
+        foreach (IGrouping<(TextureFormatSetting Format, TextureSampling Sampling, TextureCompression Compression), string> group in members
+            .GroupBy(key => (settings[key].Format, settings[key].Sampling, settings[key].Compression))
             .OrderBy(static group => group.Key.Format)
-            .ThenBy(static group => group.Key.Sampling))
+            .ThenBy(static group => group.Key.Sampling)
+            .ThenBy(static group => group.Key.Compression))
         {
             // Members holding the same texels share one cell, packed as the first of them by key.
             Dictionary<(int, int, string), string> cells = [];
@@ -122,9 +129,12 @@ internal static class AtlasStep
                 cellOf.Add(key, cell);
             }
 
+            // On a compressed page, three clear texels between members keep any 4x4 block from holding
+            // texels of two, whose colours one block cannot always keep apart.
             (Placement[] placements, (int Width, int Height)[] extents) = AtlasPacker.Pack(
                 [.. distinct.Select(key => (key, images[key].Width + (2 * Extrude), images[key].Height + (2 * Extrude)))],
-                maxSize);
+                maxSize,
+                group.Key.Compression == TextureCompression.None ? AtlasPacker.Spacing : CompressedSpacing);
             int channels = TexturePixels.Channels(group.Key.Format);
             byte[][] pages = [.. extents.Select(extent => new byte[extent.Width * extent.Height * channels])];
             Dictionary<string, TextureEntryJson> placed = new(StringComparer.Ordinal);
@@ -152,17 +162,25 @@ internal static class AtlasStep
             for (int page = 0; page < pages.Length; page++)
             {
                 string name = PageName(atlas, first + page);
-                if (TextureEntryJson.Facts(group.Key.Format, group.Key.Sampling) is { } facts)
+                if (TextureEntryJson.Facts(group.Key.Format, group.Key.Sampling, group.Key.Compression) is { } facts)
                 {
                     pageFacts.Add(name, facts);
                 }
 
                 byte[] texels = pages[page];
                 (int width, int height) = extents[page];
-                files.Write(name + ".png", path =>
+                bool compressed = group.Key.Compression != TextureCompression.None;
+                files.Write(name + (compressed ? ".dds" : ".png"), path =>
                 {
                     using FileStream file = File.Create(path);
-                    PngWriter.Write(texels, width, height, channels, file);
+                    if (compressed)
+                    {
+                        DdsWriter.WriteBc7(new Texels(texels, width, height, channels), file);
+                    }
+                    else
+                    {
+                        PngWriter.Write(texels, width, height, channels, file);
+                    }
                 });
             }
 

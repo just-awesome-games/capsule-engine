@@ -12,7 +12,7 @@ internal sealed class TextureConfigJson
 {
     /// <summary>Every texture setting and its values, as a refusal lists them.</summary>
     internal const string Menu =
-        "A texture's settings are \"atlas\" (an atlas name or false), \"format\" (\"rgba\" or \"r8\") and \"sampling\" (\"linear\" or \"point\").";
+        "A texture's settings are \"atlas\" (an atlas name or false), \"format\" (\"rgba\" or \"r8\"), \"sampling\" (\"linear\" or \"point\") and \"compression\" (\"bc7\" or false).";
 
     /// <summary>What a texture's sidecar holds, as a refusal describes it.</summary>
     internal const string Shape = "A sidecar holds its asset's settings, as { \"format\": \"r8\" }. " + Menu;
@@ -30,4 +30,7 @@ internal sealed class TextureConfigJson
 
     [Description("How the texture is filtered wherever it is drawn or sampled. \"linear\" blends neighbouring texels, and \"point\" takes the nearest one.")]
     public TextureSampling? Sampling { get; set; }
+
+    [Description("How the texture's texels are held on the GPU. \"bc7\" compresses an rgba texture to a quarter of its memory and upload, at a small loss in quality, and false keeps every texel exact. An r8 texture is refused \"bc7\", and a font's page is never compressed.")]
+    public TextureCompression? Compression { get; set; }
 }

@@ -39,6 +39,14 @@
         "linear",
         "point"
       ]
+    },
+    "compression": {
+      "description": "How the texture's texels are held on the GPU. \"bc7\" compresses an rgba texture to a quarter of its memory and upload, at a small loss in quality, and false keeps every texel exact. An r8 texture is refused \"bc7\", and a font's page is never compressed.",
+      "default": false,
+      "enum": [
+        false,
+        "bc7"
+      ]
     }
   },
   "additionalProperties": false

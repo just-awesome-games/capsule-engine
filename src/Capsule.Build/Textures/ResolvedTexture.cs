@@ -14,9 +14,13 @@ internal sealed class ResolvedTexture
 
     internal TextureSampling Sampling { get; set; }
 
+    internal TextureCompression Compression { get; set; }
+
     internal string? AtlasSetBy { get; set; }
 
     internal string? FormatSetBy { get; set; }
 
     internal string? SamplingSetBy { get; set; }
+
+    internal string? CompressionSetBy { get; set; }
 }

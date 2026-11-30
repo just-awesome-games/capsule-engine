@@ -30,9 +30,6 @@ internal sealed class SampledTexture(GpuTexture texture, GpuSampler? sampler = n
 
     internal bool Disposed { get; private set; }
 
-    internal static GpuTextureFormat FormatOf(DecodedTexture decoded) =>
-        decoded.BytesPerTexel == 1 ? GpuTextureFormat.R8Unorm : GpuTextureFormat.R8G8B8A8Unorm;
-
     public void Dispose()
     {
         Texture.Dispose();
@@ -68,6 +65,12 @@ internal sealed class TextureStore : IDisposable
         _device = device;
         _platform = platform;
         _map = TextureMap.Load(platform);
+        if (_map.Compressed is { } compressed && !device.Samples(GpuTextureFormat.Bc7RgbaUnorm))
+        {
+            throw new InvalidOperationException(
+                $"This GPU cannot sample BC7 textures, and the game ships '{compressed}' as one. Set \"compression\": false in the config of every texture compressed as \"bc7\".");
+        }
+
         _textures = new(Decode, UploadBytesPerFrame);
 
         // Sprites blend premultiplied, and a straight-alpha texture would fringe dark along
@@ -77,7 +80,10 @@ internal sealed class TextureStore : IDisposable
         {
             TextureFacts facts = _map.Facts(handle);
             using Stream file = Open(platform, handle);
-            return new TextureUpload(this, TextureDecoder.Decode(file, handle.Name, facts.SingleChannel), samplers.Get(facts.Sampling));
+            DecodedTexture texels = facts.Compression == TextureCompression.Bc7
+                ? TextureDecoder.DecodeBlocks(file, handle.Name)
+                : TextureDecoder.Decode(file, handle.Name, facts.SingleChannel);
+            return new TextureUpload(this, texels, samplers.Get(facts.Sampling));
         }
     }
 
@@ -134,7 +140,7 @@ internal sealed class TextureStore : IDisposable
 
     // The handle's texels inside region as straight RGBA, row by row, decoded from its file or its
     // page. Residency is untouched. A caller outside the frame path can read any handle. Throws
-    // when the file is missing or the region falls outside the handle's texels.
+    // when the file is missing, is compressed, or the region falls outside the handle's texels.
     internal byte[] ReadRegion(in TextureHandle handle, TextureRegion region) =>
         ReadRegion(_platform, _map, handle, region);
 
@@ -142,6 +148,11 @@ internal sealed class TextureStore : IDisposable
     {
         bool packed = map.TryGet(handle, out AtlasSlot slot);
         TextureHandle file = packed ? slot.Page : handle;
+        if (map.Facts(file).Compression != TextureCompression.None)
+        {
+            throw new InvalidOperationException(
+                $"'{handle.Name}' ships compressed, and its texels cannot be read back, as a cursor image's are. Set \"compression\": false in its config.");
+        }
 
         using Stream stream = Open(platform, file);
         using DecodedTexture decoded = TextureDecoder.Decode(stream, handle.Name, map.Facts(file).SingleChannel);
@@ -226,10 +237,12 @@ internal sealed class TextureStore : IDisposable
         private GpuTexture? _texture;
         private int _rows;
 
+        // Uploads whole rows of blocks. A compressed texture's block spans four texel rows.
         public bool Advance(ref long budget)
         {
             int rowBytes = decoded.Width * decoded.BytesPerTexel;
-            int rows = (int)Math.Clamp(budget / rowBytes, 0, decoded.Height - _rows);
+            int blockRows = GpuTexture.BlockRows(decoded.Format);
+            int rows = (int)Math.Clamp(budget / rowBytes, 0, decoded.Height - _rows) / blockRows * blockRows;
             if (rows == 0)
             {
                 return false;
@@ -289,7 +302,7 @@ internal sealed class TextureStore : IDisposable
         }
 
         private GpuTexture Create() =>
-            store._device.CreateTexture(new GpuTextureInfo(SampledTexture.FormatOf(decoded), GpuTextureUsage.Sampler, decoded.Width, decoded.Height));
+            store._device.CreateTexture(new GpuTextureInfo(decoded.Format, GpuTextureUsage.Sampler, decoded.Width, decoded.Height));
 
         // Row slices, which cost less than one whole-texture upload of the page.
         private void Upload(int rows)

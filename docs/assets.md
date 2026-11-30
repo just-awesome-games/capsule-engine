@@ -48,7 +48,7 @@ A `Sprite` is a region of a texture with its own pivot, and it may read that reg
 private static readonly Sprite Bulb = new(CapsuleAssets.Textures.LampTexture, new TextureRegion(0, 0, 16, 16), new Vector2(8f, 16f));
 ```
 
-A texture's atlas, format and sampling are set in config files ([`configuring-assets.md`](configuring-assets.md)).
+A texture's atlas, format, sampling and compression are set in config files ([`configuring-assets.md`](configuring-assets.md)).
 
 ## Sprite sheets
 

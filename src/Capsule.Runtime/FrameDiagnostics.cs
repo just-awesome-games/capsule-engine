@@ -59,6 +59,7 @@ internal sealed class FrameDiagnostics : IDisposable
     private double _viewMs;
     private int _steps;
     private long _tick;
+    private long _updatedTextureBytes;
 
     // The frames' update times, which the host begins and ends.
     internal FrameClock Clock { get; }
@@ -135,12 +136,14 @@ internal sealed class FrameDiagnostics : IDisposable
         _updateProcessAllocated = processAllocated;
     }
 
-    // tick: The run's tick once the update's steps ran, the state the frame shows.
-    internal void EndUpdate(long tick)
+    // tick: The run's tick once the update's steps ran, the state the frame shows. textureBytes: the
+    // device memory every texture held then, which a frame that draws nothing reports.
+    internal void EndUpdate(long tick, long textureBytes = 0)
     {
         _updateMs = FrameClock.Milliseconds(Clock.UpdateEnd - Clock.Start);
         _steps = Clock.Steps;
         _tick = tick;
+        _updatedTextureBytes = textureBytes;
     }
 
     // Opens the frame's build, the first read of the view after a step, which BeginDraw closes.
@@ -154,11 +157,12 @@ internal sealed class FrameDiagnostics : IDisposable
     }
 
     // Ends the frame's sections, leaving its row open for the next frame's start, and returns whether the
-    // run's time budget is spent. uploadBytes is what the frame's recording uploaded of its sprite instances.
-    internal bool EndDraw(int uploadBytes = 0)
+    // run's time budget is spent. uploadBytes is what the frame's recording uploaded of its sprite instances,
+    // and textureBytes the device memory every texture held once it was recorded.
+    internal bool EndDraw(int uploadBytes = 0, long textureBytes = 0)
     {
         long now = _timestamp();
-        Open(_viewMs, FrameClock.Milliseconds(now - _sectionStart), uploadBytes);
+        Open(_viewMs, FrameClock.Milliseconds(now - _sectionStart), uploadBytes, textureBytes);
 
         if (_stages[^1] < 0)
         {
@@ -317,12 +321,12 @@ internal sealed class FrameDiagnostics : IDisposable
             _writer.WriteLine(stage.Written);
         }
 
-        _writer.WriteLine("tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes");
+        _writer.WriteLine("tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes,textureBytes");
         _writer.Flush();
     }
 
     // Opens the row of the frame in progress, its sections timed.
-    private void Open(double viewMs, double drawMs, int uploadBytes)
+    private void Open(double viewMs, double drawMs, int uploadBytes, long textureBytes)
     {
         _frame = new Row(
             _tick,
@@ -335,7 +339,8 @@ internal sealed class FrameDiagnostics : IDisposable
             0,
             0,
             GC.GetTotalMemory(forceFullCollection: false),
-            uploadBytes);
+            uploadBytes,
+            textureBytes);
         _frameStart = _updateStart;
         _frameAllocated = _updateAllocated;
         _frameProcessAllocated = _updateProcessAllocated;
@@ -355,7 +360,7 @@ internal sealed class FrameDiagnostics : IDisposable
         _updating = false;
         if (_stages[^1] >= 0)
         {
-            Open(0, 0, 0);
+            Open(0, 0, 0, _updatedTextureBytes);
         }
     }
 
@@ -413,6 +418,8 @@ internal sealed class FrameDiagnostics : IDisposable
             line.Add(row.HeapBytes);
             line.Add(",");
             line.Add(row.UploadBytes);
+            line.Add(",");
+            line.Add(row.TextureBytes);
             _writer.WriteLine(line.Written);
         }
 
@@ -430,5 +437,6 @@ internal sealed class FrameDiagnostics : IDisposable
         long Bytes,
         long ProcessBytes,
         long HeapBytes,
-        int UploadBytes);
+        int UploadBytes,
+        long TextureBytes);
 }

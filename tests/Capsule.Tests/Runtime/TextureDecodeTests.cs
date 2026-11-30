@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Capsule.Assets;
+using Capsule.Build.Textures;
 using Capsule.Runtime.Assets;
+using Capsule.Runtime.Gpu;
 using Capsule.Tests.Build;
 using StbImageSharp;
 
@@ -70,6 +72,34 @@ public sealed class TextureDecodeTests
 
         Assert.StartsWith("Texture 'hero' is not a PNG the decoder reads (", error.Message, StringComparison.Ordinal);
         Assert.EndsWith("Export it again as a PNG.", error.Message, StringComparison.Ordinal);
+    }
+
+    // A compressed texture ships as the build's DDS file and reaches the device as its blocks, never
+    // decoded. A size short of whole blocks was padded by the build, and the file holds the padded size.
+    [Fact]
+    public void DecodeBlocks_ReadsTheBuildsDdsFile_AsItsBlocks()
+    {
+        byte[] texels = [.. Enumerable.Range(0, 6 * 5 * 4).Select(static i => (byte)(i * 7))];
+        using MemoryStream file = new();
+        DdsWriter.WriteBc7(new Texels(texels, 6, 5, 4), file);
+        byte[] dds = file.ToArray();
+
+        using DecodedTexture decoded = TextureDecoder.DecodeBlocks(new MemoryStream(dds), "sky");
+
+        Assert.Equal((8, 8, GpuTextureFormat.Bc7RgbaUnorm), (decoded.Width, decoded.Height, decoded.Format));
+        Assert.True(dds.AsSpan(dds.Length - 64).SequenceEqual(decoded.Texels));
+    }
+
+    [Fact]
+    public void DecodeBlocks_RefusesAFileTheBuildDidNotWrite()
+    {
+        using MemoryStream file = new();
+        DdsWriter.WriteBc7(new Texels(new byte[4 * 4 * 4], 4, 4, 4), file);
+        byte[] dds = file.ToArray();
+
+        InvalidDataException error = Assert.Throws<InvalidDataException>(() => TextureDecoder.DecodeBlocks(new MemoryStream(dds[..^1]), "sky"));
+
+        Assert.Equal("Texture 'sky' is not one level of BC7 blocks in a DDS file the build wrote. Rebuild the game.", error.Message);
     }
 
     // A decode the scene stops wanting while it runs finishes, then destroys its surface.

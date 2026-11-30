@@ -6,8 +6,10 @@ namespace Capsule.Assets;
 
 // The shipped texture map, holding only non-default run-time facts. The build writes it and the
 // runtime reads it once at boot. A packed texture maps to its page, the texel its (0, 0) landed on
-// and its own size. Any other texture and any page map to a non-default format or sampling. A game
-// whose every texture is unpacked and default ships no map.
+// and its own size. Any other texture maps to a non-default format or sampling, and any page to a
+// non-default format, sampling or compression. Only a page is compressed, and a compressed texture
+// no atlas packs is a page of its own. A game whose every texture is unpacked and default ships no
+// map.
 internal sealed class TextureMapJson
 {
     // Where the map ships, below assets/. The name holds a '.', which no asset key does.
@@ -44,15 +46,53 @@ internal sealed class TextureEntryJson
     [JsonPropertyName("sampling")]
     public TextureSampling? Sampling { get; set; }
 
-    // The entry for a file of format and sampling, or null when both are the default.
-    internal static TextureEntryJson? Facts(TextureFormatSetting format, TextureSampling sampling) =>
-        format == default && sampling == default
+    [JsonPropertyName("compression")]
+    public TextureCompression? Compression { get; set; }
+
+    // The entry for a file of format, sampling and compression, or null when all are the default.
+    internal static TextureEntryJson? Facts(TextureFormatSetting format, TextureSampling sampling, TextureCompression compression = default) =>
+        format == default && sampling == default && compression == default
             ? null
             : new TextureEntryJson
             {
                 Format = format == default ? null : format,
                 Sampling = sampling == default ? null : sampling,
+                Compression = compression == default ? null : compression,
             };
+}
+
+// How a file's texels are held on the device. A file with none ships as a PNG, and one compressed as a
+// DDS file of its blocks.
+[JsonConverter(typeof(TextureCompressionConverter))]
+internal enum TextureCompression
+{
+    None,
+
+    // Premultiplied BC7 blocks, a byte a texel.
+    Bc7,
+}
+
+// Spells a compression as its algorithm's lower-case name, and none as false.
+internal sealed class TextureCompressionConverter : JsonConverter<TextureCompression>
+{
+    private static readonly LowerCaseEnumConverter<TextureCompression> Named = new();
+
+    public override TextureCompression Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.False ? TextureCompression.None
+            : Named.Read(ref reader, typeToConvert, options) is var named and not TextureCompression.None ? named
+            : throw new JsonException();
+
+    public override void Write(Utf8JsonWriter writer, TextureCompression value, JsonSerializerOptions options)
+    {
+        if (value == TextureCompression.None)
+        {
+            writer.WriteBooleanValue(false);
+        }
+        else
+        {
+            Named.Write(writer, value, options);
+        }
+    }
 }
 
 // How a texture's texels are stored, as its config and the shipped map spell it.

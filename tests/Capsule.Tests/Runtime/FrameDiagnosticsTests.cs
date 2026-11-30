@@ -8,7 +8,7 @@ namespace Capsule.Tests.Runtime;
 // Nothing here needs a window or a device.
 public sealed class FrameDiagnosticsTests
 {
-    internal const string Header = "tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes";
+    internal const string Header = "tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes,textureBytes";
 
     private static readonly string[] BootStages =
         ["builderEntered", "hostConstructed", "deviceReady", "sceneAssetsLoaded", "firstUpdate", "firstDraw"];
@@ -86,14 +86,15 @@ public sealed class FrameDiagnosticsTests
 
     // A row times the update, the view's build and the submission apart. Its interval and its
     // allocations run from its frame's start to the next frame's. A frame's row holds what it allocated
-    // after its draw, and the last row closes when the capture does. It carries the bytes its recording uploaded.
+    // after its draw, and the last row closes when the capture does. It carries the bytes its recording uploaded
+    // and the texture bytes the device held.
     [Fact]
     public void ARow_TimesEachSectionApartAndCountsTheBytesAllocatedUntilTheNextFrame()
     {
         ManualClock clock = new();
         using Capture capture = new(clock: clock);
 
-        capture.Frame(updateSeconds: 0.001, viewSeconds: 0.002, drawSeconds: 0.004, uploadBytes: 4096);
+        capture.Frame(updateSeconds: 0.001, viewSeconds: 0.002, drawSeconds: 0.004, uploadBytes: 4096, textureBytes: 1 << 26);
         byte[] allocated = new byte[100_000];
         capture.Frame();
         GC.KeepAlive(allocated);
@@ -105,6 +106,7 @@ public sealed class FrameDiagnosticsTests
         Assert.InRange(long.Parse(rows[0][8], CultureInfo.InvariantCulture), allocated.Length, long.MaxValue);
         Assert.InRange(long.Parse(rows[0][9], CultureInfo.InvariantCulture), 1, long.MaxValue);
         Assert.Equal("4096", rows[0][10]);
+        Assert.Equal("67108864", rows[0][11]);
         Assert.Equal("0.000", rows[1][1]);
         Assert.InRange(long.Parse(rows[1][7], CultureInfo.InvariantCulture), 0, allocated.Length - 1);
     }
@@ -140,9 +142,9 @@ public sealed class FrameDiagnosticsTests
         Assert.Equal(FrameDiagnostics.FlushEvery * 2, capture.ReadLines().Count(IsRow));
     }
 
-    // A minimized or exiting frame updates and draws nothing. Its row keeps the run's ticks and allocations
-    // whole with no view or submission, and the capture's close ends one as the next frame's start would.
-    // Rows start at the first drawn frame, which writes the boot trace and the header.
+    // A minimized or exiting frame updates and draws nothing. Its row keeps the run's ticks, allocations and
+    // texture memory whole with no view or submission, and the capture's close ends one as the next frame's
+    // start would. Rows start at the first drawn frame, which writes the boot trace and the header.
     [Fact]
     public void AFrameThatDrawsNothing_WritesARowWithNoViewOrSubmission()
     {
@@ -150,16 +152,17 @@ public sealed class FrameDiagnosticsTests
         using Capture capture = new(clock: clock);
 
         capture.Update(steps: 1);
-        capture.Frame(viewSeconds: 0.002, drawSeconds: 0.004);
-        capture.Update(steps: 2);
-        capture.Frame(viewSeconds: 0.002, drawSeconds: 0.004);
-        capture.Update(steps: 3);
+        capture.Frame(viewSeconds: 0.002, drawSeconds: 0.004, textureBytes: 64);
+        capture.Update(steps: 2, textureBytes: 64);
+        capture.Frame(viewSeconds: 0.002, drawSeconds: 0.004, textureBytes: 48);
+        capture.Update(steps: 3, textureBytes: 32);
 
         string[][] rows = [.. capture.ReadLines().Where(IsRow).Select(static row => row.Split(','))];
 
         Assert.Equal(["2", "4", "5", "8"], rows.Select(static row => row[0]));
         Assert.Equal(["2.000", "0.000", "2.000", "0.000"], rows.Select(static row => row[3]));
         Assert.Equal(["4.000", "0.000", "4.000", "0.000"], rows.Select(static row => row[4]));
+        Assert.Equal(["64", "64", "48", "32"], rows.Select(static row => row[11]));
     }
 
     [Fact]
@@ -230,9 +233,10 @@ public sealed class FrameDiagnosticsTests
 
         /// <summary>
         /// Runs one frame that stepped <paramref name="steps"/> times, spending the given seconds of a manual clock in
-        /// each section, with <paramref name="uploadBytes"/> uploaded, and returns whether the run's time budget is spent.
+        /// each section, with <paramref name="uploadBytes"/> uploaded and <paramref name="textureBytes"/> held, and returns
+        /// whether the run's time budget is spent.
         /// </summary>
-        internal bool Frame(int steps = 1, double updateSeconds = 0, double viewSeconds = 0, double drawSeconds = 0, int uploadBytes = 0)
+        internal bool Frame(int steps = 1, double updateSeconds = 0, double viewSeconds = 0, double drawSeconds = 0, int uploadBytes = 0, long textureBytes = 0)
         {
             FrameDiagnostics diagnostics = _diagnostics ?? throw new InvalidOperationException("The capture is closed.");
 
@@ -247,11 +251,11 @@ public sealed class FrameDiagnosticsTests
             diagnostics.BeginDraw();
             _clock?.Advance(drawSeconds);
 
-            return diagnostics.EndDraw(uploadBytes);
+            return diagnostics.EndDraw(uploadBytes, textureBytes);
         }
 
         /// <summary>Runs one frame that stepped <paramref name="steps"/> times and drew nothing, as a minimized window's does.</summary>
-        internal void Update(int steps)
+        internal void Update(int steps, long textureBytes = 0)
         {
             FrameDiagnostics diagnostics = _diagnostics ?? throw new InvalidOperationException("The capture is closed.");
 
@@ -259,7 +263,7 @@ public sealed class FrameDiagnosticsTests
             diagnostics.BeginUpdate();
             _tick += steps;
             diagnostics.Clock.EndUpdate(steps);
-            diagnostics.EndUpdate(_tick);
+            diagnostics.EndUpdate(_tick, textureBytes);
         }
 
         internal bool Expired => (_diagnostics ?? throw new InvalidOperationException("The capture is closed.")).Expired;

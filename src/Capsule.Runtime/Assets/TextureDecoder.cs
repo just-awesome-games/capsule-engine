@@ -1,16 +1,23 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Capsule.Assets;
+using Capsule.Runtime.Gpu;
 using Capsule.Runtime.Platform;
 
 namespace Capsule.Runtime.Assets;
 
 // A texture's texels, rows packed at Width * BytesPerTexel bytes: premultiplied RGBA at four bytes a
-// texel, or an r8 texture's values at one. Texels the engine makes are a managed array the collector
-// owns. Texels decoded from a file stay in the SDL surface they were decoded into, which the holder
-// disposes once they are uploaded or dropped. Dispose is safe on any thread and more than once.
+// texel, an r8 texture's values at one, or premultiplied BC7 blocks, a byte a texel, in rows of blocks.
+// Texels the engine makes are a managed array the collector owns. Texels decoded from a PNG stay in the
+// SDL surface they were decoded into, and a DDS file's blocks in the native buffer it was read into,
+// which the holder disposes once they are uploaded or dropped. Dispose is safe on any thread and more
+// than once.
 internal sealed unsafe class DecodedTexture : IDisposable
 {
     private readonly byte[]? _texels;
+    private readonly int _blocksAt;
     private nint _surface;
+    private nint _blocks;
 
     internal int Width { get; }
 
@@ -18,12 +25,15 @@ internal sealed unsafe class DecodedTexture : IDisposable
 
     internal int BytesPerTexel { get; }
 
+    internal GpuTextureFormat Format { get; }
+
     internal DecodedTexture(byte[] texels, int width, int height, int bytesPerTexel = 4)
     {
         _texels = texels;
         Width = width;
         Height = height;
         BytesPerTexel = bytesPerTexel;
+        Format = FormatOf(bytesPerTexel);
     }
 
     // Takes ownership of surface, whose rows the decoder has packed.
@@ -33,11 +43,23 @@ internal sealed unsafe class DecodedTexture : IDisposable
         Width = surface->Width;
         Height = surface->Height;
         BytesPerTexel = bytesPerTexel;
+        Format = FormatOf(bytesPerTexel);
     }
 
-    // Whether a decoded file's surface is destroyed, safe to read on any thread. Engine-made texels are
+    // Takes ownership of buffer, a native allocation holding BC7 blocks from offset on.
+    internal DecodedTexture(nint buffer, int offset, int width, int height)
+    {
+        _blocks = buffer;
+        _blocksAt = offset;
+        Width = width;
+        Height = height;
+        BytesPerTexel = 1;
+        Format = GpuTextureFormat.Bc7RgbaUnorm;
+    }
+
+    // Whether a decoded file's texels are released, safe to read on any thread. Engine-made texels are
     // never released.
-    internal bool Released => _texels is null && Volatile.Read(ref _surface) == 0;
+    internal bool Released => _texels is null && Volatile.Read(ref _surface) == 0 && Volatile.Read(ref _blocks) == 0;
 
     // Throws once a decoded file's surface is destroyed. Only the holder reads it, never while another
     // thread may dispose it.
@@ -48,6 +70,11 @@ internal sealed unsafe class DecodedTexture : IDisposable
             if (_texels is not null)
             {
                 return _texels;
+            }
+
+            if (_blocks != 0)
+            {
+                return new ReadOnlySpan<byte>((byte*)_blocks + _blocksAt, Width * Height);
             }
 
             ObjectDisposedException.ThrowIf(_surface == 0, this);
@@ -63,13 +90,29 @@ internal sealed unsafe class DecodedTexture : IDisposable
         {
             Sdl3.SDL_DestroySurface(surface);
         }
+
+        nint blocks = Interlocked.Exchange(ref _blocks, 0);
+        if (blocks != 0)
+        {
+            NativeMemory.Free((void*)blocks);
+        }
     }
+
+    private static GpuTextureFormat FormatOf(int bytesPerTexel) =>
+        bytesPerTexel == 1 ? GpuTextureFormat.R8Unorm : GpuTextureFormat.R8G8B8A8Unorm;
 }
 
-// Decodes a PNG into premultiplied texels in SDL's memory, on any thread. A single-channel texture
-// decodes to its red channel, which is a greyscale file's grey, and is never premultiplied.
+// Decodes a PNG into premultiplied texels in SDL's memory, or reads a DDS file's blocks, on any thread.
+// A single-channel texture decodes to its red channel, which is a greyscale file's grey, and is never
+// premultiplied.
 internal static class TextureDecoder
 {
+    // The magic, the header and its DX10 extension.
+    private const int DdsHeaderBytes = 4 + 124 + 20;
+
+    // DXGI_FORMAT_BC7_UNORM: the engine blends in gamma space, and never reads the sRGB form.
+    private const uint DxgiBc7Unorm = 98;
+
     internal static unsafe DecodedTexture Decode(Stream file, string name, bool singleChannel = false)
     {
         (nint bytes, int length) = ReadAll(file);
@@ -121,7 +164,7 @@ internal static class TextureDecoder
         for (int y = 0; y < surface->Height; y++)
         {
             Span<byte> row = new(pixels + ((nint)y * pitch), width * 4);
-            Premultiply(row);
+            PremultipliedAlpha.Apply(row);
             if (pitch != width * 4)
             {
                 row.CopyTo(new Span<byte>(pixels + ((nint)y * width * 4), width * 4));
@@ -131,8 +174,34 @@ internal static class TextureDecoder
         return new DecodedTexture(surface, 4);
     }
 
-    // Premultiply's inverse, rounded to nearest. A texel premultiplied at low alpha lost precision
-    // that no inverse recovers, and a fully transparent texel comes back black.
+    // Reads a DDS file the build wrote: one level of premultiplied BC7 blocks behind a DX10 header. The
+    // blocks stay in the native buffer the file was read into, and nothing is decoded.
+    internal static unsafe DecodedTexture DecodeBlocks(Stream file, string name)
+    {
+        (nint bytes, int length) = ReadAll(file);
+        try
+        {
+            ReadOnlySpan<byte> dds = new((void*)bytes, length);
+            bool header = dds.Length >= DdsHeaderBytes && dds.StartsWith("DDS "u8) && dds[84..].StartsWith("DX10"u8)
+                && BinaryPrimitives.ReadUInt32LittleEndian(dds[128..]) == DxgiBc7Unorm;
+            int height = header ? BinaryPrimitives.ReadInt32LittleEndian(dds[12..]) : 0;
+            int width = header ? BinaryPrimitives.ReadInt32LittleEndian(dds[16..]) : 0;
+            if (width <= 0 || height <= 0 || width % 4 != 0 || height % 4 != 0 || dds.Length - DdsHeaderBytes != (long)width * height)
+            {
+                throw new InvalidDataException($"Texture '{name}' is not one level of BC7 blocks in a DDS file the build wrote. Rebuild the game.");
+            }
+
+            return new DecodedTexture(bytes, DdsHeaderBytes, width, height);
+        }
+        catch
+        {
+            NativeMemory.Free((void*)bytes);
+            throw;
+        }
+    }
+
+    // PremultipliedAlpha.Apply's inverse, rounded to nearest. A texel premultiplied at low alpha lost
+    // precision that no inverse recovers, and a fully transparent texel comes back black.
     internal static void Unpremultiply(Span<byte> texels)
     {
         for (int index = 0; index < texels.Length; index += 4)
@@ -147,20 +216,6 @@ internal static class TextureDecoder
             texels[index] = (byte)MathF.Min(255f, MathF.Round(texels[index] * scale));
             texels[index + 1] = (byte)MathF.Min(255f, MathF.Round(texels[index + 1] * scale));
             texels[index + 2] = (byte)MathF.Min(255f, MathF.Round(texels[index + 2] * scale));
-        }
-    }
-
-    // Truncates each channel times a float alpha scale. A texture decoded here holds the bytes of the
-    // same file loaded by the device, as the engine's own font page is.
-    private static void Premultiply(Span<byte> texels)
-    {
-        for (int index = 0; index < texels.Length; index += 4)
-        {
-            byte alpha = texels[index + 3];
-            float scale = alpha / 255f;
-            texels[index] = (byte)(texels[index] * scale);
-            texels[index + 1] = (byte)(texels[index + 1] * scale);
-            texels[index + 2] = (byte)(texels[index + 2] * scale);
         }
     }
 

@@ -251,7 +251,7 @@ public sealed class TileChunkTests
 
     // A texture page standing in for one on the device, with the source's texture at offsetX, offsetY on it.
     internal static TextureSlice Slice(int offsetX, int offsetY, SampledTexture? page = null) =>
-        new(page ?? new SampledTexture(new GpuTexture(0, 0, GpuTextureFormat.R8G8B8A8Unorm, 64, 64)), offsetX, offsetY);
+        new(page ?? new SampledTexture(new GpuTexture(null, 0, GpuTextureFormat.R8G8B8A8Unorm, 64, 64)), offsetX, offsetY);
 
     // The same scene twice, one drawn through a view that retains its tiles and one through a view that writes them,
     // each with its map between a sprite under it and one over it.

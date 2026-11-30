@@ -623,7 +623,7 @@ internal sealed unsafe class WindowHost
         exiting |= _minimized && _diagnostics is { Expired: true };
 
         _clock?.EndUpdate(_scheduler.StepsThisFrame);
-        _diagnostics?.EndUpdate(_scheduler.Tick);
+        _diagnostics?.EndUpdate(_scheduler.Tick, _gpu.TextureBytes);
 
         // A minimized window shows nothing. Its frames build and draw nothing. A run that is exiting
         // draws nothing either: its scenes have released what the frame would draw. Nor does a replay
@@ -697,7 +697,7 @@ internal sealed unsafe class WindowHost
 
         // The diagnostics cover the game frame's recording, a capture's download included. The
         // overlay and the submission, which presents and writes a capture, are excluded.
-        bool budgetSpent = _diagnostics?.EndDraw(_renderer.UploadedBytes) ?? false;
+        bool budgetSpent = _diagnostics?.EndDraw(_renderer.UploadedBytes, _gpu.TextureBytes) ?? false;
 
         _drawOverlay?.Invoke(_renderer);
         _renderer.Submit();

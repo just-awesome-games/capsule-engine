@@ -139,7 +139,9 @@ Run.Rumble.Volume = settings.RumbleStrength;
 ## The cursor
 
 `Run.Cursor` is the pointer the window shows. A step sets it and the host applies it after the step.
-Hide it, confine it, or draw a sprite in its place with the pivot as the hotspot.
+Hide it, confine it, or draw a sprite in its place with the pivot as the hotspot. The host reads the
+sprite's texels back, and its texture is never compressed
+([`configuring-assets.md`](configuring-assets.md#compression)).
 
 ```csharp
 Run.Cursor.Visible = false;

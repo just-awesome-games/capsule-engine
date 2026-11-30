@@ -1,4 +1,9 @@
+using Capsule.Assets;
+using Capsule.Build.Atlases;
 using Capsule.Build.Textures;
+using Capsule.Rendering;
+using Capsule.Runtime.Assets;
+using Capsule.Tests.Runtime;
 
 namespace Capsule.Tests.Build;
 
@@ -12,6 +17,14 @@ public sealed class AtlasToolTests
     private const string Map = ToolWorkspace.Out + "/assets/textures.json";
 
     private const string Game = """{ "texture": { "atlas": "game" } }""";
+
+    // A 1x1 24-bit BMP, which the build's image decoder reads and the runtime's does not.
+    private static readonly byte[] NotAPng =
+    [
+        .. "BM"u8, 58, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,
+        40, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 255, 0,
+    ];
 
     // The runtime finds a packed texture by its handle, which the map spells in lower case. An
     // extension or atlas name the author capitalized is lowered everywhere the build writes it.
@@ -92,6 +105,92 @@ public sealed class AtlasToolTests
         Assert.Equal(
             """{"pages":{"atlases/game.1":{"sampling":"point"},"atlases/game.2":{"format":"r8"}},"textures":{"glow":{"page":"atlases/game.2","x":1,"y":1,"width":4,"height":3},"hero":{"page":"atlases/game.0","x":1,"y":1,"width":4,"height":3},"tiles":{"page":"atlases/game.1","x":1,"y":1,"width":4,"height":3}}}""",
             File.ReadAllText(Map));
+    }
+
+    // A compressed member packs onto a page of compressed members alone, which ships as a DDS file of
+    // its blocks. A page's extent is whole blocks already. No 4x4 block holds texels of two members'
+    // cells, whose colours one block cannot always keep apart.
+    [Fact]
+    public void CompressedMembers_PackOntoADdsPageOfTheirOwn_NoBlockSharedBetweenTwo()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.WritePng("Assets/hero.png", 4, 3);
+        workspace.WritePng("Assets/sky.png", 5, 3);
+        workspace.WritePng("Assets/hill.png", 5, 3, seed: 7);
+        workspace.WritePng("Assets/tree.png", 2, 6, seed: 3);
+        workspace.Write("Assets/.config.json", """{ "texture": { "atlas": "game", "compression": "bc7" } }""");
+        workspace.Write("Assets/hero.png.config.json", """{ "compression": false }""");
+        workspace.Write("Assets/game.atlas.json", "{}");
+
+        workspace.Succeed();
+
+        Assert.Equal(["atlases/game.0.png", "atlases/game.1.dds", "textures.json"], workspace.Shipped);
+        using System.Text.Json.JsonDocument map = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Map));
+        Assert.Equal("""{"compression":"bc7"}""", map.RootElement.GetProperty("pages").GetProperty("atlases/game.1").GetRawText());
+        HashSet<(int, int)>[] blocks = [.. ((string[])["sky", "hill", "tree"]).Select(key =>
+        {
+            System.Text.Json.JsonElement cell = map.RootElement.GetProperty("textures").GetProperty(key);
+            Assert.Equal("atlases/game.1", cell.GetProperty("page").GetString());
+            int x = cell.GetProperty("x").GetInt32() - AtlasStep.Extrude;
+            int y = cell.GetProperty("y").GetInt32() - AtlasStep.Extrude;
+            int right = x + cell.GetProperty("width").GetInt32() + (2 * AtlasStep.Extrude);
+            int bottom = y + cell.GetProperty("height").GetInt32() + (2 * AtlasStep.Extrude);
+            return Enumerable.Range(x / 4, ((right - 1) / 4) - (x / 4) + 1)
+                .SelectMany(column => Enumerable.Range(y / 4, ((bottom - 1) / 4) - (y / 4) + 1).Select(row => (column, row)))
+                .ToHashSet();
+        })];
+        Assert.Empty(blocks[0].Intersect(blocks[1]));
+        Assert.Empty(blocks[0].Intersect(blocks[2]));
+        Assert.Empty(blocks[1].Intersect(blocks[2]));
+
+        using FileStream file = File.OpenRead(ToolWorkspace.Out + "/assets/atlases/game.1.dds");
+        using DecodedTexture page = TextureDecoder.DecodeBlocks(file, "page");
+        Assert.Equal((0, 0), (page.Width % 4, page.Height % 4));
+    }
+
+    // A compressed texture that holds no PNG fails its own derivation, naming it.
+    [Fact]
+    public void ACompressedTextureThatIsNoPng_FailsNamingIt()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.Write("Assets/sky.png", NotAPng);
+        workspace.Write("Assets/sky.png.config.json", """{ "compression": "bc7" }""");
+
+        Assert.Contains("Assets/sky.png: is not a PNG. Export it again as a PNG.", workspace.Fail(), StringComparison.Ordinal);
+    }
+
+    // A compressed texture no atlas packs ships as a page of its own, padded out to whole blocks with its
+    // last row and column. The map serves its handle from that page at its authored size. Setting it
+    // back uncompressed derives only that texture again.
+    [Fact]
+    public void AnUnpackedCompressedTexture_ShipsAsAPageOfItsOwn()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.WritePng("Assets/Backdrops/sky.png", 6, 5);
+        workspace.WritePng("Assets/hero.png", 4, 3);
+        workspace.Write("Assets/Backdrops/sky.png.config.json", """{ "compression": "bc7", "sampling": "point" }""");
+
+        workspace.Succeed();
+
+        Assert.Equal(["backdrops/sky.dds", "hero.png", "textures.json"], workspace.Shipped);
+        Assert.Equal(
+            """{"pages":{"backdrops/sky":{"sampling":"point","compression":"bc7"}},"textures":{"backdrops/sky":{"page":"backdrops/sky","x":0,"y":0,"width":6,"height":5}}}""",
+            File.ReadAllText(Map));
+        TextureMap map = TextureMap.Load(new ContentPlatform(Path.GetFullPath(ToolWorkspace.Out)));
+        Assert.True(map.TryGet(new TextureHandle("backdrops/sky", ".png"), out AtlasSlot slot));
+        Assert.Equal(new AtlasSlot(new TextureHandle("backdrops/sky", ".dds"), 0, 0, 6, 5), slot);
+        Assert.Equal(new TextureFacts(false, TextureSampling.Point, TextureCompression.Bc7), map.Facts(slot.Page));
+        using (FileStream file = File.OpenRead(ToolWorkspace.Out + "/assets/backdrops/sky.dds"))
+        using (DecodedTexture page = TextureDecoder.DecodeBlocks(file, "sky"))
+        {
+            Assert.Equal((8, 8), (page.Width, page.Height));
+        }
+
+        workspace.Write("Assets/Backdrops/sky.png.config.json", """{ "compression": false, "sampling": "point" }""");
+        workspace.Succeed();
+
+        Assert.Equal(["textures: Assets/Backdrops/sky.png"], workspace.Built);
+        Assert.Equal(["backdrops/sky.png", "hero.png", "textures.json"], workspace.Shipped);
     }
 
     // Members of one page holding the same texels share one cell, and each is still found by its own handle.

@@ -11,6 +11,7 @@ internal enum GpuTextureFormat
     R8Unorm = 2,
     R8G8B8A8Unorm = 4,
     B8G8R8A8Unorm = 12,
+    Bc7RgbaUnorm = 18,
     R16G16B16A16Float = 29,
 }
 
@@ -110,9 +111,9 @@ internal sealed record GpuShaderInfo(
 // SDL_GPUGraphicsPipelineCreateInfo for a triangle list drawn into one color target, culling nothing.
 internal readonly record struct GpuPipelineInfo(GpuShader VertexShader, GpuShader FragmentShader, GpuTextureFormat Target, GpuBlendState Blend);
 
-// SDL_GPUTexture. Released once no submitted command buffer still uses it. A device of 0 marks a
+// SDL_GPUTexture. Released once no submitted command buffer still uses it. A null device marks a
 // texture SDL owns, the swapchain's, which Dispose leaves alone.
-internal sealed class GpuTexture(nint device, nint handle, GpuTextureFormat format, int width, int height) : IDisposable
+internal sealed class GpuTexture(GpuDevice? device, nint handle, GpuTextureFormat format, int width, int height) : IDisposable
 {
     internal nint Handle { get; private set; } = handle;
 
@@ -122,10 +123,22 @@ internal sealed class GpuTexture(nint device, nint handle, GpuTextureFormat form
 
     internal int Height { get; private set; } = height;
 
+    // The texel rows one block of the format spans: 4 for a block-compressed format, whose dimensions
+    // are multiples of it, and 1 for the rest.
+    internal static int BlockRows(GpuTextureFormat format) => format == GpuTextureFormat.Bc7RgbaUnorm ? 4 : 1;
+
+    // The device memory its texels take, one level and one layer. A BC7 block holds 16 texels in 16 bytes.
+    internal static long BytesOf(GpuTextureFormat format, int width, int height) => format switch
+    {
+        GpuTextureFormat.R8Unorm or GpuTextureFormat.Bc7RgbaUnorm => (long)width * height,
+        GpuTextureFormat.R16G16B16A16Float => (long)width * height * 8,
+        _ => (long)width * height * 4,
+    };
+
     // Points a texture SDL owns at the one a frame acquired, which only that frame may draw into.
     internal void Borrow(nint handle, int width, int height)
     {
-        Debug.Assert(device == 0, "Only a texture SDL owns is re-pointed.");
+        Debug.Assert(device is null, "Only a texture SDL owns is re-pointed.");
         Handle = handle;
         Width = width;
         Height = height;
@@ -133,9 +146,9 @@ internal sealed class GpuTexture(nint device, nint handle, GpuTextureFormat form
 
     public void Dispose()
     {
-        if (Handle != 0 && device != 0)
+        if (Handle != 0 && device is not null)
         {
-            Sdl3.SDL_ReleaseGPUTexture(device, Handle);
+            device.Release(Handle, BytesOf(Format, Width, Height));
             Handle = 0;
         }
     }

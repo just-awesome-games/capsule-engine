@@ -18,6 +18,7 @@ namespace Capsule.Build.Configuration;
 [JsonSerializable(typeof(AtlasConfigJson))]
 [JsonSerializable(typeof(TextureFormatSetting))]
 [JsonSerializable(typeof(TextureSampling))]
+[JsonSerializable(typeof(TextureCompression))]
 internal sealed partial class AssetConfigJsonContext : JsonSerializerContext
 {
     /// <summary>What a refusal calls a config or atlas file's members.</summary>

@@ -1,0 +1,3378 @@
+{
+  "timestamp": "2026-11-30T19:41:28Z",
+  "label": "bc7",
+  "lane": "all",
+  "uncapped": false,
+  "commit": "3f07d830",
+  "configuration": "Release",
+  "nativeAot": true,
+  "os": "Microsoft Windows 10.0.26200",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "engineVersion": "0.0.0+3f07d830ee3869cf3307003ec0fc688d16cbdc51",
+  "workloads": [
+    {
+      "name": "Actors2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.177,
+        "p95": 0.225
+      },
+      "viewMs": {
+        "median": 0.088,
+        "p95": 0.091
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Animators10k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.42,
+        "p95": 0.451
+      },
+      "viewMs": {
+        "median": 0.498,
+        "p95": 0.514
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Beams1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 2.532,
+        "p95": 2.674
+      },
+      "viewMs": {
+        "median": 0.069,
+        "p95": 0.071
+      },
+      "stepBytes": 1147936,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Beams1k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 2.533,
+        "p95": 2.939,
+        "max": 5.061
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.07,
+        "p95": 0.072
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1526760,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.668
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Beams1k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 825,
+      "drawMs": {
+        "median": 0.061,
+        "p95": 0.112,
+        "max": 0.134
+      },
+      "updateMs": {
+        "median": 0.017,
+        "p95": 3.387,
+        "max": 3.881
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.078,
+        "p95": 0.081
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1531152,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.11,
+        "max": 12.109
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.06,
+        "p95": 0.062,
+        "max": 0.072
+      },
+      "uploadBytes": 19196800,
+      "textureBytes": 1085448
+    },
+    {
+      "name": "Chains200",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.318,
+        "p95": 0.325
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Churn2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.02,
+        "p95": 0.02
+      },
+      "viewMs": {
+        "median": 0.052,
+        "p95": 0.053
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Containers",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0.317,
+        "p95": 0.321
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Dig64",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.006,
+        "p95": 0.008
+      },
+      "viewMs": {
+        "median": 0.01,
+        "p95": 0.015
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "FrameBoxes1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.12,
+        "p95": 0.123
+      },
+      "viewMs": {
+        "median": 0.048,
+        "p95": 0.05
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "HdField2k",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 828,
+      "drawMs": {
+        "median": 0.059,
+        "p95": 0.112,
+        "max": 0.128
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.028,
+        "max": 0.038
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.091,
+        "p95": 0.153
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3344,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.112,
+        "max": 6.192
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.063,
+        "p95": 0.118,
+        "max": 0.128
+      },
+      "uploadBytes": 38761984,
+      "textureBytes": 25239560
+    },
+    {
+      "name": "HdPainted",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 831,
+      "drawMs": {
+        "median": 0.045,
+        "p95": 0.084,
+        "max": 0.091
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.027,
+        "max": 0.089
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.009,
+        "p95": 0.017
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3896,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.119,
+        "max": 7.632
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.046,
+        "p95": 0.086,
+        "max": 0.091
+      },
+      "uploadBytes": 1104384,
+      "textureBytes": 48523672
+    },
+    {
+      "name": "HdTransition",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.038,
+        "p95": 0.075,
+        "max": 2.893
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.707
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.007,
+        "p95": 0.012
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 85600,
+      "intervalMs": {
+        "median": 6.063,
+        "p95": 6.12,
+        "max": 6.305
+      },
+      "gen0Collections": 3,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.04,
+        "p95": 0.076,
+        "max": 2.893
+      },
+      "uploadBytes": 1955072,
+      "textureBytes": 142680072
+    },
+    {
+      "name": "Hierarchy",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.148,
+        "p95": 0.208
+      },
+      "viewMs": {
+        "median": 0.409,
+        "p95": 0.536
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Horde",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.735,
+        "p95": 0.793
+      },
+      "viewMs": {
+        "median": 0.256,
+        "p95": 0.26
+      },
+      "stepBytes": 373456,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "HordePiled",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 3.003,
+        "p95": 3.542
+      },
+      "viewMs": {
+        "median": 0.247,
+        "p95": 0.252
+      },
+      "stepBytes": 31833200,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 1,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorld",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.014
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorld10k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.014
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorldChurn",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.014
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorldWave",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.038,
+        "p95": 0.039
+      },
+      "viewMs": {
+        "median": 0.03,
+        "p95": 0.03
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorldRebanded",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.015
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LargeWorldAttached",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.002,
+        "p95": 0.002
+      },
+      "viewMs": {
+        "median": 0.227,
+        "p95": 0.232
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelPrefetch",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.002,
+        "p95": 0.006,
+        "max": 3.52
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.014
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 5007584,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelCold",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.002,
+        "p95": 0.006,
+        "max": 10.368
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.014
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 7108112,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelPrefetchHuge",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.004,
+        "p95": 0.007,
+        "max": 24.663
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 38219256,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 24.664
+      },
+      "gen0Collections": 1,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelColdHuge",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 299,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.003,
+        "p95": 0.007,
+        "max": 65.407
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56629560,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 65.518
+      },
+      "gen0Collections": 1,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Lights256",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 829,
+      "drawMs": {
+        "median": 0.072,
+        "p95": 0.136,
+        "max": 0.165
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.028,
+        "max": 0.051
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.115,
+        "p95": 0.18
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3344,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.109,
+        "max": 6.179
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.077,
+        "p95": 0.143,
+        "max": 0.165
+      },
+      "uploadBytes": 43710080,
+      "textureBytes": 41828360
+    },
+    {
+      "name": "ParticleLights256",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 829,
+      "drawMs": {
+        "median": 0.07,
+        "p95": 0.142,
+        "max": 0.164
+      },
+      "updateMs": {
+        "median": 0.016,
+        "p95": 0.033,
+        "max": 0.057
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.117,
+        "p95": 0.183
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4216,
+      "intervalMs": {
+        "median": 6.066,
+        "p95": 6.111,
+        "max": 6.183
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.091,
+        "p95": 0.144,
+        "max": 0.164
+      },
+      "uploadBytes": 43710080,
+      "textureBytes": 41828360
+    },
+    {
+      "name": "Lines10k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.608,
+        "p95": 1.009,
+        "max": 1.113
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.06
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.161,
+        "p95": 0.248
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3344,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.113,
+        "max": 6.164
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.551,
+        "p95": 1.005,
+        "max": 1.049
+      },
+      "uploadBytes": 528745728,
+      "textureBytes": 1085448
+    },
+    {
+      "name": "Materials2k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 830,
+      "drawMs": {
+        "median": 0.736,
+        "p95": 1.17,
+        "max": 1.246
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.082
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.14,
+        "p95": 0.216
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3360,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.11,
+        "max": 6.178
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.706,
+        "p95": 1.133,
+        "max": 1.232
+      },
+      "uploadBytes": 38762240,
+      "textureBytes": 1155080
+    },
+    {
+      "name": "Overlap2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.349,
+        "p95": 0.358
+      },
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Overlap2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.365,
+        "p95": 0.381,
+        "max": 0.491
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1434504,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.669
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Overload",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 87,
+      "frames": 87,
+      "drawMs": null,
+      "updateMs": {
+        "median": 57.499,
+        "p95": 57.657,
+        "max": 58.105
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 57.501,
+        "p95": 57.659,
+        "max": 58.107
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PackedHandles20k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.677,
+        "p95": 0.853,
+        "max": 0.919
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.029,
+        "max": 0.061
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.793,
+        "p95": 1.205
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3376,
+      "intervalMs": {
+        "median": 6.066,
+        "p95": 6.114,
+        "max": 6.155
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.687,
+        "p95": 0.74,
+        "max": 0.852
+      },
+      "uploadBytes": 384357696,
+      "textureBytes": 1090632
+    },
+    {
+      "name": "PaintedWorld",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.109,
+        "p95": 0.113
+      },
+      "stepBytes": 0,
+      "viewBytes": 2120,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PaintedWorldParked",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.105,
+        "p95": 0.109
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PaintedWorldNudged",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "viewMs": {
+        "median": 0.107,
+        "p95": 0.296
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PaintedWorldFaded",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.155,
+        "p95": 0.257
+      },
+      "viewMs": {
+        "median": 0.74,
+        "p95": 0.758
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PaintedWorldTinted",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.236,
+        "p95": 0.249
+      },
+      "viewMs": {
+        "median": 0.125,
+        "p95": 0.13
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Particles10k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.055,
+        "p95": 0.122,
+        "max": 0.151
+      },
+      "updateMs": {
+        "median": 0.019,
+        "p95": 0.16,
+        "max": 0.2
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.377,
+        "p95": 0.59
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3360,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.114,
+        "max": 6.202
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.068,
+        "p95": 0.125,
+        "max": 0.151
+      },
+      "uploadBytes": 55694336,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "Particles10kStep",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.058,
+        "p95": 0.065
+      },
+      "viewMs": {
+        "median": 0.252,
+        "p95": 0.28
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Particles10kNoise",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.195,
+        "p95": 0.198
+      },
+      "viewMs": {
+        "median": 0.252,
+        "p95": 0.256
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Props10k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.003,
+        "p95": 0.003
+      },
+      "viewMs": {
+        "median": 0.45,
+        "p95": 0.466
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "PushCrowd",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.25,
+        "p95": 6.311
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "ScreenReadNone",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.059,
+        "p95": 0.112,
+        "max": 0.13
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.028,
+        "max": 0.07
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.099,
+        "p95": 0.154
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.12,
+        "max": 6.205
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.065,
+        "p95": 0.118,
+        "max": 0.13
+      },
+      "uploadBytes": 38652992,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "ScreenReadStrip",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.065,
+        "p95": 0.131,
+        "max": 0.141
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.028,
+        "max": 0.043
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.099,
+        "p95": 0.154
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.117,
+        "max": 6.253
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.075,
+        "p95": 0.133,
+        "max": 0.141
+      },
+      "uploadBytes": 38653120,
+      "textureBytes": 2011144
+    },
+    {
+      "name": "ScreenReadView",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.069,
+        "p95": 0.139,
+        "max": 0.169
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.029,
+        "max": 0.043
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.099,
+        "p95": 0.154
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.117,
+        "max": 12.16
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.09,
+        "p95": 0.141,
+        "max": 0.169
+      },
+      "uploadBytes": 38652992,
+      "textureBytes": 2011144
+    },
+    {
+      "name": "ScreenReadOff",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.058,
+        "p95": 0.11,
+        "max": 0.126
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.028,
+        "max": 0.068
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.077,
+        "p95": 0.152
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.115,
+        "max": 6.264
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.062,
+        "p95": 0.117,
+        "max": 0.126
+      },
+      "uploadBytes": 38633856,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "ScreenReadHdNone",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.052,
+        "p95": 0.111,
+        "max": 0.155
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.043
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.096,
+        "p95": 0.153
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.062,
+        "p95": 6.116,
+        "max": 6.34
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.064,
+        "p95": 0.118,
+        "max": 0.155
+      },
+      "uploadBytes": 38652992,
+      "textureBytes": 8462344
+    },
+    {
+      "name": "ScreenReadHdStrip",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.066,
+        "p95": 0.13,
+        "max": 0.146
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.055
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.097,
+        "p95": 0.153
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.063,
+        "p95": 6.12,
+        "max": 12.179
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.073,
+        "p95": 0.139,
+        "max": 0.146
+      },
+      "uploadBytes": 38652992,
+      "textureBytes": 16756744
+    },
+    {
+      "name": "ScreenReadHdView",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.069,
+        "p95": 0.13,
+        "max": 0.171
+      },
+      "updateMs": {
+        "median": 0.015,
+        "p95": 0.028,
+        "max": 0.071
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.084,
+        "p95": 0.152
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.117,
+        "max": 6.263
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.074,
+        "p95": 0.14,
+        "max": 0.171
+      },
+      "uploadBytes": 38653120,
+      "textureBytes": 16756744
+    },
+    {
+      "name": "ScreenReadHdBands8",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.093,
+        "p95": 0.176,
+        "max": 0.204
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.048
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.078,
+        "p95": 0.155
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4208,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.114,
+        "max": 6.193
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.098,
+        "p95": 0.179,
+        "max": 0.204
+      },
+      "uploadBytes": 38942080,
+      "textureBytes": 16756744
+    },
+    {
+      "name": "Seekers300",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 1.554,
+        "p95": 1.795
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0.001
+      },
+      "stepBytes": 13128824,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Seekers300Respawn",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 1.615,
+        "p95": 1.778
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 13130360,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "ShoveCrowd",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.062,
+        "p95": 0.064
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "ShoveCrowd",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.065,
+        "p95": 0.071,
+        "max": 0.111
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0,
+        "p95": 0.001
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "SpriteField20k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.075,
+        "p95": 0.261,
+        "max": 0.287
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.027,
+        "max": 0.074
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.816,
+        "p95": 1.258
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3368,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.115,
+        "max": 6.194
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.251,
+        "p95": 0.269,
+        "max": 0.287
+      },
+      "uploadBytes": 384515200,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "SpriteField50k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.106,
+        "p95": 0.593,
+        "max": 0.958
+      },
+      "updateMs": {
+        "median": 0.012,
+        "p95": 0.021,
+        "max": 0.048
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 1.858,
+        "p95": 2.162
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3368,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.105,
+        "max": 6.212
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.579,
+        "p95": 0.622,
+        "max": 0.958
+      },
+      "uploadBytes": 960090688,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "SpriteField5k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.051,
+        "p95": 0.116,
+        "max": 0.215
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.021,
+        "max": 0.039
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.183,
+        "p95": 0.366
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3360,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.126,
+        "max": 6.28
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.091,
+        "p95": 0.166,
+        "max": 0.215
+      },
+      "uploadBytes": 96425728,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "StartSpawns",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "StartChildren",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Text10k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.062,
+        "p95": 0.163,
+        "max": 0.266
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.021,
+        "max": 0.041
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.264,
+        "p95": 0.524
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3320,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.122,
+        "max": 6.242
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.13,
+        "p95": 0.211,
+        "max": 0.266
+      },
+      "uploadBytes": 177931712,
+      "textureBytes": 1085448
+    },
+    {
+      "name": "TextureSwitches50k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 828,
+      "drawMs": {
+        "median": 0.52,
+        "p95": 0.902,
+        "max": 1.34
+      },
+      "updateMs": {
+        "median": 0.012,
+        "p95": 0.019,
+        "max": 0.047
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 1.665,
+        "p95": 2.042
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3384,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.109,
+        "max": 6.199
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.888,
+        "p95": 0.916,
+        "max": 1.34
+      },
+      "uploadBytes": 963184576,
+      "textureBytes": 1089544
+    },
+    {
+      "name": "TileLayers",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.532,
+        "p95": 0.54
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "TileLayersEdited",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.514,
+        "p95": 0.52
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "TileLayers",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.049,
+        "p95": 0.097,
+        "max": 0.993
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.022,
+        "max": 0.054
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.005,
+        "p95": 0.009
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 19080,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.132,
+        "max": 6.225
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.048,
+        "p95": 0.199,
+        "max": 0.993
+      },
+      "uploadBytes": 8904512,
+      "textureBytes": 8460296
+    },
+    {
+      "name": "TileReveal",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0,
+        "p95": 0.001
+      },
+      "viewMs": {
+        "median": 0.194,
+        "p95": 0.303
+      },
+      "stepBytes": 0,
+      "viewBytes": 3413928,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Transition",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.04,
+        "p95": 0.077,
+        "max": 0.826
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.028,
+        "max": 0.515
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.017,
+        "p95": 0.035
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 85528,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.122,
+        "max": 6.197
+      },
+      "gen0Collections": 3,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.043,
+        "p95": 0.082,
+        "max": 0.086
+      },
+      "uploadBytes": 7811328,
+      "textureBytes": 1122312
+    },
+    {
+      "name": "Voices64",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Waves2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.074,
+        "p95": 0.89
+      },
+      "viewMs": {
+        "median": 0,
+        "p95": 0.079
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Waves2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.077,
+        "p95": 0.902,
+        "max": 0.941
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0,
+        "p95": 0.079
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 32848,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.669
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "YSort",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.076,
+        "p95": 0.078
+      },
+      "viewMs": {
+        "median": 0.607,
+        "p95": 0.655
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "YSortChurn",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.101,
+        "p95": 0.106
+      },
+      "viewMs": {
+        "median": 0.652,
+        "p95": 0.704
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "YSort",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.054,
+        "p95": 0.113,
+        "max": 0.191
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.134,
+        "max": 0.3
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.696,
+        "p95": 0.992
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 4176,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.11,
+        "max": 6.256
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.108,
+        "p95": 0.12,
+        "max": 0.191
+      },
+      "uploadBytes": 114426176,
+      "textureBytes": 1087496
+    },
+    {
+      "name": "AuthoredLevel",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "viewMs": {
+        "median": 0.013,
+        "p95": 0.013
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.182,
+        "p95": 0.208
+      },
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.013
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.189,
+        "p95": 0.219,
+        "max": 0.44
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.014
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 51280,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.671
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kStacked",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.206,
+        "p95": 0.212
+      },
+      "viewMs": {
+        "median": 0.011,
+        "p95": 0.011
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kStacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.216,
+        "p95": 0.233,
+        "max": 0.532
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.011,
+        "p95": 0.013
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1505216,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.669
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kTargeted",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.25,
+        "p95": 0.254
+      },
+      "viewMs": {
+        "median": 0.011,
+        "p95": 0.011
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kTargeted",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.25,
+        "p95": 0.27,
+        "max": 0.479
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.011,
+        "p95": 0.013
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1504112,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.426,
+        "p95": 0.457
+      },
+      "viewMs": {
+        "median": 0.048,
+        "p95": 0.048
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.433,
+        "p95": 0.469,
+        "max": 0.644
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.049,
+        "p95": 0.053
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 827,
+      "drawMs": {
+        "median": 0.043,
+        "p95": 0.071,
+        "max": 0.091
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.662,
+        "max": 1.014
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.053,
+        "p95": 0.069
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 5240,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.115,
+        "max": 6.171
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.048,
+        "p95": 0.061,
+        "max": 0.091
+      },
+      "uploadBytes": 19138688,
+      "textureBytes": 1093640
+    },
+    {
+      "name": "Crowd1kStacked",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.461,
+        "p95": 0.576
+      },
+      "viewMs": {
+        "median": 0.047,
+        "p95": 0.05
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1kStacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.462,
+        "p95": 0.534,
+        "max": 1.009
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.048,
+        "p95": 0.052
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Parallax8",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.038,
+        "p95": 0.072,
+        "max": 0.08
+      },
+      "updateMs": {
+        "median": 0.012,
+        "p95": 0.021,
+        "max": 0.056
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.005,
+        "p95": 0.01
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3336,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.11,
+        "max": 6.186
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.039,
+        "p95": 0.074,
+        "max": 0.08
+      },
+      "uploadBytes": 1032768,
+      "textureBytes": 1150984
+    },
+    {
+      "name": "Particles10kCollide",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.364,
+        "p95": 0.372
+      },
+      "viewMs": {
+        "median": 0.223,
+        "p95": 0.226
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Rain2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.067,
+        "p95": 0.07
+      },
+      "viewMs": {
+        "median": 0.085,
+        "p95": 0.086
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.735,
+        "p95": 0.76
+      },
+      "viewMs": {
+        "median": 0.003,
+        "p95": 0.003
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.747,
+        "p95": 0.778,
+        "max": 1.543
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.003,
+        "p95": 0.005
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64Stacked",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 1.399,
+        "p95": 1.676
+      },
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "stepBytes": 241880,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64Stacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 1.507,
+        "p95": 2.285,
+        "max": 3.16
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.006
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 694080,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Queries",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.116,
+        "p95": 0.118
+      },
+      "viewMs": {
+        "median": 0.015,
+        "p95": 0.016
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Slopes1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.559,
+        "p95": 0.592
+      },
+      "viewMs": {
+        "median": 0.052,
+        "p95": 0.054
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "CenterRest1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.746,
+        "p95": 0.779
+      },
+      "viewMs": {
+        "median": 0.05,
+        "p95": 0.052
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Stage",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "viewMs": {
+        "median": 0.009,
+        "p95": 0.009
+      },
+      "stepBytes": 116800,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Steps1k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.366,
+        "p95": 0.453
+      },
+      "viewMs": {
+        "median": 0.045,
+        "p95": 0.049
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Still",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.046,
+        "p95": 0.082,
+        "max": 0.084
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.052
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.018,
+        "p95": 0.028
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 8744,
+      "intervalMs": {
+        "median": 6.066,
+        "p95": 6.13,
+        "max": 6.19
+      },
+      "gen0Collections": 0,
+      "captureSha256": "549211d1799deea8266b3228d16d1b2fbcd8d4cb75cb0d87502cc477d578efe5",
+      "recordedDrawMs": {
+        "median": 0.048,
+        "p95": 0.083,
+        "max": 0.084
+      },
+      "uploadBytes": 503360,
+      "textureBytes": 1155080
+    },
+    {
+      "name": "StillLit",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.046,
+        "p95": 0.086,
+        "max": 0.088
+      },
+      "updateMs": {
+        "median": 0.012,
+        "p95": 0.021,
+        "max": 0.048
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.018
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 9544,
+      "intervalMs": {
+        "median": 6.066,
+        "p95": 6.128,
+        "max": 6.298
+      },
+      "gen0Collections": 0,
+      "captureSha256": "21313c4d8566226a0c07b96df689dc72ff024f3f85b6e48c796edc2b17880740",
+      "recordedDrawMs": {
+        "median": 0.049,
+        "p95": 0.064,
+        "max": 0.084
+      },
+      "uploadBytes": 507328,
+      "textureBytes": 2998280
+    },
+    {
+      "name": "StillShaded",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.048,
+        "p95": 0.087,
+        "max": 0.094
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.021,
+        "max": 0.098
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.027
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 9864,
+      "intervalMs": {
+        "median": 6.065,
+        "p95": 6.126,
+        "max": 6.173
+      },
+      "gen0Collections": 0,
+      "captureSha256": "973d8407beb5c640ecc0f9bd4db3c2c0334441585373984b466d3cdf878dd3c4",
+      "recordedDrawMs": {
+        "median": 0.05,
+        "p95": 0.094,
+        "max": 0.094
+      },
+      "uploadBytes": 519232,
+      "textureBytes": 1155080
+    },
+    {
+      "name": "StillRead",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.057,
+        "p95": 0.103,
+        "max": 0.108
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.071
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.014,
+        "p95": 0.028
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 9544,
+      "intervalMs": {
+        "median": 6.063,
+        "p95": 6.128,
+        "max": 6.218
+      },
+      "gen0Collections": 0,
+      "captureSha256": "03dda97fc7054595f5a8d8c3ebc4490684cbd6e8aaacb3c7e6a10da6e21d84b3",
+      "recordedDrawMs": {
+        "median": 0.058,
+        "p95": 0.107,
+        "max": 0.108
+      },
+      "uploadBytes": 507328,
+      "textureBytes": 2076680
+    },
+    {
+      "name": "StillHd",
+      "mode": "windowed",
+      "surface": "1920x1080",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.044,
+        "p95": 0.078,
+        "max": 0.087
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.027,
+        "max": 0.076
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.023,
+        "p95": 0.028
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 8744,
+      "intervalMs": {
+        "median": 6.055,
+        "p95": 6.14,
+        "max": 6.171
+      },
+      "gen0Collections": 0,
+      "captureSha256": "2a94401ebe40a81a580ef0dd845d2f00eee4cceab33be7ba45b4aa9fad76be7e",
+      "recordedDrawMs": {
+        "median": 0.052,
+        "p95": 0.083,
+        "max": 0.087
+      },
+      "uploadBytes": 503360,
+      "textureBytes": 8527880
+    },
+    {
+      "name": "TileScroll",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.038,
+        "p95": 0.072,
+        "max": 0.101
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.02,
+        "max": 0.061
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.003,
+        "p95": 0.005
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 7688,
+      "intervalMs": {
+        "median": 6.066,
+        "p95": 6.118,
+        "max": 12.117
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.037,
+        "p95": 0.073,
+        "max": 0.101
+      },
+      "uploadBytes": 1796672,
+      "textureBytes": 1087496
+    },
+    {
+      "name": "Triggers200",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.252,
+        "p95": 0.431
+      },
+      "viewMs": {
+        "median": 0.006,
+        "p95": 0.007
+      },
+      "stepBytes": 82584,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Triggers200",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.238,
+        "p95": 0.465,
+        "max": 0.63
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.006,
+        "p95": 0.008
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 28736,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Triggers200Stacked",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 1.761,
+        "p95": 1.87
+      },
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.004
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Triggers200Stacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 302,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 1.766,
+        "p95": 1.972,
+        "max": 6.91
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.006
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.668
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Mix64",
+      "mode": "mixer",
+      "surface": "none",
+      "steps": 2000,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.204,
+        "p95": 0.207
+      },
+      "viewMs": null,
+      "stepBytes": 0,
+      "viewBytes": null,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    }
+  ]
+}

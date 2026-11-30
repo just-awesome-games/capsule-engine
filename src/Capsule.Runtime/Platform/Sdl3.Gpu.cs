@@ -122,6 +122,10 @@ internal static unsafe partial class Sdl3
     internal static extern nint SDL_CreateGPUTexture(nint device, GpuTextureCreateInfo* info);
 
     [DllImport(LibraryName, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static extern bool SDL_GPUTextureSupportsFormat(nint device, GpuTextureFormat format, int type, GpuTextureUsage usage);
+
+    [DllImport(LibraryName, ExactSpelling = true)]
     internal static extern void SDL_ReleaseGPUTexture(nint device, nint texture);
 
     [DllImport(LibraryName, ExactSpelling = true)]

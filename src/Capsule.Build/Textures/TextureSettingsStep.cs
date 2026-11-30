@@ -1,3 +1,4 @@
+using Capsule.Assets;
 using Capsule.Build.Configuration;
 
 namespace Capsule.Build.Textures;
@@ -58,6 +59,14 @@ internal static class TextureSettingsStep
                 Apply(settings, own.File.Texture, own.From, page);
             }
 
+            // Only rgba texels compress. An r8 texture already takes a byte a texel, as BC7 does. A
+            // setting it inherits is refused as its own is.
+            if (settings.Compression != TextureCompression.None && settings.Format == TextureFormatSetting.R8)
+            {
+                pass.Fail(texture.Path, $"is an r8 texture and cannot be compressed, as '{settings.CompressionSetBy}' sets. Set \"compression\": false in its config.");
+                settings.Compression = TextureCompression.None;
+            }
+
             resolved.Add(texture.Key, settings);
         }
 
@@ -80,7 +89,8 @@ internal static class TextureSettingsStep
 
     private static bool IsFolderFile(Source config) => config.Key.Length == 0 || config.Key[^1] == '/';
 
-    // A font's page never packs. An atlas it inherits is ignored. Its own sidecar setting one fails earlier.
+    // A font's page never packs and is never compressed. An atlas or compression it inherits is ignored.
+    // Its own sidecar setting either fails earlier.
     private static void Apply(ResolvedTexture settings, TextureConfigJson? config, string from, bool fontPage)
     {
         if (config?.Atlas is { } atlas && !fontPage)
@@ -99,6 +109,12 @@ internal static class TextureSettingsStep
         {
             settings.Sampling = sampling;
             settings.SamplingSetBy = from;
+        }
+
+        if (config?.Compression is { } compression && !fontPage)
+        {
+            settings.Compression = compression;
+            settings.CompressionSetBy = from;
         }
     }
 
@@ -131,6 +147,11 @@ internal static class TextureSettingsStep
             if (file.Texture?.Atlas is not null && pass.FontPages.Contains(asset.Key))
             {
                 throw new FormatException("sets \"atlas\" for a font's page, which never packs. Remove \"atlas\" from this file.");
+            }
+
+            if (file.Texture?.Compression is not null && pass.FontPages.Contains(asset.Key))
+            {
+                throw new FormatException("sets \"compression\" for a font's page, which is never compressed. Remove \"compression\" from this file.");
             }
         }
 
