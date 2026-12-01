@@ -82,7 +82,7 @@ public sealed class SceneDocument
 
     /// <summary>Writes the document as compact JSON, which <see cref="Parse"/> reads back to the same entries and members.</summary>
     /// <remarks>The same document always writes the same text.</remarks>
-    public string ToJson() => SceneDocumentJson.Write(this);
+    public string ToJson() => Encoding.UTF8.GetString(SceneDocumentJson.Write(this));
 
     // How a message names the entry at index: its place in the list and what it places.
     private static string Describe(SceneDocumentEntry entry, int index) =>
@@ -137,9 +137,9 @@ public sealed class SceneDocument
             }
 
             // What each key means is the claiming class's contract, checked when the entry spawns.
-            if (entry.NotAnObject is not null)
+            if (entry.Refusal is { } refusal)
             {
-                throw Malformed(parsed, $"{Describe(entry, i)} has members that are not an object. Write them as {{ \"name\": value }}, or omit them.");
+                throw Malformed(parsed, $"{Describe(entry, i)} has members that are {refusal}");
             }
 
             if (Array.Find(entry.Authored?.Keys ?? [], SceneDocumentKeys.Entry.Contains) is { } entryKey)
@@ -163,12 +163,17 @@ public sealed class SceneDocument
     }
 
     // The members an importer handed in.
-    private static AuthoredObject? ObjectOf(JsonElement? members) => members switch
+    private static AuthoredObject? ObjectOf(JsonElement? members)
     {
-        null => null,
-        { ValueKind: JsonValueKind.Object } authored => AuthoredObject.From(authored),
-        _ => throw new ArgumentException("the scene's members are not an object. Write them as { \"name\": value }, or omit them.", nameof(members)),
-    };
+        if (members is not { } handed)
+        {
+            return null;
+        }
+
+        (AuthoredObject? authored, string? refusal) = AuthoredObject.From(handed, SceneDocumentJson.MaxDepth);
+
+        return refusal is null ? authored : throw new ArgumentException($"the scene's members are {refusal}", nameof(members));
+    }
 
     private static bool IsScale(float factor) => float.IsFinite(factor) && factor > 0f;
 

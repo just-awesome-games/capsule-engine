@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using Capsule.Scenes;
 using static Capsule.Tests.Documents.SceneDocumentFixtures;
 
@@ -104,11 +105,47 @@ public sealed class SceneDocumentParseTests
     [Fact]
     public void Constructor_RejectsAMemberNamedForAReservedKey()
     {
-        System.Text.Json.JsonElement members = System.Text.Json.JsonDocument.Parse("""{ "x": 4 }""").RootElement;
+        JsonElement members = JsonDocument.Parse("""{ "x": 4 }""").RootElement;
 
         ArgumentException error = Assert.Throws<ArgumentException>(
             () => new SceneDocument([new SceneDocumentEntry("coin", members)]));
 
         Assert.Contains("member 'x', which the format reserves", error.Message, StringComparison.Ordinal);
     }
+
+    // An importer's members are held to what the reader takes where the document places them, because the writer
+    // copies them as they are. A document the importer read may allow comments, trailing commas and any depth. An
+    // entry holding such members still hands them back, and the document refuses it naming the entry.
+    [Theory]
+    [InlineData("[1,/* one */2]", 0, false)]
+    [InlineData("[1,2,]", 0, false)]
+    [InlineData("", 62, false)]
+    [InlineData("", 64, true)]
+    public void Constructor_RejectsMembersTheReaderRefuses(string value, int nesting, bool scene)
+    {
+        JsonElement members = Lenient($$"""{"deep":{{value}}{{Nested(nesting)}}}""");
+        SceneDocumentEntry coin = new("coin", members);
+
+        ArgumentException error = Assert.Throws<ArgumentException>(
+            () => scene ? new SceneDocument([], members) : new SceneDocument([coin]));
+
+        Assert.Equal(members.GetRawText(), coin.Members?.GetRawText());
+        Assert.Contains(scene ? "the scene's members are not JSON" : "entities[0] ('coin' at (0, 0)) has members that are not JSON", error.Message, StringComparison.Ordinal);
+    }
+
+    // The deepest value the reader takes in the document's own members and in an entry's writes and reads back.
+    [Fact]
+    public void Constructor_TakesMembersAtTheDeepestLevelTheReaderTakes()
+    {
+        SceneDocument document = new(
+            [new SceneDocumentEntry("coin", Lenient($$"""{"deep":{{Nested(61)}}}"""))],
+            Lenient($$"""{"deep":{{Nested(63)}}}"""));
+
+        Assert.Equal(document.ToJson(), SceneDocument.Parse(document.ToJson()).ToJson());
+    }
+
+    private static JsonElement Lenient(string json) =>
+        JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 128 }).RootElement;
+
+    private static string Nested(int depth) => new string('[', depth) + new string(']', depth);
 }

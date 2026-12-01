@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using Capsule.Assets;
 using Capsule.Rendering;
 using Capsule.Scenes;
@@ -93,6 +94,23 @@ public sealed class SceneDocumentRoundTripTests
     [InlineData("""{"metadata":{"type":1},"entities":[]}""")]
     public void MembersTheFormatDoesNotRead_RoundTripAsAuthored(string json) =>
         Assert.Equal(json, SceneDocument.Parse(json).ToJson());
+
+    // An importer's members write as compact JSON whatever their spacing, each string escaped as the writer escapes
+    // its own, and a repeated key in its first place with its last value. The entry keeps them past the element's
+    // document.
+    [Fact]
+    public void AnImportersMembers_WriteCompactAndEscaped()
+    {
+        SceneDocument document;
+        using (JsonDocument members = JsonDocument.Parse("""{ "tiles": [1, 0, 2], "label": "é<\u0041", "path": [ [0, 0], [48, -1.5] ], "tiles": [3,0,4], "empty": { } }"""))
+        {
+            document = new SceneDocument([new SceneDocumentEntry("lift", members.RootElement)]);
+        }
+
+        Assert.Equal(
+            """{"entities":[{"type":"lift","tiles":[3,0,4],"label":"\u00E9\u003CA","path":[[0,0],[48,-1.5]],"empty":{}}]}""",
+            document.ToJson());
+    }
 
     // A key written twice keeps its first place and its last value, for the document, its entry list and each
     // entry alike. The public members, the applier's read and the written document all see it once.

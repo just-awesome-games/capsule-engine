@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using System.Text;
 
 namespace Capsule.Scenes;
 
@@ -17,7 +16,7 @@ internal static class ShippedSceneDocument
     // The level trades build time for size. The reader inflates every level alike.
     internal static void Write(SceneDocument document, string path, CompressionLevel level)
     {
-        byte[] json = Encoding.UTF8.GetBytes(document.ToJson());
+        byte[] json = SceneDocumentJson.Write(document);
 
         using FileStream file = File.Create(path);
         using GZipStream compressed = new(file, level);

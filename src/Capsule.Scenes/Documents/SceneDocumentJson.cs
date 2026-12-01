@@ -1,10 +1,10 @@
+using System.Buffers;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Capsule.Assets;
@@ -12,8 +12,8 @@ using Capsule.Rendering;
 
 namespace Capsule.Scenes;
 
-// The file shape, mapped one to one onto the JSON. Declaration order is the written order. Reordering a
-// member here changes every written document's bytes.
+// The file shape the reader and the schema take, mapped one to one onto the JSON. Write writes the same fields in
+// the same order.
 // Every member is nullable where the reader must tell an omitted field from a present one. The reader
 // then names the defect instead of reading a default. Each object's undeclared keys are its class's
 // [Authorable] members, which the generated applier reads and refuses when no member takes one.
@@ -21,6 +21,9 @@ namespace Capsule.Scenes;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 internal sealed class SceneDocumentJson
 {
+    // The levels a document may nest, the reader's default. The document is the first level and an entry the third.
+    internal const int MaxDepth = 64;
+
     // The serializer reads only the declared fields. ReadMembers collects every other key in one walk of the bytes.
     private static readonly JsonTypeInfo<SceneDocumentJson> Declared = DeclaredFieldsOnly();
 
@@ -40,7 +43,7 @@ internal sealed class SceneDocumentJson
     [Required]
     public SceneEntryJson?[]? Entities { get; set; }
 
-    // The writer moves these ahead of entities.
+    // Marks the object open in the schema. ReadMembers collects these keys, and Write writes them ahead of entities.
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Members { get; set; }
 
@@ -96,47 +99,99 @@ internal sealed class SceneDocumentJson
         return (JsonTypeInfo<SceneDocumentJson>)options.GetTypeInfo(typeof(SceneDocumentJson));
     }
 
-    internal static string Write(SceneDocument document)
+    // The document as compact UTF-8 JSON. Each object writes its declared fields in declaration order and then its
+    // members in authored order, except that the scene's members sit ahead of its entries.
+    internal static byte[] Write(SceneDocument document)
     {
-        ReadOnlySpan<SceneDocumentEntry> placed = document.Entries;
-        SceneEntryJson[] entries = new SceneEntryJson[placed.Length];
-        for (int i = 0; i < placed.Length; i++)
+        ArrayBufferWriter<byte> written = new();
+        using (Utf8JsonWriter writer = new(written))
         {
-            SceneDocumentEntry entry = placed[i];
-            EntitySpawn spawn = entry.Spawn;
-
-            // An absent position or rotation is 0 and an absent scale is identity. Each is skipped at its default.
-            entries[i] = new SceneEntryJson
+            writer.WriteStartObject();
+            if (document.BaseScene is { } baseScene)
             {
-                Id = entry.Id,
-                Name = spawn.Name,
-                Type = entry.Type,
-                X = spawn.Position.X == 0f ? null : spawn.Position.X,
-                Y = spawn.Position.Y == 0f ? null : spawn.Position.Y,
-                Rotation = spawn.Rotation == 0f ? null : Degrees(spawn.Rotation),
-                Scale = spawn.Scale == Vector2.One ? null : [spawn.Scale.X, spawn.Scale.Y],
-                ZIndex = spawn.ZIndex,
-                ScrollFactor = spawn.ScrollFactor is { } factor ? [factor.X, factor.Y] : null,
-                Tint = spawn.Tint is { } tint ? Hex(tint) : null,
-                Unlit = spawn.Unlit,
-                Members = ExtensionData(entry.Authored),
-            };
+                writer.WriteString(SceneDocumentKeys.Document.BaseScene, baseScene);
+            }
+
+            document.Authored?.WriteTo(writer);
+            writer.WriteStartArray(SceneDocumentKeys.Document.Entities);
+            foreach (SceneDocumentEntry entry in document.Entries)
+            {
+                WriteEntry(writer, entry);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
         }
 
-        SceneDocumentJson file = new()
+        return written.WrittenSpan.ToArray();
+    }
+
+    // An absent position or rotation is 0 and an absent scale is identity. Each is skipped at its default.
+    private static void WriteEntry(Utf8JsonWriter writer, SceneDocumentEntry entry)
+    {
+        EntitySpawn spawn = entry.Spawn;
+        writer.WriteStartObject();
+        if (entry.Id is { } id)
         {
-            BaseScene = document.BaseScene,
-            Entities = entries,
-            Members = ExtensionData(document.Authored),
-        };
+            writer.WriteNumber(SceneDocumentKeys.Entry.Id, id);
+        }
 
-        // The scene's own members sit ahead of the entries.
-        JsonObject root = JsonSerializer.SerializeToNode(file, SceneDocumentJsonContext.Default.SceneDocumentJson)!.AsObject();
-        JsonNode? listed = root[SceneDocumentKeys.Document.Entities];
-        root.Remove(SceneDocumentKeys.Document.Entities);
-        root.Add(SceneDocumentKeys.Document.Entities, listed);
+        if (spawn.Name is { } name)
+        {
+            writer.WriteString(SceneDocumentKeys.Entry.Name, name);
+        }
 
-        return root.ToJsonString();
+        writer.WriteString(SceneDocumentKeys.Entry.Type, entry.Type);
+        if (spawn.Position.X != 0f)
+        {
+            writer.WriteNumber(SceneDocumentKeys.Entry.X, spawn.Position.X);
+        }
+
+        if (spawn.Position.Y != 0f)
+        {
+            writer.WriteNumber(SceneDocumentKeys.Entry.Y, spawn.Position.Y);
+        }
+
+        if (spawn.Rotation != 0f)
+        {
+            writer.WriteNumber(SceneDocumentKeys.Entry.Rotation, Degrees(spawn.Rotation));
+        }
+
+        if (spawn.Scale != Vector2.One)
+        {
+            WritePair(writer, SceneDocumentKeys.Entry.Scale, spawn.Scale);
+        }
+
+        if (spawn.ZIndex is { } zIndex)
+        {
+            writer.WriteNumber(SceneDocumentKeys.Entry.ZIndex, zIndex);
+        }
+
+        if (spawn.ScrollFactor is { } factor)
+        {
+            WritePair(writer, SceneDocumentKeys.Entry.ScrollFactor, factor);
+        }
+
+        if (spawn.Tint is { } tint)
+        {
+            writer.WriteString(SceneDocumentKeys.Entry.Tint, Hex(tint));
+        }
+
+        if (spawn.Unlit is { } unlit)
+        {
+            writer.WriteBoolean(SceneDocumentKeys.Entry.Unlit, unlit);
+        }
+
+        entry.Authored?.WriteTo(writer);
+        writer.WriteEndObject();
+    }
+
+    private static void WritePair(Utf8JsonWriter writer, string field, Vector2 pair)
+    {
+        writer.WriteStartArray(field);
+        writer.WriteNumberValue(pair.X);
+        writer.WriteNumberValue(pair.Y);
+        writer.WriteEndArray();
     }
 
     // Checks the format's shape. The document model checks its own invariants. Members come from utf8, the
@@ -290,10 +345,6 @@ internal sealed class SceneDocumentJson
     private static string Hex(ColorRgba color) => color.A == byte.MaxValue
         ? string.Create(CultureInfo.InvariantCulture, $"#{color.R:x2}{color.G:x2}{color.B:x2}")
         : string.Create(CultureInfo.InvariantCulture, $"#{color.R:x2}{color.G:x2}{color.B:x2}{color.A:x2}");
-
-    // The members an applier reads as an object's undeclared keys, in authored order, or null when there are none.
-    private static Dictionary<string, JsonElement>? ExtensionData(AuthoredObject? members) =>
-        members?.ToElement().EnumerateObject().ToDictionary(static member => member.Name, static member => member.Value, StringComparer.Ordinal);
 }
 
 [Description("One entry: the entity it places. Any other key sets the member the entity's class marks [Authorable].")]
@@ -357,7 +408,7 @@ internal sealed class SceneEntryJson
     [Description("Whether everything the entry draws keeps its own colour in a lit frame, which the scene's ambient and its lights do not multiply. Absent keeps the setting the entity's class makes.")]
     public bool? Unlit { get; set; }
 
-    // The entry's undeclared keys, which only the writer fills. ReadMembers collects them on a read.
+    // Marks the object open in the schema. ReadMembers collects these keys.
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Members { get; set; }
 }

@@ -3,9 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace Capsule.Scenes;
 
-// Reflection-based serialization is off solution-wide. This generated context is the only way to read or
-// write a scene document. The document and each entry skip undeclared keys here, and the generated applier
-// refuses any that no authorable member takes. The writer writes those members from a dictionary.
+// Reflection-based serialization is off solution-wide. This generated context reads a scene document and gives
+// the schema its shape. The document and each entry skip undeclared keys here, and the generated applier
+// refuses any that no authorable member takes.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

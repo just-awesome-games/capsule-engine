@@ -9,6 +9,9 @@ namespace Capsule.Scenes;
 // asks for a value. A large array costs only its own bytes until then.
 internal sealed class AuthoredObject
 {
+    // Whitespace, and the quote that starts a string: a value holding none is already compact.
+    private static readonly SearchValues<byte> Uncompacted = SearchValues.Create(" \t\r\n\""u8);
+
     // Shared with the object its KeyTable built before it when both author the same keys in the same order.
     private readonly string[] _keys;
     private readonly ReadOnlyMemory<byte>[] _values;
@@ -52,8 +55,29 @@ internal sealed class AuthoredObject
         return Read(ref reader, utf8, keys ?? new KeyTable()) ?? new AuthoredObject([], []);
     }
 
-    // The members an element authors, read from a copy of its bytes. The element must be an object.
-    internal static AuthoredObject From(JsonElement members) => Parse(JsonMarshal.GetRawUtf8Value(members).ToArray());
+    // The members an element authors, read strictly from a copy of its bytes with the object at most depth levels deep.
+    // The writer copies these bytes as they are. They must be what a scene document's reader takes, whatever the
+    // element's own document allowed. A refusal completes "the members are" and names the fix.
+    internal static (AuthoredObject? Members, string? Refusal) From(JsonElement members, int depth)
+    {
+        if (members.ValueKind != JsonValueKind.Object)
+        {
+            return (null, "not an object. Write them as { \"name\": value }, or omit them.");
+        }
+
+        byte[] utf8 = JsonMarshal.GetRawUtf8Value(members).ToArray();
+        try
+        {
+            Utf8JsonReader reader = new(utf8, new JsonReaderOptions { MaxDepth = depth });
+            reader.Read();
+
+            return (Read(ref reader, utf8, new KeyTable()) ?? new AuthoredObject([], []), null);
+        }
+        catch (JsonException ex)
+        {
+            return (null, $"not JSON a scene document reads: {ex.Message} Write them without comments or trailing commas, and nest no value more than {depth - 1} deep.");
+        }
+    }
 
     internal bool TryGetValue(string key, out ReadOnlyMemory<byte> value)
     {
@@ -85,6 +109,27 @@ internal sealed class AuthoredObject
 
     // Keeps built for the whole object unless a racing composition kept one first, and returns the one kept.
     internal object KeepWhole(object built) => Interlocked.CompareExchange(ref _whole, built, null) ?? built;
+
+    // Writes each member as compact JSON, exactly as a JsonElement over its value writes it.
+    internal void WriteTo(Utf8JsonWriter writer)
+    {
+        for (int i = 0; i < _keys.Length; i++)
+        {
+            writer.WritePropertyName(_keys[i]);
+            ReadOnlySpan<byte> value = _values[i].Span;
+
+            // A large array of numbers is copied as it is. Anything else takes the element's compacting and escaping.
+            if (value.IndexOfAny(Uncompacted) < 0)
+            {
+                writer.WriteRawValue(value, skipInputValidation: true);
+            }
+            else
+            {
+                Utf8JsonReader reader = new(value);
+                JsonElement.ParseValue(ref reader).WriteTo(writer);
+            }
+        }
+    }
 
     // The members as a new JSON object, each key once.
     internal JsonElement ToElement()

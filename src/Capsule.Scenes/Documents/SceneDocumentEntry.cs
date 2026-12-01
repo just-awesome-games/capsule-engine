@@ -22,11 +22,21 @@ namespace Capsule.Scenes;
 /// </param>
 public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn, JsonElement? Members = null)
 {
-    // The members as one object, or null when the entry authors none.
-    internal AuthoredObject? Authored { get; init; } = ObjectOf(Members);
+    // The levels an entry's members may nest, themselves included. The entry is the document's third level.
+    private const int Depth = SceneDocumentJson.MaxDepth - 2;
 
-    // Members an importer handed in that are not an object, kept for the document to refuse naming the entry.
-    internal JsonElement? NotAnObject { get; init; } = Refused(Members);
+    // The members as one object, or as handed in with the refusal the document gives them.
+    private readonly (AuthoredObject? Authored, JsonElement? Refused, string? Refusal) _members = Take(Members);
+
+    // The members as one object, or null when the entry authors none or the document refuses them.
+    internal AuthoredObject? Authored
+    {
+        get => _members.Authored;
+        init => _members = (value, null, null);
+    }
+
+    // What the document says when it refuses the members, or null when it takes them.
+    internal string? Refusal => _members.Refusal;
 
     /// <summary>The id an entity reference names this entry by, or null when nothing references it.</summary>
     public int? Id { get; init; }
@@ -41,17 +51,19 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     /// <remarks>Each read builds a new object, which holds every key once.</remarks>
     public JsonElement? Members
     {
-        get => Authored?.ToElement() ?? NotAnObject;
-        init
-        {
-            Authored = ObjectOf(value);
-            NotAnObject = Refused(value);
-        }
+        get => Authored?.ToElement() ?? _members.Refused;
+        init => _members = Take(value);
     }
 
-    private static AuthoredObject? ObjectOf(JsonElement? members) =>
-        members is { ValueKind: JsonValueKind.Object } authored ? AuthoredObject.From(authored) : null;
+    private static (AuthoredObject?, JsonElement?, string?) Take(JsonElement? members)
+    {
+        if (members is not { } handed)
+        {
+            return (null, null, null);
+        }
 
-    private static JsonElement? Refused(JsonElement? members) =>
-        members is { ValueKind: not JsonValueKind.Object } ? members : null;
+        (AuthoredObject? authored, string? refusal) = AuthoredObject.From(handed, Depth);
+
+        return (authored, refusal is null ? null : handed, refusal);
+    }
 }
