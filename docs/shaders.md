@@ -11,6 +11,7 @@ the flash and the light. What a pixel becomes is the game's.
 | Need | Piece |
 | --- | --- |
 | A fragment function | An `.fx` file under `Assets/`, named in code as a `CapsuleAssets` member |
+| Code several shaders share | An `.fxh` file they `#include` |
 | A shader with its parameter values | `Material` |
 | One renderer drawn with it, or all of an entity's | `Renderer.Material`, `Entity.Material` |
 | A value every material of a shader shares | `Scene.ShaderGlobals` |
@@ -54,6 +55,40 @@ A parameter is a `float`, `float2`, `float3`, `float4` or `Texture2D` declared a
 starting with `Capsule` are the engine's. A fragment reads a texture only through `Sample`, `Texel` and
 `TextureSize`, and the build refuses `Load`, `GetDimensions` and indexing, which would read an atlas
 page in place of a texture packed onto it.
+
+## Sharing code
+
+Code several shaders share goes in an `.fxh` file, which each includes by a path relative to itself:
+
+```hlsl
+// Shaders/luminance.fxh
+#pragma once
+
+float Luminance(float3 color)
+{
+    return dot(color, float3(0.299, 0.587, 0.114));
+}
+```
+
+```hlsl
+// Shaders/grey.fx
+#include "luminance.fxh"
+
+float4 Fragment(SpritePixel pixel)
+{
+    float4 color = pixel.Texel * pixel.Tint;
+    return float4(Luminance(color.rgb).xxx, color.a);
+}
+```
+
+- An `.fxh` never compiles on its own and has no `CapsuleAssets` member. A path may climb with `..` but stays under
+  `Assets/`, and spells the file's name as the disk does.
+- Includes are read as a C preprocessor reads them. An `.fxh` that one shader can reach twice starts with
+  `#pragma once`.
+- A parameter an `.fxh` declares is a parameter of each shader including it, set on each one's materials. A shader
+  declares one `SceneGlobals` block across all its files. One that includes a block declares no other.
+- A function in an `.fxh` reads a texture by the parameter it declares, never one handed to it.
+- An error reports the file and line it is in, and changing an `.fxh` rebuilds every shader including it.
 
 ## Drawing with it
 

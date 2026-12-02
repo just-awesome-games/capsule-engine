@@ -1,6 +1,7 @@
 using System.Numerics;
 using Capsule.Diagnostics;
 using Capsule.Input;
+using Capsule.Persistence;
 using Capsule.Runtime.Scenes;
 using Capsule.Scenes;
 
@@ -36,7 +37,7 @@ internal sealed class Recorder
     internal long Ticks { get; private set; }
 
     // The header's saves, which the run's medium fills as it restores them.
-    internal List<RecordedSave> Restored { get; } = [];
+    internal List<RestoredSave> Restored { get; } = [];
 
     // Built before the game's startup runs, from the boot state and shell settings it cannot yet have
     // changed.

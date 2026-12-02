@@ -15,6 +15,7 @@ public sealed class RecordingReplayTests
 {
     private const int Steps = 60;
 
+    // The recording holds each save the run restored with its backup, which a replay reads should the save not.
     [Fact]
     public void ARecordedRun_ReplaysHeadlessWithoutDiverging()
     {
@@ -24,6 +25,7 @@ public sealed class RecordingReplayTests
         HeadlessRunResult result = AssertReplaysTheWalker(run);
 
         Assert.Equal(Steps, result.Steps);
+        Assert.Equal([RecordedRun.Save], run.Saved().Header.Saves);
     }
 
     // The extra draw lands in the step of tick 25. The checkpoint at 20 still matches, the one at 30 is

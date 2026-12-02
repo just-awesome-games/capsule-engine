@@ -37,8 +37,9 @@ public abstract class SaveKey
 /// <typeparam name="T">The document's type, which is any type the game's context serializes.</typeparam>
 /// <remarks>
 /// A save written by an older build still loads. A field it lacks reads as its property's initializer, and a
-/// field the type no longer declares is ignored. A missing <see langword="required"/> member fails the read,
-/// and a missing positional record parameter takes the parameter's default.
+/// field the type no longer declares is ignored. A missing positional record parameter takes the parameter's default.
+/// A document the type cannot hold, such as one missing a <see langword="required"/> member or naming an enum member
+/// the type lacks, fails the read: the store sets it aside and reads its backup, else it is absent.
 /// </remarks>
 /// <example>
 /// <code>

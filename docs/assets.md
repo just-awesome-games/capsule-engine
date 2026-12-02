@@ -14,6 +14,7 @@ An asset is a file under the logic project's `Assets/`. The build names each one
 | `.wav`, `.ogg` | A sound | `Audio/click.wav` is `CapsuleAssets.Audio.ClickSound`, an `AudioClip` |
 | `.font.json`, `.fnt` | A [font](#fonts) | `Fonts/menu.font.json` is `CapsuleAssets.Fonts.MenuFont`, a `BitmapFont` |
 | `.fx` | A shader | `Shaders/fade.fx` is `CapsuleAssets.Shaders.FadeShader`, a `Shader` |
+| `.fxh` | [Shader code](shaders.md#sharing-code) that shaders include | Not named |
 | `.scene.json` | A scene document | `Scenes/hall.scene.json` is `CapsuleAssets.Scenes.HallScene`, a `SceneKey` |
 | `.strings.json` | One language's [texts](localization.md) | Each key of the source language is a `CapsuleStrings` member, a `TextKey` |
 | `.config.json` | [Configuration](configuring-assets.md) of textures | Not named |

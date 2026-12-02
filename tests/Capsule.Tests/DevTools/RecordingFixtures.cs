@@ -88,7 +88,7 @@ internal static class RecordingFixtures
 
         internal Vector2 WalkerPosition => ((Reading)Host.Scene).Walker.Position;
 
-        private static RecordedSave Save => new("settings", "{\"volume\":3}", new SaveMetadata(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch));
+        internal static RestoredSave Save => new("settings", "{\"volume\":3}", new SaveMetadata(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch), "{\"volume\":2}");
 
         internal void Step(in DeviceSnapshot snapshot) => Scheduler.Advance(1.0 / Hertz, snapshot, Host);
 

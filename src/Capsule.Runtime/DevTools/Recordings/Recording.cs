@@ -78,7 +78,7 @@ public sealed class Recording
                 + "Replay it with the Capsule that recorded it, or record the run again.");
         }
 
-        RecordingHeader header = RecordingHeader.Read(reader);
+        RecordingHeader header = RecordingHeader.Read(reader, version);
         int bodyStart = reader.Position;
         List<(long, ulong)> checkpoints = [];
         RecordingBody body = new(reader);
@@ -120,8 +120,6 @@ public sealed class Recording
 // crashed inside it, and whether the run's last step asked to exit.
 internal readonly record struct RecordingEnd(long FinalTick, ulong? Checksum, bool Exited);
 
-internal readonly record struct RecordedSave(string Name, string Document, SaveMetadata Metadata);
-
 // The run's boot state and the shell settings the simulation reads. A recorder sets the saves as the
 // run's medium restores them, and the key layout and the initial device at the run's first step.
 internal sealed class RecordingHeader
@@ -150,14 +148,14 @@ internal sealed class RecordingHeader
 
     internal string? LanguageOverride { get; init; }
 
-    internal IReadOnlyList<RecordedSave> Saves { get; set; } = [];
+    internal IReadOnlyList<RestoredSave> Saves { get; set; } = [];
 
     // Null for a US layout's characters.
     internal string?[]? KeyLayout { get; set; }
 
     internal InputDevice Device { get; set; }
 
-    internal static RecordingHeader Read(RecordingReader reader)
+    internal static RecordingHeader Read(RecordingReader reader, int version)
     {
         string game = reader.ReadString();
         string capsule = reader.ReadString();
@@ -179,13 +177,14 @@ internal sealed class RecordingHeader
         }
 
         string? language = ReadOptional(reader);
-        RecordedSave[] saves = new RecordedSave[reader.ReadCount(1 << 20)];
+        RestoredSave[] saves = new RestoredSave[reader.ReadCount(1 << 20)];
         for (int index = 0; index < saves.Length; index++)
         {
             string name = reader.ReadString();
             string json = reader.ReadString();
             DateTimeOffset created = ReadTime(reader);
-            saves[index] = new RecordedSave(name, json, new SaveMetadata(created, ReadTime(reader)));
+            SaveMetadata metadata = new(created, ReadTime(reader));
+            saves[index] = new RestoredSave(name, json, metadata, version >= 3 ? ReadOptional(reader) : null);
         }
 
         string?[]? layout = ReadKeyLayout(reader);
@@ -243,12 +242,13 @@ internal sealed class RecordingHeader
 
         WriteOptional(writer, LanguageOverride);
         writer.WriteVarint((ulong)Saves.Count);
-        foreach (RecordedSave save in Saves)
+        foreach (RestoredSave save in Saves)
         {
             writer.WriteString(save.Name);
             writer.WriteString(save.Document);
             WriteTime(writer, save.Metadata.CreatedAt);
             WriteTime(writer, save.Metadata.UpdatedAt);
+            WriteOptional(writer, save.Backup);
         }
 
         WriteKeyLayout(writer, KeyLayout);

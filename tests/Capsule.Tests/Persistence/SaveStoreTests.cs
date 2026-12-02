@@ -12,6 +12,8 @@ public sealed class SaveStoreTests
 
     private static readonly SaveKey<int> Slot = new("slot-1", SaveTestJsonContext.Default.Int32);
 
+    private static readonly SaveKey<Settings?> Cleared = new("cleared", SaveTestJsonContext.Default.Settings);
+
     [Fact]
     public void ADocument_IsWrittenReadListedAndDeleted()
     {
@@ -35,6 +37,19 @@ public sealed class SaveStoreTests
         Assert.False(saves.Exists(Slot));
         Assert.Equal(["settings"], saves.Names.ToArray());
         Assert.False(saves.TryRead(Slot, out _));
+    }
+
+    // Only a document the medium restored is checked against its type. One this run wrote reads back as written, null too.
+    [Fact]
+    public void ANullTheRunWrote_ReadsBackAsNull()
+    {
+        using SimulationHost host = new(new Scene());
+
+        host.Run.Saves.Write(Cleared, null);
+
+        Assert.True(host.Run.Saves.TryRead(Cleared, out Settings? read));
+        Assert.Null(read);
+        Assert.True(host.Run.Saves.Exists(Cleared));
     }
 
     [Fact]

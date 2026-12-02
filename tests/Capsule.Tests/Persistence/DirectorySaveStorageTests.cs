@@ -53,9 +53,7 @@ public sealed class DirectorySaveStorageTests : IDisposable
             Encoding.UTF8.GetString(File.ReadAllBytes(Primary)));
         File.Copy(Primary, Path.Combine(Saves, "other.SAVE.JSON"));
 
-        (string document, SaveMetadata metadata) = Assert.Single(Restore()).Value;
-        Assert.Equal(Document, document);
-        Assert.Equal(Metadata, metadata);
+        Assert.Equal(new RestoredSave("settings", Document, Metadata), Assert.Single(Restore()).Value);
         Assert.Empty(_log.Entries);
     }
 
@@ -98,6 +96,40 @@ public sealed class DirectorySaveStorageTests : IDisposable
         Assert.Contains("absent", Assert.Single(_log.Entries).Message, StringComparison.Ordinal);
     }
 
+    // The previous write restores as the backup. Setting a document aside moves the primary over an earlier set-aside and
+    // leaves the backup, which the next persist of the name writes past.
+    [Fact]
+    public void APrimary_RestoresWithItsBackup_AndSetAsideMovesOnlyThePrimary()
+    {
+        DirectorySaveStorage storage = new(Saves);
+        storage.Persist("settings", "1", Metadata);
+        storage.Persist("settings", "2", Metadata);
+        File.WriteAllText(Primary + ".corrupt", "earlier");
+
+        Assert.Equal(new RestoredSave("settings", "2", Metadata, Backup: "1"), Assert.Single(Restore()).Value);
+
+        storage.SetAside("settings");
+        storage.SetAside("absent");
+
+        Assert.Contains("\"document\": 2", File.ReadAllText(Primary + ".corrupt"), StringComparison.Ordinal);
+        Assert.Equal([Primary + ".bak", Primary + ".corrupt"], Directory.GetFiles(Saves).Order(StringComparer.Ordinal));
+        Assert.Empty(_log.Entries);
+    }
+
+    // A backup alone is a set-aside whose promoted backup never landed: it restores in the primary's place.
+    [Fact]
+    public void ABackupWithNoPrimary_IsRestoredInItsPlace()
+    {
+        DirectorySaveStorage storage = new(Saves);
+        storage.Persist("settings", "1", Metadata);
+        storage.Persist("settings", "2", Metadata);
+        storage.SetAside("settings");
+
+        Assert.Equal(new RestoredSave("settings", "1", Metadata), Assert.Single(Restore()).Value);
+        Assert.Contains("\"document\": 1", File.ReadAllText(Primary), StringComparison.Ordinal);
+        Assert.Contains("backup", Assert.Single(_log.Entries).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Delete_RemovesThePrimaryBackupAndStagedWrite_AndLeavesTheSetAside()
     {
@@ -124,10 +156,10 @@ public sealed class DirectorySaveStorageTests : IDisposable
         Assert.Empty(_log.Entries);
     }
 
-    private Dictionary<string, (string Document, SaveMetadata Metadata)> Restore()
+    private Dictionary<string, RestoredSave> Restore()
     {
-        Dictionary<string, (string, SaveMetadata)> restored = new(StringComparer.Ordinal);
-        new DirectorySaveStorage(Saves).Restore((name, document, metadata) => restored[name] = (document, metadata));
+        Dictionary<string, RestoredSave> restored = new(StringComparer.Ordinal);
+        new DirectorySaveStorage(Saves).Restore(save => restored[save.Name] = save);
 
         return restored;
     }

@@ -10,8 +10,9 @@ namespace Capsule.Runtime.Persistence;
 /// <remarks>
 /// A file is UTF-8 without a byte-order mark, LF and two-space indent. It holds the engine's <c>metadata</c>
 /// and the game's JSON verbatim as <c>document</c>. A write is staged as <c>.save.json.tmp</c> and swapped in,
-/// keeping the previous file as <c>.save.json.bak</c>. At restore, a file that does not parse is set aside as
-/// <c>.save.json.corrupt</c> and its backup restored in its place, with a warning either way.
+/// keeping the previous file as <c>.save.json.bak</c>, which restores as the document's backup. At restore, a file that
+/// does not parse is set aside as <c>.save.json.corrupt</c> and its backup restored in its place, with a warning either
+/// way. A document set aside later is moved to the same name.
 /// </remarks>
 public sealed class DirectorySaveStorage : ISaveStorage
 {
@@ -45,7 +46,7 @@ public sealed class DirectorySaveStorage : ISaveStorage
     /// <inheritdoc/>
     /// <exception cref="IOException">A file could not be read, moved or copied. The run does not boot.</exception>
     /// <exception cref="UnauthorizedAccessException">The directory or a file in it denies access.</exception>
-    public void Restore(Action<string, string, SaveMetadata> restore)
+    public void Restore(Action<RestoredSave> restore)
     {
         ArgumentNullException.ThrowIfNull(restore);
 
@@ -55,8 +56,11 @@ public sealed class DirectorySaveStorage : ISaveStorage
         }
 
         // Listed before anything is moved: a set-aside changes the directory under a lazy walk.
-        foreach (string primary in System.IO.Directory.GetFiles(Directory))
+        foreach (string path in System.IO.Directory.GetFiles(Directory))
         {
+            // A backup alone is a set-aside whose promoted backup never landed, and it is restored in place of the primary.
+            bool alone = path.EndsWith(Extension + BackupSuffix, StringComparison.Ordinal) && !File.Exists(path[..^BackupSuffix.Length]);
+            string primary = alone ? path[..^BackupSuffix.Length] : path;
             string file = Path.GetFileName(primary);
             if (!file.EndsWith(Extension, StringComparison.Ordinal))
             {
@@ -70,20 +74,32 @@ public sealed class DirectorySaveStorage : ISaveStorage
                 continue;
             }
 
-            if (TryParse(primary, out string document, out SaveMetadata info))
+            string backup = primary + BackupSuffix;
+            if (alone)
             {
-                restore(name, document, info);
+                if (TryParse(backup, out string promoted, out SaveMetadata stamp))
+                {
+                    File.Copy(backup, primary);
+                    Log.Warning($"save '{name}' was held only by its backup, which is restored in its place");
+                    restore(new RestoredSave(name, promoted, stamp));
+                }
+
                 continue;
             }
 
-            string backup = primary + BackupSuffix;
+            if (TryParse(primary, out string document, out SaveMetadata info))
+            {
+                restore(new RestoredSave(name, document, info, File.Exists(backup) && TryParse(backup, out string previous, out _) ? previous : null));
+                continue;
+            }
+
             File.Move(primary, primary + CorruptSuffix, overwrite: true);
 
             if (File.Exists(backup) && TryParse(backup, out document, out info))
             {
                 File.Copy(backup, primary, overwrite: true);
                 Log.Warning($"save '{name}' was corrupt and is set aside as '{file}{CorruptSuffix}'. Its backup is restored in its place");
-                restore(name, document, info);
+                restore(new RestoredSave(name, document, info));
             }
             else
             {
@@ -140,6 +156,21 @@ public sealed class DirectorySaveStorage : ISaveStorage
     }
 
     /// <inheritdoc/>
+    /// <remarks>Moves the file to <c>.save.json.corrupt</c>, replacing one set aside before, and leaves its backup.</remarks>
+    /// <exception cref="IOException">The file is in use.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file denies access.</exception>
+    public void SetAside(string name)
+    {
+        ThrowIfUnsafe(name);
+
+        string primary = PathOf(name);
+        if (File.Exists(primary))
+        {
+            File.Move(primary, primary + CorruptSuffix, overwrite: true);
+        }
+    }
+
+    /// <inheritdoc/>
     /// <remarks>Removes the file, its backup and any staged write. A set-aside corrupt file stays.</remarks>
     /// <exception cref="IOException">A file is in use.</exception>
     /// <exception cref="UnauthorizedAccessException">A file denies access.</exception>
@@ -149,8 +180,9 @@ public sealed class DirectorySaveStorage : ISaveStorage
 
         string primary = PathOf(name);
 
-        File.Delete(primary);
+        // The backup goes first. A backup left alone would restore as an unfinished set-aside.
         File.Delete(primary + BackupSuffix);
+        File.Delete(primary);
         File.Delete(primary + StagingSuffix);
     }
 

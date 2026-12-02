@@ -62,7 +62,19 @@ internal static class ShaderStep
     private static ShaderFacts Compile(PipelinePass pass, ShaderTools tools, Source source, DerivedFiles files)
     {
         string basePath = Path.Combine(pass.OutputDirectory, IntermediateDirectory, source.Key, Path.GetFileName(source.Key));
-        ShaderCompilation result = ShaderCompiler.CompileFragment(tools, basePath, File.ReadAllText(source.Path), source.Path);
+        List<ShaderDiagnostic> refused = [];
+        string? fragment = ShaderIncludes.Preprocess(tools, source.Path, File.ReadAllText(source.Path), pass.Requests, basePath + ".included.fx", path => files.Reads(path), refused);
+        if (fragment is null)
+        {
+            foreach (ShaderDiagnostic diagnostic in refused)
+            {
+                pass.Fail(diagnostic.Anchor, diagnostic.Report);
+            }
+
+            return new ShaderFacts([], false, []);
+        }
+
+        ShaderCompilation result = ShaderCompiler.CompileFragment(tools, basePath, fragment, source.Path);
 
         if (result.Shaders is not { } shaders)
         {

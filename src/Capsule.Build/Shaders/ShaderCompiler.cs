@@ -319,9 +319,9 @@ internal static partial class ShaderCompiler
         return null;
     }
 
-    // DXC's 'file:line:column: error: message', one per diagnostic. The source excerpt and caret
+    // DXC's 'file:line:column: error: message', or 'fatal error', one per diagnostic. The source excerpt and caret
     // lines that follow each one match nothing.
-    private static List<ShaderDiagnostic> Diagnostics(string output)
+    internal static List<ShaderDiagnostic> Diagnostics(string output)
     {
         List<ShaderDiagnostic> diagnostics = [];
         foreach (string line in output.Split('\n'))
@@ -372,7 +372,7 @@ internal static partial class ShaderCompiler
 
     // Run beside the sources and handed their bare names. No machine path reaches a diagnostic's
     // anchor or a shipped file.
-    private static (int ExitCode, string Output, string Errors) Run(string executable, string workingDirectory, params string[] arguments)
+    internal static (int ExitCode, string Output, string Errors) Run(string executable, string workingDirectory, params string[] arguments)
     {
         ProcessStartInfo start = new(executable)
         {
@@ -423,7 +423,7 @@ internal static partial class ShaderCompiler
 
     private static string Flatten(string output) => output.Trim().ReplaceLineEndings(" ");
 
-    [GeneratedRegex(@"^(?<file>.+?):(?<line>\d+):(?<column>\d+):\s*(?<severity>error|warning):\s*(?<message>.*)$")]
+    [GeneratedRegex(@"^(?<file>.+?):(?<line>\d+):(?<column>\d+):\s*(?:fatal\s+)?(?<severity>error|warning):\s*(?<message>.*)$")]
     private static partial Regex DiagnosticLine();
 
     [GeneratedRegex(@"//[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]

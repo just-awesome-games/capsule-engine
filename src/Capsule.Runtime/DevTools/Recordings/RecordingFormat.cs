@@ -6,9 +6,10 @@ namespace Capsule.Runtime.DevTools.Recordings;
 
 // The recording file, little-endian throughout: the magic and version, the header, the body's tagged
 // records and the End record. A varint is LEB128. A string is its UTF-8 length as a varint, then the bytes.
+// From version 3, each save in the header carries its backup.
 internal static class RecordingFormat
 {
-    internal const int Version = 2;
+    internal const int Version = 3;
 
     // The body's records. A Step record is the next step's snapshot as a change mask and the changed
     // fields, and a Repeat record is a count of steps whose snapshot did not change. The events before a

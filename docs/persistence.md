@@ -85,6 +85,12 @@ previous write. The game's document sits verbatim under `document` and can be ed
 
 A save written by an older build still loads, as `SaveKey<T>` states.
 
+A file that is not JSON is set aside as `<name>.save.json.corrupt` when the run boots. A document that is JSON its type
+cannot hold, such as an enum member the type lacks, is set aside at its first read. Either way the backup takes its place,
+or with no backup that reads the document is absent, and a warning names it. An absent document reads as the key's
+fallback, `TryRead` reports it, and a key with no fallback throws `KeyNotFoundException` from `Read`. A game never
+catches `JsonException` from reading a document the run restored.
+
 ## Where the files go
 
 In reach order, each lever overriding the one above it:

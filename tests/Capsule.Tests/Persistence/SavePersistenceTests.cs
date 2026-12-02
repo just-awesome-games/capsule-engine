@@ -16,6 +16,8 @@ public sealed class SavePersistenceTests : IDisposable
     private static readonly SaveKey<ButtonHolder> JumpBinding =
         new("jump-binding", SaveTestJsonContext.Default.ButtonHolder, new ButtonHolder());
 
+    private static readonly SaveKey<Settings> Preferences = new("settings", SaveTestJsonContext.Default.Settings, new Settings());
+
     private static readonly InputAction Jump = new("jump");
 
     private readonly TempWorkspace _workspace = new(nameof(SavePersistenceTests));
@@ -113,6 +115,65 @@ public sealed class SavePersistenceTests : IDisposable
         Assert.Equal(second, storage.Metadata["visits"]);
     }
 
+    // A document edited into JSON its type cannot hold, null included, is set aside at its first read with a warning. Its
+    // backup reads and is persisted in its place, and with no backup that reads the document is absent.
+    [Theory]
+    [InlineData("{\"Volume\":\"loud\"}", "{\"Volume\":4}", 4)]
+    [InlineData("null", "{\"Volume\":4}", 4)]
+    [InlineData("{\"Volume\":\"loud\"}", null, null)]
+    [InlineData("{\"Volume\":\"loud\"}", "null", null)]
+    public void ADocumentItsTypeCannotRead_IsSetAside_AndItsBackupReadInItsPlace(string document, string? backup, int? volume)
+    {
+        MemorySaveStorage storage = new();
+        storage.Documents["settings"] = document;
+        storage.Metadata["settings"] = new SaveMetadata(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        if (backup is not null)
+        {
+            storage.Backups["settings"] = backup;
+        }
+
+        using SceneHost host = new(ToScene<Counting>(), (in SceneTransition _) => new Counting(null), new Run(), storage);
+        SaveStore saves = host.Run.Saves;
+        Assert.True(saves.Exists(Preferences));
+
+        Assert.Equal(volume ?? new Settings().Volume, saves.Read(Preferences).Volume);
+        Assert.Equal(volume ?? new Settings().Volume, saves.Read(Preferences).Volume);
+        host.FlushSaves();
+
+        Assert.Equal(volume is not null, saves.Exists(Preferences));
+        Assert.Equal(["settings"], storage.SetAside);
+        Assert.Equal(volume is null ? null : backup, storage.Documents.GetValueOrDefault("settings"));
+        Assert.Contains(volume is null ? "absent" : "backup", Assert.Single(_log.Entries).Message, StringComparison.Ordinal);
+    }
+
+    // A document the medium could not set aside stays as it is, beside the backup a write of the name would replace. Each
+    // later write of the name tries the set-aside again first, and persists once it lands.
+    [Fact]
+    public void ADocumentTheMediumCannotSetAside_IsNotPersistedOverUntilItIs()
+    {
+        MemorySaveStorage storage = new() { RefusesSetAside = true };
+        storage.Documents["settings"] = "{\"Volume\":\"loud\"}";
+        storage.Metadata["settings"] = new SaveMetadata(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        storage.Backups["settings"] = "{\"Volume\":4}";
+
+        using SceneHost host = new(ToScene<Counting>(), (in SceneTransition _) => new Counting(null), new Run(), storage);
+        Assert.Equal(4, host.Run.Saves.Read(Preferences).Volume);
+        host.FlushSaves();
+
+        Assert.Equal("{\"Volume\":\"loud\"}", storage.Documents["settings"]);
+        Assert.Contains(_log.Entries, static entry => entry.Message.Contains("could not be set aside", StringComparison.Ordinal));
+
+        host.Run.Saves.Write(Preferences, new Settings { Volume = 5 });
+        host.FlushSaves();
+        Assert.Equal("{\"Volume\":\"loud\"}", storage.Documents["settings"]);
+
+        storage.RefusesSetAside = false;
+        host.Run.Saves.Write(Preferences, new Settings { Volume = 6 });
+        host.FlushSaves();
+        Assert.Equal(["settings"], storage.SetAside);
+        Assert.Contains("6", storage.Documents["settings"], StringComparison.Ordinal);
+    }
+
     // A medium that fails is a warning, never an exception into the step loop. The write is dropped
     // and the next write of the name is the retry.
     [Fact]
@@ -208,11 +269,17 @@ public sealed class SavePersistenceTests : IDisposable
 
         internal Dictionary<string, SaveMetadata> Metadata { get; } = new(StringComparer.Ordinal);
 
-        public void Restore(Action<string, string, SaveMetadata> restore)
+        internal Dictionary<string, string> Backups { get; } = new(StringComparer.Ordinal);
+
+        internal List<string> SetAside { get; } = [];
+
+        internal bool RefusesSetAside { get; set; }
+
+        public void Restore(Action<RestoredSave> restore)
         {
             foreach ((string name, string document) in Documents)
             {
-                restore(name, document, Metadata[name]);
+                restore(new RestoredSave(name, document, Metadata[name], Backups.GetValueOrDefault(name)));
             }
         }
 
@@ -220,6 +287,17 @@ public sealed class SavePersistenceTests : IDisposable
         {
             Documents[name] = document;
             Metadata[name] = metadata;
+        }
+
+        void ISaveStorage.SetAside(string name)
+        {
+            if (RefusesSetAside)
+            {
+                throw new IOException("in use");
+            }
+
+            SetAside.Add(name);
+            Delete(name);
         }
 
         public void Delete(string name)
@@ -233,7 +311,11 @@ public sealed class SavePersistenceTests : IDisposable
     {
         internal int Attempts { get; private set; }
 
-        public void Restore(Action<string, string, SaveMetadata> restore)
+        public void Restore(Action<RestoredSave> restore)
+        {
+        }
+
+        public void SetAside(string name)
         {
         }
 
