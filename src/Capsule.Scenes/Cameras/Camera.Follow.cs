@@ -5,8 +5,8 @@ using Capsule.Rendering;
 namespace Capsule.Scenes;
 
 // The follow: the subject, the point on it the camera aims at, the deadzone that aim moves in, the lead
-// ahead of it, and the smoothing and the speed cap that carry the centre after them. The follow's own
-// move each step lets an opening bounds edge keep pace with it.
+// ahead of it, and the smoothing and the speed cap that carry the centre after them. The move of the
+// subject and its lead each step lets an opening bounds edge keep pace with them.
 public partial class Camera
 {
     // The point the smoothing chases. The deadzone is centred on it, and each settle confines it as it
@@ -16,13 +16,13 @@ public partial class Camera
     // How far ahead of the subject the camera aims, eased toward the lookahead's target.
     private Vector2 _lead;
 
-    // The unconfined centre the follow settled on at the previous step, or null when that step did not
-    // follow or the follow has since reset.
-    private Vector2? _followCenter;
+    // Whether the previous step followed the subject and the follow has not reset since.
+    private bool _followed;
 
-    // How far the follow moved the unconfined centre this step. It is zero on a step that does not follow,
-    // on a cut and on the first settle.
-    private Vector2 _followMove;
+    // How far the subject moved this step, plus how far its lead grew. It is zero on a step that does not
+    // follow or follows a step that did not, on a cut and on the first settle. An opening edge keeps pace
+    // with it. The view's own move would carry the edge's last gain and speed the edge up each step.
+    private Vector2 _paceMove;
 
     // A Follow before the first settle cuts to its subject when its scene finishes starting, or at that
     // settle when this camera was installed later.
@@ -142,7 +142,7 @@ public partial class Camera
     {
         _focus = center;
         _lead = Vector2.Zero;
-        _followCenter = null;
+        _followed = false;
     }
 
     // The cut a Follow before the first settle asked for, taken where the subject stands by then.
@@ -172,11 +172,11 @@ public partial class Camera
     // The hard edge measures the span the frame draws on output, before the offset and the shake move it.
     private void StepFollow(float seconds, Vector2 output)
     {
-        _followMove = Vector2.Zero;
+        _paceMove = Vector2.Zero;
 
         if (Subject is not { } subject || !ReferenceEquals(subject.SceneOrNull, _scene) || subject.Held || !(seconds > 0f))
         {
-            _followCenter = null;
+            _followed = false;
             return;
         }
 
@@ -185,19 +185,21 @@ public partial class Camera
 
         // A teleported subject collapses its previous transform and reports no velocity.
         Vector2 position = subject.WorldPosition;
-        Vector2 velocity = (position - subject.PreviousWorld.Position) / seconds;
+        Vector2 moved = position - subject.PreviousWorld.Position;
+        Vector2 velocity = moved / seconds;
 
         // The lead grows from zero at the threshold and eases in as the centre does. A quick turn then
         // cannot flip it in one step.
         Vector2 past = Vector2.Max(Vector2.Zero, Vector2.Abs(velocity) - LookaheadThreshold) * Lookahead;
         Vector2 target = new(MathF.CopySign(past.X, velocity.X), MathF.CopySign(past.Y, velocity.Y));
+        Vector2 leadBefore = _lead;
         _lead = SmoothTime > 0f ? _lead + ((target - _lead) * (seconds / (SmoothTime + seconds))) : target;
         Vector2 aim = position + FollowOffset + _lead;
         Vector2 reach = Deadzone / 2f;
         _focus = Vector2.Clamp(_focus, aim - reach, aim + reach);
 
-        // The cap measures from the settled view, not from _followCenter. A step after a Follow, a cut or a
-        // held subject has no previous follow, and the view would jump on it.
+        // The cap measures from the settled view. A step after a Follow, a cut or a held subject has no
+        // previous follow, and the view would jump on it.
         Vector2 from = Center;
 
         // The implicit step of an exponential approach. At a steady speed it trails by exactly
@@ -209,12 +211,12 @@ public partial class Camera
         Vector2 half = span / 2f;
         Center = Vector2.Clamp(Center, position - half, position + half);
 
-        if (_followCenter is { } previous && _settled && !_cut)
+        if (_followed && _settled && !_cut)
         {
-            _followMove = Center - previous;
+            _paceMove = moved + (_lead - leadBefore);
         }
 
-        _followCenter = Center;
+        _followed = true;
     }
 
     // The move shortened on each axis to that axis's cap, where a cap of zero leaves the axis free.

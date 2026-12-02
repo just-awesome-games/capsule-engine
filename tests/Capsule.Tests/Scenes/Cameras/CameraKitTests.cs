@@ -44,6 +44,32 @@ public sealed class CameraKitTests
         Assert.Equal(subject.Position.Y, camera.Center.Y);
     }
 
+    // The view is pinned at 160 with the subject standing at 200. The right edge opens as the subject sets
+    // off at 3 units a step, and its lead jumps to 45 at once. The edge keeps pace with both and gains 2.
+    // The view moves 50 on that step and 5 a step after it.
+    [Fact]
+    public void AnOpeningEdge_KeepsPaceWithTheLeadAsItGrows()
+    {
+        SceneFixtures.Drifter subject = new(new Vector2(200f, 90f), Vector2.Zero);
+        (SceneSimulation simulation, Camera camera) = SceneFixtures.Following(subject, c =>
+        {
+            c.Lookahead = new Vector2(0.25f, 0f);
+            c.Bounds = OneScreen;
+            c.BoundsTransition = BoundsTransition.AtSpeed(120f);
+        });
+        simulation.Step(SceneFixtures.Step(0));
+        Assert.Equal(160f, camera.Center.X);
+
+        camera.Bounds = OneScreen with { Right = 10000f };
+        for (int step = 1; step <= 4; step++)
+        {
+            float before = camera.Center.X;
+            subject.Velocity = new Vector2(3f, 0f);
+            simulation.Step(SceneFixtures.Step(step));
+            Assert.Equal(step == 1 ? 50f : 5f, camera.Center.X - before, 1e-3f);
+        }
+    }
+
     // A walk turning each step at 120 units a second stays under a 150 threshold and draws no lead.
     // A drift at 60 units a second past a 20 threshold eases its lead in over SmoothTime. A twin with no
     // lookahead shares every other input. The gap between their centres is the lead after the centre's

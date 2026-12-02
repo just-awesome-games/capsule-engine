@@ -48,7 +48,8 @@ public readonly record struct BoundsTransition
     /// </summary>
     /// <remarks>
     /// An edge closing on the view starts at the view's own edge and pushes it. An opening edge keeps
-    /// pace with the follow's own move and then gains on it. The cap limits the chase beyond that move.
+    /// pace with the move of the followed subject and its lead, and then gains on it. The cap limits the
+    /// chase beyond that move.
     /// Zero seconds with a cap is <see cref="AtSpeed"/>. Zero seconds with no cap is <see cref="Snap"/>.
     /// </remarks>
     /// <example>
@@ -67,8 +68,8 @@ public readonly record struct BoundsTransition
     /// lands once it is within one step.
     /// </summary>
     /// <remarks>
-    /// An opening edge keeps pace with the follow's own move and gains on it at this speed. Zero is
-    /// <see cref="Snap"/>.
+    /// An opening edge keeps pace with the move of the followed subject and its lead, and gains on it at
+    /// this speed. Zero is <see cref="Snap"/>.
     /// </remarks>
     /// <example>
     /// A scroll into each new screen at 2 units a step at 60 steps a second:

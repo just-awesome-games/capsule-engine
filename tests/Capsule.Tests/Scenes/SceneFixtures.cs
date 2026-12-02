@@ -304,9 +304,11 @@ internal static partial class SceneFixtures
         }
     }
 
-    /// <summary>Moves by <paramref name="velocity"/> in each step, one unit right unless given another.</summary>
+    /// <summary>Moves by its <see cref="Velocity"/> in each step, one unit right unless given another.</summary>
     internal sealed class Drifter(Vector2 position, Vector2 velocity) : Entity(position)
     {
+        internal Vector2 Velocity { get; set; } = velocity;
+
         internal Drifter()
             : this(Vector2.Zero)
         {
@@ -317,7 +319,7 @@ internal static partial class SceneFixtures
         {
         }
 
-        protected internal override void OnStep(in StepContext context) => Position += velocity;
+        protected internal override void OnStep(in StepContext context) => Position += Velocity;
     }
 
     /// <summary>A world entity holding <paramref name="held"/>.</summary>

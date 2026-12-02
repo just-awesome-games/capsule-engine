@@ -6,8 +6,7 @@ using Capsule.Rendering;
 namespace Capsule.Scenes;
 
 // The bounds: the rect the view settles inside, and the transition that carries the view into a changed
-// one. The chase moves an opening edge out beyond the follow's own move and keeps pace with a moving
-// subject.
+// one. The chase opens an edge at its own speed beyond the move of the subject and its lead.
 public partial class Camera
 {
     // A chased edge this close to its target lands on it, in world units.
@@ -163,7 +162,7 @@ public partial class Camera
             // A step of no time moves the chase nowhere. A chase of no length would otherwise blend by 0/0.
             if (seconds > 0f)
             {
-                Rect from = Start(_confine ?? Unbounded, chased, standing, _followMove);
+                Rect from = Start(_confine ?? Unbounded, chased, standing, _paceMove);
                 _confine = Chase(from, chased, seconds / (_carry.Seconds + seconds), _carry.MaxSpeed * seconds);
             }
         }
@@ -194,9 +193,10 @@ public partial class Camera
             : center;
 
     // Each edge starts no further in than the view standing inside the old rect. A closing edge pushes the
-    // view from where it is. An opening one starts where it was or where the follow's own move this step
-    // carries the standing view's edge, whichever is further out. A view chasing a falling subject then
-    // falls with it and gains on it.
+    // view from where it is. An opening one starts where it was or where the move of the subject and its
+    // lead this step carries the standing view's edge, whichever is further out. A view chasing a falling
+    // subject then falls with it and gains on it. One held off a still subject with a steady lead gains
+    // only the chase's own speed.
     private static Rect Start(in Rect from, in Rect to, in Rect standing, Vector2 move) => Rect.FromEdges(
         StartLow(from.Left, to.Left, standing.Left, move.X),
         StartLow(from.Top, to.Top, standing.Top, move.Y),

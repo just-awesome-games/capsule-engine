@@ -78,15 +78,16 @@ public sealed class CameraFollowSpeedTests
         Assert.Equal(0f, camera.Center.Y);
     }
 
-    // The view is pinned at 90 while the subject falls 3 units a step and the capped follow reaches 6 past
-    // the view each step. That follow centre stands still. The bottom edge opens with no follow move and
-    // gains 2 units a step, and the view moves 2. The next step's follow move is the 2 the view made. The
-    // view moves 4, then the follow's capped 6. It closes on the subject and tracks it 16 above, at the
-    // deadzone's edge, at the subject's 3 a step.
-    [Fact]
-    public void AnOpeningEdge_UnderACappedFollow_KeepsPaceWithTheCappedMove_AndSettlesOnTheSubject()
+    // The view is pinned at 90 with the subject 30 below it, 14 past the deadzone's reach, and the capped
+    // follow reaching 6 past the view each step. The subject stands still or falls 3 units a step. Once the
+    // bottom opens, the view moves the subject's move plus the chase's 2 a step and never the follow's cap.
+    // It reaches the deadzone's edge on the seventh step and then tracks the subject.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(3f)]
+    public void AnOpeningEdge_UnderACappedFollow_KeepsPaceWithTheSubject_AndGainsOnlyItsOwnSpeed(float fall)
     {
-        SceneFixtures.Drifter subject = new(new Vector2(160f, 90f), new Vector2(0f, 3f));
+        SceneFixtures.Drifter subject = new(new Vector2(160f, 120f - (10f * fall)), new Vector2(0f, fall));
         (SceneSimulation simulation, Camera camera) = SceneFixtures.Following(subject, c =>
         {
             c.Deadzone = new Vector2(0f, 32f);
@@ -103,12 +104,11 @@ public sealed class CameraFollowSpeedTests
         Assert.Equal(90f, camera.Center.Y);
 
         camera.Bounds = OneScreen with { Bottom = 10000f };
-        float[] moves = [2f, 4f, 6f, 6f, 6f, 6f, 5f, 3f];
-        for (int step = 0; step < moves.Length; step++)
+        for (int step = 0; step < 8; step++)
         {
             float before = camera.Center.Y;
             simulation.Step(SceneFixtures.Step(10 + step));
-            Assert.Equal(moves[step], camera.Center.Y - before, 1e-3f);
+            Assert.Equal(step < 7 ? fall + 2f : fall, camera.Center.Y - before, 1e-3f);
         }
 
         Assert.Equal(subject.Position.Y - 16f, camera.Center.Y, 1e-3f);
