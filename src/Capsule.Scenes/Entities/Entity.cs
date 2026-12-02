@@ -194,6 +194,9 @@ public partial class Entity
     // The scene queued for this entity, between deferred add and drain.
     internal Scene? PendingScene { get; set; }
 
+    // The scene running this entity's removal hooks, after it has stopped holding the entity.
+    internal Scene? LeavingScene { get; set; }
+
     // This entity's index in its scene's step-order list, kept by the scene while it holds the entity.
     internal int SceneSlot { get; set; }
 
@@ -370,7 +373,7 @@ public partial class Entity
                 return;
             }
 
-            if (Leaving)
+            if (LeavingScene is not null)
             {
                 throw new InvalidOperationException(
                     $"The removal that takes this {GetType().Name} is already landing and would detach it. Reparent it before the step's removals land, or let the removal take it.");
@@ -472,9 +475,9 @@ public partial class Entity
         }
     }
 
-    /// <summary>The scene holding this entity.</summary>
-    /// <exception cref="InvalidOperationException">The entity is in no scene.</exception>
-    public Scene Scene => SceneOrNull ?? throw new InvalidOperationException(
+    /// <summary>The scene holding this entity, or the one it is leaving while its removal hooks run.</summary>
+    /// <exception cref="InvalidOperationException">The entity is in no scene and is not running its removal hooks.</exception>
+    public Scene Scene => SceneOrNull ?? LeavingScene ?? throw new InvalidOperationException(
         $"A {GetType().Name} is in no scene. Reach the scene from OnAddedToScene onward.");
 
     /// <summary>Whether a removal requested during this step will take this entity out of its scene when the step ends.</summary>
@@ -500,21 +503,16 @@ public partial class Entity
         }
     }
 
-    /// <summary>The run of the scene holding this entity, available from <see cref="OnStart"/> on.</summary>
-    /// <exception cref="InvalidOperationException">This entity is in no scene or the scene has not started.</exception>
-    public Run Run => SceneOrNull is { } scene
+    /// <summary>The run of <see cref="Scene"/>, available from <see cref="OnStart"/> on.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// This entity is in no scene and is not running its removal hooks, or the scene has not started.
+    /// </exception>
+    public Run Run => (SceneOrNull ?? LeavingScene) is { } scene
         ? scene.Run
         : throw new InvalidOperationException($"{GetType().Name} is in no scene and has no run yet. {Scenes.Scene.NoRunYet}");
 
     /// <summary>The run's deterministic random source, <see cref="Capsule.Run.Random"/>.</summary>
     public RandomSource Random => Run.Random;
-
-    // Set while the scene runs this entity's removal hooks, after it has stopped being held.
-    internal bool Leaving
-    {
-        get => (_traits & Traits.Leaving) != 0;
-        set => _traits = value ? _traits | Traits.Leaving : _traits & ~Traits.Leaving;
-    }
 
     // This entity's index in its parent's child list, current once the parent's Children has been read.
     internal int ChildSlot => _childSlot;
@@ -697,7 +695,8 @@ public partial class Entity
     /// </summary>
     /// <remarks>
     /// An entity that never joined runs none. That covers one removed before its scene started and one
-    /// held by a scene released without starting.
+    /// held by a scene released without starting. The entity has left when it runs: <see cref="SceneOrNull"/> is
+    /// null, and <see cref="Scene"/> and <see cref="Run"/> reach the scene it is leaving.
     /// </remarks>
     protected internal virtual void OnRemovedFromScene()
     {
@@ -1054,7 +1053,6 @@ public partial class Entity
         None = 0,
         Anchored = 1,
         Screen = 2,
-        Leaving = 4,
         AwaitsSlot = 8,
         Joined = 16,
         ClipFresh = 32,

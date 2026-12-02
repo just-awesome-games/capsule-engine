@@ -595,7 +595,9 @@ public partial class Scene
         }
 
         bool joined = entity.Joined;
-        entity.Leaving = true;
+        // A hook that adds the entity back and removes it again nests a detach, and the outer hook keeps its scene.
+        Scene? outerLeaving = entity.LeavingScene;
+        entity.LeavingScene = this;
         entity.SceneOrNull = null;
         entity.Joined = false;
 
@@ -609,7 +611,7 @@ public partial class Scene
         }
         finally
         {
-            entity.Leaving = false;
+            entity.LeavingScene = outerLeaving;
 
             // Returns even when a removal hook throws. A hook that re-added the entity leaves it
             // taken, and it returns on its next detach.

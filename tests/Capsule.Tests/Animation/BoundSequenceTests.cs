@@ -67,8 +67,6 @@ public sealed class BoundSequenceTests
 
     private sealed class Scripted : Entity
     {
-        private Scene? _scene;
-
         internal Sequence Beats { get; }
 
         internal Scripting Scripting { get; } = new();
@@ -100,7 +98,6 @@ public sealed class BoundSequenceTests
 
         protected internal override void OnAddedToScene()
         {
-            _scene = Scene;
             if (StartsOnJoin)
             {
                 Beats.Start(Forever());
@@ -108,14 +105,14 @@ public sealed class BoundSequenceTests
             }
         }
 
-        // The entity is in no scene while this runs, and it reaches the one it left through the field.
+        // The entity is in no scene while this runs, and it reaches the one it is leaving.
         protected internal override void OnRemovedFromScene()
         {
             RanWhenRemoved = Beats.IsRunning;
             if (Rejoins)
             {
                 Rejoins = false;
-                _scene!.Add(this);
+                Scene.Add(this);
             }
         }
     }

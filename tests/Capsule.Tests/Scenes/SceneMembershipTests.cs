@@ -36,6 +36,43 @@ public sealed class SceneMembershipTests
         Assert.Throws<InvalidOperationException>(() => simulation.Scene.Add(drifter));
     }
 
+    [Fact]
+    public void ARemovalHook_ReachesTheSceneItLeaves_ThatNoLongerHoldsIt_EvenAfterANestedLeave()
+    {
+        SceneFixtures.Leaver leaver = new();
+        SceneFixtures.RecordingComponent part = new("part", [], default);
+        leaver.Add(part);
+        SceneSimulation simulation = Simulation(new SceneFixtures.HookScene(), leaver);
+        Scene? held = null;
+        Scene? reached = null;
+        Run? run = null;
+        Run? partRun = null;
+        int leaves = 0;
+        leaver.OnLeave = () =>
+        {
+            // The first hook adds it back and removes it again, and reads the scene after that nested leave.
+            if (leaves++ > 0)
+            {
+                return;
+            }
+
+            simulation.Scene.Add(leaver);
+            simulation.Scene.Remove(leaver);
+            held = leaver.SceneOrNull;
+            reached = leaver.Scene;
+            run = leaver.Run;
+            partRun = part.Run;
+        };
+
+        simulation.Scene.Remove(leaver);
+
+        Assert.Null(held);
+        Assert.Same(simulation.Scene, reached);
+        Assert.Same(simulation.Run, run);
+        Assert.Same(simulation.Run, partRun);
+        Assert.Throws<InvalidOperationException>(() => leaver.Scene);
+    }
+
     // Indexed by value, one twin would be read as the other already queued or held.
     [Fact]
     public void MembershipIsReferenceIdentity_NeverAnEntityEqualsOverride()

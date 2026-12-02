@@ -41,12 +41,12 @@ public abstract class Component
     /// <summary>Creates a component, which steps only when its class overrides <see cref="OnStep"/> or <see cref="OnLateStep"/>.</summary>
     protected Component() => _hooks = ClassTraits.Walks(GetType());
 
-    /// <summary>The run of the scene holding this component's entity.</summary>
+    /// <summary>The run of this component's entity's <see cref="Capsule.Scenes.Entity.Scene"/>.</summary>
     /// <exception cref="InvalidOperationException">
-    /// This component is on no entity, is on an entity in no scene, or its scene has not started. Read
-    /// the run from <see cref="OnStart"/> onwards.
+    /// This component is on no entity, is on an entity in no scene outside the entity's removal hooks, or
+    /// its scene has not started. Read the run from <see cref="OnStart"/> onwards.
     /// </exception>
-    public Run Run => Entity?.SceneOrNull is { } scene
+    public Run Run => (Entity?.SceneOrNull ?? Entity?.LeavingScene) is { } scene
         ? scene.Run
         : throw new InvalidOperationException($"{GetType().Name} is on no entity in a scene and has no run yet. {Scene.NoRunYet}");
 
@@ -149,6 +149,7 @@ public abstract class Component
     /// Runs once the component's entity is no longer in a scene, or once the component is detached from an
     /// entity that was. Release anything registered in <see cref="OnAddedToScene"/> here.
     /// </summary>
+    /// <remarks><see cref="Run"/> and the entity's <see cref="Entity.Scene"/> reach the scene it is leaving.</remarks>
     protected internal virtual void OnRemovedFromScene()
     {
     }
