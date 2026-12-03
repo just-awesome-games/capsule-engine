@@ -68,6 +68,9 @@ public static class SceneDocumentKeys
         /// <summary>How far the entity moves with the camera, written <c>[x, y]</c>.</summary>
         public const string ScrollFactor = "scrollFactor";
 
+        /// <summary>How far the entity's drawing moves after its scroll factor, written <c>[x, y]</c>.</summary>
+        public const string ScrollOffset = "scrollOffset";
+
         /// <summary>The colour multiplied into everything the entity draws, written <c>"#rrggbb"</c> or <c>"#rrggbbaa"</c>.</summary>
         public const string Tint = "tint";
 
@@ -75,7 +78,7 @@ public static class SceneDocumentKeys
         public const string Unlit = "unlit";
 
         // Every key an entry reserves.
-        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, Tint, Unlit];
+        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Tint, Unlit];
 
         /// <summary>Whether an entry reserves <paramref name="key"/>, compared ordinally.</summary>
         public static bool Contains(string key) => Keys.AsSpan().Contains(key);

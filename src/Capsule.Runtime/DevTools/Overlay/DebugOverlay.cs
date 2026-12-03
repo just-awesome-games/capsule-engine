@@ -833,7 +833,7 @@ internal sealed class DebugOverlay : IDisposable
             under = _picked.Count > 0 ? _picked[0] : null;
             if (under is TileMap map)
             {
-                cell = map.CellAt(ScrollLayout.InLayer(point, _pointerParallax, map.ScrollFactor));
+                cell = map.CellAt(ScrollLayout.InLayer(point, _pointerParallax, map.ScrollFactor, map.ScrollOffset));
             }
         }
 

@@ -53,7 +53,7 @@ public sealed class OverlayCommandTests
 
         Assert.Equal("Nudger", rig.Overlay.Title);
         Assert.Equal(
-            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "Tint", "Flash", "StepMode", "  (Commands)", "  [x] Visible", "  Remove", "  Nudge"],
+            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "ScrollOffset", "Tint", "Flash", "StepMode", "  (Commands)", "  [x] Visible", "  Remove", "  Nudge"],
             rig.Rows());
         Assert.Equal("  [x] Visible", rig.Focused());
 

@@ -7,11 +7,11 @@ namespace Capsule.UI;
 
 /// <summary>
 /// A screen entity that shows a window onto children longer than its rect, clipped to the rect and moved by
-/// <see cref="ScrollOffset"/>.
+/// <see cref="ContentOffset"/>.
 /// </summary>
 /// <remarks>
 /// On each axis a child's slot is the larger of the padded inside and the child's preferred extent, moved back
-/// by <see cref="ScrollOffset"/>. The container grows to fit its children up to <see cref="ScreenEntity.MaxSize"/>,
+/// by <see cref="ContentOffset"/>. The container grows to fit its children up to <see cref="ScreenEntity.MaxSize"/>,
 /// and an axis scrolls only where its content overflows that or a span. It clips with a <see cref="ClipRect"/> of
 /// its own.
 /// <para>
@@ -23,7 +23,7 @@ namespace Capsule.UI;
 /// A <see cref="FocusNavigator"/> focus landing on an item inside by a direction, a
 /// <see cref="FocusNavigator.Focus"/> call, the start or a repair scrolls the item into view by the smallest scroll,
 /// within <see cref="ScreenEntity.Padding"/>. A pointer hover or click never scrolls. A scroll bar or a drag is
-/// the game's, written through <see cref="ScrollOffset"/>.
+/// the game's, written through <see cref="ContentOffset"/>.
 /// </para>
 /// </remarks>
 /// <example>
@@ -52,13 +52,13 @@ public class ScrollContainer : ScreenEntity
     /// start.
     /// </summary>
     /// <remarks>
-    /// A read clamps to zero and <see cref="MaxScrollOffset"/>. A write past the end shows the end, and one made
+    /// A read clamps to zero and <see cref="MaxContentOffset"/>. A write past the end shows the end, and one made
     /// before the content exists takes effect once it does. A change interpolates between steps as a
     /// position does.
     /// </remarks>
-    public Vector2 ScrollOffset
+    public Vector2 ContentOffset
     {
-        get => Vector2.Clamp(_offset, Vector2.Zero, MaxScrollOffset);
+        get => Vector2.Clamp(_offset, Vector2.Zero, MaxContentOffset);
 
         set
         {
@@ -79,7 +79,7 @@ public class ScrollContainer : ScreenEntity
     /// How far the content can scroll on each axis, in canvas pixels: how much of the tallest and widest
     /// visible child lies past the padded inside. Zero on an axis whose content fits.
     /// </summary>
-    public Vector2 MaxScrollOffset
+    public Vector2 MaxContentOffset
     {
         get
         {
@@ -174,7 +174,7 @@ public class ScrollContainer : ScreenEntity
 
         if (shift != Vector2.Zero && scale.X != 0f && scale.Y != 0f)
         {
-            ScrollOffset += shift / scale;
+            ContentOffset += shift / scale;
         }
     }
 
@@ -201,7 +201,7 @@ public class ScrollContainer : ScreenEntity
         // A write stores the clamped read. Skipping a yielded turn keeps an offset written past the end.
         if (delta != Vector2.Zero)
         {
-            ScrollOffset += delta;
+            ContentOffset += delta;
         }
     }
 

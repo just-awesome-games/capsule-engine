@@ -99,7 +99,7 @@ public sealed class EntityDebugPanelTests
             ],
             Rows(panel));
 
-        DebugPanelRow enabled = panel.Rows[13];
+        DebugPanelRow enabled = panel.Rows[14];
         Assert.Equal(DebugPanelRowKind.Toggle, enabled.Kind);
         Assert.False(enabled.On);
 
@@ -108,9 +108,9 @@ public sealed class EntityDebugPanelTests
 
         panel.Clear();
         entity.RunDebugPanel(panel);
-        Assert.True(panel.Rows[13].On);
+        Assert.True(panel.Rows[14].On);
 
-        panel.Rows[13].Activate!();
+        panel.Rows[14].Activate!();
         Assert.False(collider.Enabled);
     }
 
@@ -190,7 +190,7 @@ public sealed class EntityDebugPanelTests
             rows.AddRange([("Transform", transform), ("ZIndex", zIndex)]);
         }
 
-        rows.AddRange([("ScrollFactor", "(1, 1)"), ("Visible", null), ("Tint", "#ffffffff"), ("Flash", "0"), ("StepMode", "Inherit"), ("Remove", null)]);
+        rows.AddRange([("ScrollFactor", "(1, 1)"), ("ScrollOffset", "(0, 0)"), ("Visible", null), ("Tint", "#ffffffff"), ("Flash", "0"), ("StepMode", "Inherit"), ("Remove", null)]);
 
         return [.. rows];
     }

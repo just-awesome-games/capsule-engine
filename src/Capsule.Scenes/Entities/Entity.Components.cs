@@ -25,7 +25,7 @@ public partial class Entity
     /// <exception cref="InvalidOperationException">
     /// The component is already attached to an entity, or this entity refuses it. An entity refuses a
     /// component past its 65,535th, a second <see cref="Physics.KinematicBody2D"/>, a collider, body, tile-map collider or notifier
-    /// when its <see cref="ScrollFactor"/> is not one or anything in its ancestry is scaled, and a
+    /// when its <see cref="ScrollFactor"/> is not one, its <see cref="ScrollOffset"/> is not zero, or anything in its ancestry is scaled, and a
     /// component that cannot rotate when anything in its ancestry is rotated. Only a
     /// <see cref="Tiles.TileMap"/> whose palette names a layer takes one
     /// <see cref="Tiles.TileMapCollider2D"/>. A refused component stays unattached, as does one whose own
@@ -55,7 +55,7 @@ public partial class Entity
         }
 
         TransformSupport supports = component.Supports;
-        if ((supports & TransformSupport.Scroll) == 0 && ScrollFactor != Vector2.One)
+        if ((supports & TransformSupport.Scroll) == 0 && Scrolled)
         {
             throw Unscrollable(component);
         }

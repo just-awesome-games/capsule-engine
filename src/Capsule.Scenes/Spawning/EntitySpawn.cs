@@ -44,6 +44,9 @@ public readonly record struct EntitySpawn(Vector2 Position)
     /// <summary>The scroll factor, or null to keep the entity's own.</summary>
     public Vector2? ScrollFactor { get; init; }
 
+    /// <summary>The <see cref="Entity.ScrollOffset"/>, or null to keep the entity's own.</summary>
+    public Vector2? ScrollOffset { get; init; }
+
     /// <summary>The <see cref="Entity.Tint"/>, or null to keep the entity's own.</summary>
     public ColorRgba? Tint { get; init; }
 

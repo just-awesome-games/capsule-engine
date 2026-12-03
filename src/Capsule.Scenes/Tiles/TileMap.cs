@@ -14,7 +14,8 @@ namespace Capsule.Tiles;
 /// Writing <see cref="Entity.Position"/>, <see cref="Entity.Rotation"/> or <see cref="Entity.Scale"/>
 /// throws, and the map takes no <see cref="Entity.Parent"/>. Its own children's local values are world
 /// values. Every tile draws in the map's own <see cref="Entity.ZIndex"/> band and follows its
-/// <see cref="Entity.ScrollFactor"/>. A map whose grid has no texture draws nothing and adds no draw
+/// <see cref="Entity.ScrollFactor"/> and <see cref="Entity.ScrollOffset"/>, which moves the drawn map where its
+/// position cannot. A map whose grid has no texture draws nothing and adds no draw
 /// work. The map collides only through a <see cref="TileMapCollider2D"/> added to it.
 /// <para>
 /// The map shares its grid's cells, and an edit copies only the blocks of 16 by 16 tiles it changes. The
@@ -93,7 +94,7 @@ public class TileMap : Entity
 
     /// <summary>
     /// Whether the map is built with a <see cref="TileMapCollider2D"/>, false by default. The palette must then
-    /// name a layer, and the map's scroll factor stay one.
+    /// name a layer, the map's scroll factor stay one and its scroll offset zero.
     /// </summary>
     /// <remarks>Code finds the collider as the map's component, through <c>TryGet</c>.</remarks>
     [Authorable]

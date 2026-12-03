@@ -218,6 +218,19 @@ internal static partial class SceneFixtures
         scene.Camera.ViewportSize = size;
     }
 
+    /// <summary>Draws <paramref name="entity"/> apart from its authored place, by a scroll offset or else a scroll factor.</summary>
+    internal static void Scroll(Entity entity, bool byOffset)
+    {
+        if (byOffset)
+        {
+            entity.ScrollOffset = new Vector2(0f, -64f);
+        }
+        else
+        {
+            entity.ScrollFactor = new Vector2(0.5f, 1f);
+        }
+    }
+
     /// <summary>The same as a scene hook, spanning <see cref="Viewport"/> unless given a size.</summary>
     internal static Action<Scene> Opens(Vector2 center, Vector2? size = null) =>
         scene => Open(scene, center, size ?? Viewport);

@@ -109,25 +109,34 @@ public sealed class EntityTransformTests
         Assert.Equal(2f * radius, bounds.Size.X, 1e-3f);
     }
 
-    [Fact]
-    public void AScrollFactor_IsTheRootsAlone()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScrollFactorOrOffset_IsTheRootsAlone(bool byOffset)
     {
-        Node root = new(Vector2.Zero) { ScrollFactor = new Vector2(0.5f, 0.5f) };
+        Node root = new(Vector2.Zero);
+        SceneFixtures.Scroll(root, byOffset);
         Entity child = new(root);
 
-        Assert.Equal(new Vector2(0.5f, 0.5f), child.ScrollFactor);
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => child.ScrollFactor = new Vector2(0.25f, 1f));
-        Assert.Contains("Set the scroll factor on the root", refused.Message, StringComparison.Ordinal);
+        Assert.Equal((root.ScrollFactor, root.ScrollOffset), (child.ScrollFactor, child.ScrollOffset));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(child, byOffset));
+        Assert.Contains(byOffset ? "Set the scroll offset on the root" : "Set the scroll factor on the root", refused.Message, StringComparison.Ordinal);
 
-        // A child that collides cannot sit under a scrolled root, from either side.
+        // A child that collides cannot sit under a scrolled root, from either side, and a scrolled root takes no parent.
         Node collides = new(Vector2.Zero);
         collides.Add(new BoxCollider2D(new Vector2(4f, 4f)));
         Assert.Throws<InvalidOperationException>(() => collides.Parent = root);
         Assert.Throws<InvalidOperationException>(() => child.Add(new BoxCollider2D(new Vector2(4f, 4f))));
 
         Node plain = new(Vector2.Zero);
+        Assert.Throws<InvalidOperationException>(() => root.Parent = plain);
+
+        // The child carries none of its own, and moves from under the scrolled root to a plain parent directly.
+        child.Parent = plain;
+        Assert.Equal((Vector2.One, Vector2.Zero), (child.ScrollFactor, child.ScrollOffset));
+        child.Parent = root;
         collides.Parent = plain;
-        Assert.Throws<InvalidOperationException>(() => plain.ScrollFactor = new Vector2(0.5f, 0.5f));
+        Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(plain, byOffset));
     }
 
     [Fact]

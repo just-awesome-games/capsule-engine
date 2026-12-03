@@ -172,6 +172,11 @@ internal sealed class SceneDocumentJson
             WritePair(writer, SceneDocumentKeys.Entry.ScrollFactor, factor);
         }
 
+        if (spawn.ScrollOffset is { } offset)
+        {
+            WritePair(writer, SceneDocumentKeys.Entry.ScrollOffset, offset);
+        }
+
         if (spawn.Tint is { } tint)
         {
             writer.WriteString(SceneDocumentKeys.Entry.Tint, Hex(tint));
@@ -216,6 +221,7 @@ internal sealed class SceneDocumentJson
                 Scale = Pair(entry.Scale, i, SceneDocumentKeys.Entry.Scale) ?? Vector2.One,
                 ZIndex = entry.ZIndex,
                 ScrollFactor = Pair(entry.ScrollFactor, i, SceneDocumentKeys.Entry.ScrollFactor),
+                ScrollOffset = Pair(entry.ScrollOffset, i, SceneDocumentKeys.Entry.ScrollOffset),
                 Tint = Color(entry.Tint, i),
                 Unlit = entry.Unlit,
             };
@@ -397,6 +403,11 @@ internal sealed class SceneEntryJson
     [Description("How far the entry moves with the camera, as [x, y], both finite. Absent keeps the factor the entity's class sets.")]
     [SchemaLength(2, 2)]
     public float[]? ScrollFactor { get; set; }
+
+    [JsonPropertyName(SceneDocumentKeys.Entry.ScrollOffset)]
+    [Description("How far the entry's drawing moves after its scroll factor, in world units, as [x, y], both finite. Absent keeps the offset the entity's class sets.")]
+    [SchemaLength(2, 2)]
+    public float[]? ScrollOffset { get; set; }
 
     [JsonPropertyName(SceneDocumentKeys.Entry.Tint)]
     [Description("The colour multiplied into everything the entry draws, alpha included, as \"#rrggbb\" or \"#rrggbbaa\" with the alpha last. Absent keeps the tint the entity's class sets.")]

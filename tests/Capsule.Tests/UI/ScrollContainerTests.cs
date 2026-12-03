@@ -23,20 +23,20 @@ public sealed class ScrollContainerTests
     {
         Rig rig = new();
 
-        Assert.Equal(new Vector2(0f, 26f), rig.Frame.MaxScrollOffset);
+        Assert.Equal(new Vector2(0f, 26f), rig.Frame.MaxContentOffset);
 
         rig.Rows.Size = new Vector2(30f, 0f);
-        Assert.Equal(new Vector2(10f, 26f), rig.Frame.MaxScrollOffset);
+        Assert.Equal(new Vector2(10f, 26f), rig.Frame.MaxContentOffset);
 
-        rig.Frame.ScrollOffset = new Vector2(50f, 100f);
-        Assert.Equal(new Vector2(10f, 26f), rig.Frame.ScrollOffset);
+        rig.Frame.ContentOffset = new Vector2(50f, 100f);
+        Assert.Equal(new Vector2(10f, 26f), rig.Frame.ContentOffset);
         Assert.Equal(new Vector2(-10f, -23f), rig.Items[0].Bounds.Position);
 
         rig.Items[5].Entity!.Visible = false;
         rig.Items[4].Entity!.Visible = false;
         rig.Rows.Size = Vector2.Zero;
 
-        Assert.Equal(new Vector2(0f, 6f), rig.Frame.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 6f), rig.Frame.ContentOffset);
         Assert.Equal(-3f, rig.Items[0].Bounds.Top);
     }
 
@@ -48,27 +48,27 @@ public sealed class ScrollContainerTests
 
         Press(menu, Key.Down);
         Press(menu, Key.Down);
-        Assert.Equal(0f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(0f, rig.Frame.ContentOffset.Y);
 
         Press(menu, Key.Down);
-        Assert.Equal(6f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(6f, rig.Frame.ContentOffset.Y);
         Assert.Equal(PaddedBottom, rig.Items[3].Bounds.Bottom);
 
         Press(menu, Key.Down);
-        Assert.Equal(16f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(16f, rig.Frame.ContentOffset.Y);
 
         Press(menu, Key.Up);
         Press(menu, Key.Up);
         Press(menu, Key.Up);
         Assert.Equal(1, menu.FocusedIndex);
         Assert.Equal(PaddedTop, rig.Items[1].Bounds.Top);
-        Assert.Equal(10f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(10f, rig.Frame.ContentOffset.Y);
 
         // Row 4 reaches past the padded inside into the clip's last three pixels, and a mouse landing
         // there focuses it without moving anything.
         menu.Pointer(new Vector2(10f, 39f)).Rest();
         Assert.Equal(4, menu.FocusedIndex);
-        Assert.Equal(10f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(10f, rig.Frame.ContentOffset.Y);
     }
 
     [Fact]
@@ -78,15 +78,15 @@ public sealed class ScrollContainerTests
         using Menu menu = rig.Menu.Open();
 
         menu.FocusOn(5);
-        Assert.Equal(26f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(26f, rig.Frame.ContentOffset.Y);
         Assert.Equal(PaddedBottom, rig.Items[5].Bounds.Bottom);
 
         Nested nested = new(outerHeight: 15f);
         using Menu stacked = nested.Menu.Open();
 
         stacked.FocusOn(5);
-        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ScrollOffset);
-        Assert.Equal(new Vector2(0f, 5f), nested.Outer.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ContentOffset);
+        Assert.Equal(new Vector2(0f, 5f), nested.Outer.ContentOffset);
         Assert.Equal(15f, nested.Items[5].Bounds.Bottom);
     }
 
@@ -98,21 +98,21 @@ public sealed class ScrollContainerTests
         Vector2 over = new(10f, 20f);
 
         menu.Pointer(over).Wheel(-4f);
-        Assert.Equal(17f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(17f, rig.Frame.ContentOffset.Y);
 
         rig.Frame.WheelStep = 5f;
         menu.Wheel(1f);
-        Assert.Equal(12f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(12f, rig.Frame.ContentOffset.Y);
 
         menu.Wheel(-0.5f);
-        Assert.Equal(14.5f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(14.5f, rig.Frame.ContentOffset.Y);
 
         menu.Pointer(new Vector2(100f, 20f)).Wheel(-4f);
-        Assert.Equal(14.5f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(14.5f, rig.Frame.ContentOffset.Y);
 
         rig.Frame.Visible = false;
         menu.Pointer(over).Wheel(-4f);
-        Assert.Equal(14.5f, rig.Frame.ScrollOffset.Y);
+        Assert.Equal(14.5f, rig.Frame.ContentOffset.Y);
     }
 
     [Fact]
@@ -125,11 +125,11 @@ public sealed class ScrollContainerTests
 
         menu.Pointer(new Vector2(10f, 5f)).Wheel(-1f);
         Assert.Equal(["adjusted 0 -1"], menu.Log);
-        Assert.Equal(Vector2.Zero, rig.Frame.ScrollOffset);
+        Assert.Equal(Vector2.Zero, rig.Frame.ContentOffset);
 
         menu.Wheel(new Vector2(1f, 0f));
         Assert.Empty(menu.Log);
-        Assert.Equal(new Vector2(2.5f, 0f), rig.Frame.ScrollOffset);
+        Assert.Equal(new Vector2(2.5f, 0f), rig.Frame.ContentOffset);
     }
 
     [Fact]
@@ -139,16 +139,16 @@ public sealed class ScrollContainerTests
         using Menu menu = nested.Menu.Open();
 
         menu.Pointer(new Vector2(10f, 10f)).Wheel(-2f);
-        Assert.Equal(new Vector2(0f, 5f), nested.Inner.ScrollOffset);
-        Assert.Equal(Vector2.Zero, nested.Outer.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 5f), nested.Inner.ContentOffset);
+        Assert.Equal(Vector2.Zero, nested.Outer.ContentOffset);
 
         menu.Wheel(-100f);
-        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ScrollOffset);
-        Assert.Equal(Vector2.Zero, nested.Outer.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ContentOffset);
+        Assert.Equal(Vector2.Zero, nested.Outer.ContentOffset);
 
         menu.Pointer(new Vector2(10f, 30f)).Wheel(-1f);
-        Assert.Equal(new Vector2(0f, 5f), nested.Outer.ScrollOffset);
-        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 5f), nested.Outer.ContentOffset);
+        Assert.Equal(new Vector2(0f, 40f), nested.Inner.ContentOffset);
     }
 
     [Fact]
@@ -156,13 +156,13 @@ public sealed class ScrollContainerTests
     {
         Nested nested = new(outerHeight: 40f);
         using Menu menu = nested.Menu.Open();
-        nested.Outer.ScrollOffset = new Vector2(0f, 100f);
+        nested.Outer.ContentOffset = new Vector2(0f, 100f);
 
         menu.Pointer(new Vector2(10f, 5f)).Wheel(-1f);
         nested.Outer.Size = new Vector2(20f, 20f);
         nested.Outer.MaxSize = new Vector2(20f, 20f);
 
-        Assert.Equal(new Vector2(0f, 30f), nested.Outer.ScrollOffset);
+        Assert.Equal(new Vector2(0f, 30f), nested.Outer.ContentOffset);
     }
 
     [Fact]

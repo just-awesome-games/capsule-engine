@@ -176,7 +176,7 @@ public abstract class Component
     }
 
     // Which parts of its entity's transform this component supports. Position alone means the component
-    // follows world position and answers in authored space. It rejects a scroll factor and any turn or
+    // follows world position and answers in authored space. It rejects a scroll factor or offset and any turn or
     // scale up the ancestry. Scale means it can be resized and scrolled but not turned, and Full accepts
     // everything.
     // The entity throws on whichever comes second, the transform write or the attach.
@@ -325,7 +325,7 @@ public abstract class Component
 }
 
 // The parts of an entity's transform a component can sit under. Every component follows Position.
-// Resize accepts a scale up the ancestry and Scroll a scroll factor other than one.
+// Resize accepts a scale up the ancestry and Scroll a scroll factor other than one or an offset other than zero.
 [Flags]
 internal enum TransformSupport
 {

@@ -61,6 +61,7 @@ public partial class Entity
     // Whether a renderer here may be at rest. Whatever moves the entity or changes how it shows wakes them.
     private bool _holdsRest;
     private Vector2 _scrollFactor = Vector2.One;
+    private Vector2 _scrollOffset;
 
     // The name the game or its scene document asked for, null for the type name. Name spells a numbered one
     // on each read, and a find by name compares this one without allocating.
@@ -297,8 +298,8 @@ public partial class Entity
 
     /// <summary>
     /// Places the entity from a document placement or a spawn built in code. The position,
-    /// <see cref="Rotation"/>, <see cref="Name"/>, <see cref="ZIndex"/>, <see cref="ScrollFactor"/>, <see cref="Tint"/>,
-    /// <see cref="Unlit"/> and every <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass
+    /// <see cref="Rotation"/>, <see cref="Name"/>, <see cref="ZIndex"/>, <see cref="ScrollFactor"/>, <see cref="ScrollOffset"/>,
+    /// <see cref="Tint"/>, <see cref="Unlit"/> and every <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass
     /// constructor body runs, and writes in that body override them.
     /// </summary>
     /// <remarks>
@@ -308,7 +309,7 @@ public partial class Entity
     /// only what can turn, it sets <c>Rotation = 0</c> first and reads <see cref="EntitySpawn.Rotation"/>
     /// itself.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The scroll factor is not one on an entity that refuses one.</exception>
+    /// <exception cref="InvalidOperationException">The scroll factor is not one, or the scroll offset not zero, on an entity that refuses one.</exception>
     protected Entity(EntitySpawn spawn)
         : this(spawn.Position)
     {
@@ -327,6 +328,11 @@ public partial class Entity
         if (spawn.ScrollFactor is { } factor)
         {
             ScrollFactor = factor;
+        }
+
+        if (spawn.ScrollOffset is { } offset)
+        {
+            ScrollOffset = offset;
         }
 
         if (spawn.Tint is { } tint)
@@ -356,7 +362,8 @@ public partial class Entity
     /// </code>
     /// </example>
     /// <exception cref="InvalidOperationException">
-    /// The new ancestry makes a cycle, or holds a scroll factor, turn or scale a component in this subtree refuses.
+    /// The new ancestry makes a cycle, or holds a scroll factor, scroll offset, turn or scale a component in this
+    /// subtree refuses. A root carrying its own scroll factor or offset takes no parent.
     /// For an entity in or joining a scene, the parent is outside that scene or being removed, or the entity cannot
     /// keep its world transform under it. The write is also refused during a draw, once this entity is being
     /// removed, while an ancestor waits to join a scene, and under a parent a scene holds while this entity is
@@ -451,19 +458,7 @@ public partial class Entity
 
             if (value != Vector2.One)
             {
-                if (_parent is not null)
-                {
-                    throw new InvalidOperationException(
-                        $"A {GetType().Name} has a parent and scrolls with its root. Set the scroll factor on the root.");
-                }
-
-                if (Space == RenderSpace.Screen)
-                {
-                    throw new InvalidOperationException(
-                        $"A {GetType().Name} is on the screen layer and cannot carry a scroll factor. Leave the factor at one.");
-                }
-
-                RequireScrollable();
+                RequireScrolledRoot("scroll factor", "Leave the factor at one.");
             }
 
             if (value != _scrollFactor)
@@ -474,6 +469,53 @@ public partial class Entity
             _scrollFactor = value;
         }
     }
+
+    /// <summary>
+    /// Moves where this root's subtree draws, in world units, after the <see cref="ScrollFactor"/>,
+    /// defaulting to zero.
+    /// </summary>
+    /// <remarks>
+    /// The offset affects drawing only. Position, colliders and bounds stay in authored space. A positive
+    /// offset moves the drawing as the same change of <see cref="Position"/> would, and a write cuts to the
+    /// new place without interpolating. Move an ordinary root by its <see cref="Position"/>. The offset is for
+    /// a root that cannot move, such as a <see cref="Tiles.TileMap"/>.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// north.ScrollFactor = new Vector2(0.5f, 0.5f);
+    /// north.ScrollOffset = new Vector2(0f, -64f);
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">
+    /// A non-zero offset is refused wherever a <see cref="ScrollFactor"/> other than one is.
+    /// </exception>
+    public Vector2 ScrollOffset
+    {
+        get => _root._scrollOffset;
+
+        set
+        {
+            if (!float.IsFinite(value.X) || !float.IsFinite(value.Y))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A scroll offset must be finite on both axes.");
+            }
+
+            if (value != Vector2.Zero)
+            {
+                RequireScrolledRoot("scroll offset", "Leave the offset at zero.");
+            }
+
+            if (value != _scrollOffset)
+            {
+                WakeTree();
+            }
+
+            _scrollOffset = value;
+        }
+    }
+
+    // Whether the subtree draws apart from its authored place, by its root's scroll factor or offset.
+    internal bool Scrolled => _root._scrollFactor != Vector2.One || _root._scrollOffset != Vector2.Zero;
 
     /// <summary>The scene holding this entity, or the one it is leaving while its removal hooks run.</summary>
     /// <exception cref="InvalidOperationException">The entity is in no scene and is not running its removal hooks.</exception>
@@ -652,7 +694,7 @@ public partial class Entity
     /// <summary>
     /// Fills this entity's panel section. The engine writes <see cref="Parent"/>,
     /// <see cref="Transform"/>, <see cref="WorldTransform"/>, <see cref="ZIndex"/>,
-    /// <see cref="ScrollFactor"/>, <see cref="Visible"/>, <see cref="Tint"/>, <see cref="Flash"/>,
+    /// <see cref="ScrollFactor"/>, <see cref="ScrollOffset"/>, <see cref="Visible"/>, <see cref="Tint"/>, <see cref="Flash"/>,
     /// <see cref="StepMode"/> and <c>Remove</c> before this call.
     /// </summary>
     /// <remarks>Components fill their sections after.</remarks>
@@ -1000,6 +1042,7 @@ public partial class Entity
         }
 
         panel.Field("ScrollFactor", ScrollFactor);
+        panel.Field("ScrollOffset", ScrollOffset);
         panel.Toggle("Visible", Visible, value => Visible = value);
         panel.Field("Tint", Tint);
         panel.Field("Flash", Flash);

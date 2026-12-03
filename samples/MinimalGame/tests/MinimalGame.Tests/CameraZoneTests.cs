@@ -5,6 +5,7 @@ using Capsule.Generated;
 using Capsule.Input;
 using Capsule.Rendering;
 using Capsule.Scenes;
+using Capsule.Tiles;
 using MinimalGame.Game;
 using MinimalGame.Game.Entities;
 
@@ -15,6 +16,9 @@ public sealed class CameraZoneTests
 {
     // Four seconds, well past any slide these tests wait on.
     private const int StepBudget = 240;
+
+    // The scroll offset a test backdrop map is authored with, before any zone shifts it.
+    private static readonly Vector2 AuthoredOffset = new(8f, -4f);
 
     // Leaving one camera zone for an overlapping one hands the bounds to the zone still held. Leaving
     // that one too brings back the bounds held before the first.
@@ -87,8 +91,44 @@ public sealed class CameraZoneTests
         Assert.Null(Record.Exception(room.Dispose));
     }
 
-    // A room of bare floor with the player standing at its west end and the camera zones placed.
-    private static SimulationHost ZonedRoom(Rect[] zones)
+    // The room's zone draws the backdrop map shifted while the player is in it, and back in place once the player
+    // leaves, while the map stays anchored where it was authored.
+    [Fact]
+    public void TheRoomsCameraZone_ShiftsTheBackdropWhileThePlayerIsInIt()
+    {
+        using SimulationHost room = RoomFixture.Simulate();
+        TileMap backdrop = Assert.IsType<TileMap>(room.Scene.FindSingle<CameraZone>().Backdrop);
+        Assert.Equal("backdrop", backdrop.Name);
+
+        RoomFixture.StandAt(room, 400f);
+        Assert.Equal((new Vector2(0f, 16f), Vector2.Zero), (backdrop.ScrollOffset, backdrop.Position));
+
+        RoomFixture.StandAt(room, 200f);
+        Assert.Equal(Vector2.Zero, backdrop.ScrollOffset);
+    }
+
+    // Leaving a zone that shifts a backdrop into an overlapping one that does not puts the backdrop back where its
+    // document placed it once no zone the player stands in shifts it. The shift adds to the authored offset.
+    [Fact]
+    public void LeavingABackdropZoneIntoAnotherZone_PutsTheBackdropBackAtItsAuthoredOffset()
+    {
+        Rect zoneA = Rect.FromEdges(160f, 0f, 400f, 192f);
+        Rect zoneB = Rect.FromEdges(320f, 0f, 560f, 192f);
+        using SimulationHost room = ZonedRoom([zoneA, zoneB], firstShiftsBackdrop: true);
+        TileMap backdrop = Assert.IsType<TileMap>(room.Scene.FindFirst<CameraZone>(zone => zone.Backdrop is not null)?.Backdrop);
+        Assert.Equal(AuthoredOffset, backdrop.ScrollOffset);
+
+        RoomFixture.StandAt(room, 200f);
+        Assert.Equal(AuthoredOffset + new Vector2(0f, 16f), backdrop.ScrollOffset);
+        RoomFixture.StandAt(room, 360f);
+        Assert.Equal(AuthoredOffset + new Vector2(0f, 16f), backdrop.ScrollOffset);
+        RoomFixture.StandAt(room, 480f);
+        Assert.Equal(AuthoredOffset, backdrop.ScrollOffset);
+    }
+
+    // A room of bare floor with the player standing at its west end and the camera zones placed. The first zone
+    // may shift a backdrop map, authored at AuthoredOffset, by (0, 16).
+    private static SimulationHost ZonedRoom(Rect[] zones, bool firstShiftsBackdrop = false)
     {
         const int Wide = 40;
         const int High = 12;
@@ -107,15 +147,28 @@ public sealed class CameraZoneTests
                 collider = true,
             }));
 
-        SceneDocumentEntry Zone(Rect area) => new(
+        SceneDocumentEntry Zone(Rect area, bool shifts) => new(
             "camera-zone",
             new EntitySpawn(area.Position),
-            JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y } }));
+            shifts
+                ? JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y }, backdrop = 1, backdropShift = new[] { 0f, 16f } })
+                : JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y } }));
 
         List<SceneDocumentEntry> entries = [floor, new SceneDocumentEntry("player", new EntitySpawn(new Vector2(32f, RoomFixture.FloorTop - 8f)))];
-        foreach (Rect zone in zones)
+        if (firstShiftsBackdrop)
         {
-            entries.Add(Zone(zone));
+            entries.Add(new SceneDocumentEntry(
+                "tile-map",
+                new EntitySpawn(Vector2.Zero) { ScrollOffset = AuthoredOffset },
+                JsonSerializer.SerializeToElement(new { tileSize = 16, width = 1, height = 1, tileTypes = new object[] { new { name = "empty" } }, tiles = new[] { 0 } }))
+            {
+                Id = 1,
+            });
+        }
+
+        for (int index = 0; index < zones.Length; index++)
+        {
+            entries.Add(Zone(zones[index], firstShiftsBackdrop && index == 0));
         }
 
         SceneDocument document = new(

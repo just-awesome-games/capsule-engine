@@ -12,7 +12,7 @@ namespace Capsule.Tiles;
 /// is in a scene. Each cell collides on its tile type's layer, as its shape, one-way or solid-sided as
 /// the palette entry says. Bodies
 /// report the tiles they touch, and the grid raises no contacts of its own. The map keeps a
-/// <see cref="Entity.ScrollFactor"/> of one while the component is attached. A map holds at most
+/// <see cref="Entity.ScrollFactor"/> of one and an <see cref="Entity.ScrollOffset"/> of zero while the component is attached. A map holds at most
 /// one, and a map whose palette names no layer refuses it.
 /// <para>
 /// An edge a solid neighbour lies flush against is no surface. A run of tiles reads as one floor, and a

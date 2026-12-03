@@ -17,8 +17,8 @@ namespace Capsule.Rendering;
 /// <param name="Fit">How <see cref="Size"/> answers an output of a different aspect ratio.</param>
 /// <param name="Bounds">The world rect the visible region is confined to, or null to leave it free.</param>
 /// <param name="ScrollCenter">
-/// The centre a scroll factor moves nothing at. An entity with a factor of <c>f</c> is drawn as if
-/// by this view centred at <c>ScrollCenter + (Centre - ScrollCenter) * f</c>, where the centre is
+/// The centre a scroll factor moves nothing at. An entity with a factor of <c>f</c> and an offset of <c>o</c> is
+/// drawn as if by this view centred at <c>ScrollCenter + (Centre - ScrollCenter) * f - o</c>, where the centre is
 /// that of the world rect the frame places.
 /// </param>
 public readonly record struct CameraView(
@@ -172,13 +172,14 @@ public readonly record struct CameraView(
     // [Kmin + s'/2, Kmax - s'/2]. The layer's rect is s' wide about C + (c - C) f, where C is
     // ScrollCenter. Mapping the two ends of SweptBounds by f and widening each side by
     // s max(0, 1 - |f|) / 2 covers it for every s' and either sign of f. That range is never narrower
-    // than s. A view of the cull size centred s/2 inside each end sweeps exactly it.
-    internal CameraView ScrolledBy(Vector2 factor)
+    // than s. A view of the cull size centred s/2 inside each end sweeps exactly it. An offset moves the drawing
+    // forward and the view back by the same amount.
+    internal CameraView ScrolledBy(Vector2 factor, Vector2 offset)
     {
         Rect swept = SweptBounds;
         Vector2 span = CullSpan();
-        Vector2 near = ScrollCenter + ((new Vector2(swept.Left, swept.Top) - ScrollCenter) * factor);
-        Vector2 far = ScrollCenter + ((new Vector2(swept.Right, swept.Bottom) - ScrollCenter) * factor);
+        Vector2 near = ScrollCenter + ((new Vector2(swept.Left, swept.Top) - ScrollCenter) * factor) - offset;
+        Vector2 far = ScrollCenter + ((new Vector2(swept.Right, swept.Bottom) - ScrollCenter) * factor) - offset;
         Vector2 margin = span * Vector2.Max(Vector2.Zero, Vector2.One - Vector2.Abs(factor)) / 2f;
         Vector2 half = span / 2f;
 

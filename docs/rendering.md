@@ -14,7 +14,7 @@ maps and lights. What a game's world looks like is the game's.
 | Hiding, fading or flashing | `Visible`, `Tint` and `Flash` on `Entity`, `Visible` and `Color` on a renderer |
 | What draws over what | `ZIndex`, `Scene.YSort`, and `ScreenEntity` for the screen layer |
 | An interface panel the world draws over | `ScreenEntity.SortsWithWorld` |
-| A layer that scrolls slower than the world | `Entity.ScrollFactor` |
+| A layer that scrolls slower than the world | `Entity.ScrollFactor`, and `Entity.ScrollOffset` to shift one that cannot move |
 | Light in a dark scene | `Scene.Ambient`, `PointLight`, `PolygonLight`, `ParticleEmitter.Light`, `Entity.Unlit` and `Scene.Unlit` |
 | A reaction to coming on screen | `VisibleOnScreenNotifier2D` |
 | The next frame built while the GPU draws the last | `EngineBuilder.WithFramesInFlight` |
@@ -157,8 +157,15 @@ ZIndex = -10;
 Add(new SpriteRenderer(Hills) { Tiling = new Vector2(float.PositiveInfinity, 0f) });
 ```
 
-A document may author the factor instead, as `scrollFactor` on an entry. A component that answers at the
-authored position, such as a collider or a `VisibleOnScreenNotifier2D`, refuses a factor other than one.
+`ScrollOffset` moves where the root's subtree draws, in world units, after the factor. It is for a root
+that cannot move, such as a `TileMap`. Move any other root by its `Position`. A write cuts to the new
+place. The entity draws as if by a camera centred at
+`ScrollCenter + (Centre - ScrollCenter) * ScrollFactor - ScrollOffset`. `Camera.CanvasToWorld` with a
+factor answers before the offset, and the caller subtracts it.
+
+A document may author either instead, as `scrollFactor` and `scrollOffset` on an entry. Both are for a root
+on the world layer. A component that answers at the authored position, such as a collider or a
+`VisibleOnScreenNotifier2D`, refuses a factor other than one and an offset other than zero.
 
 ## Particles
 

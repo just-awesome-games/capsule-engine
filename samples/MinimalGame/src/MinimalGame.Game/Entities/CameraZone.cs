@@ -5,7 +5,10 @@ namespace MinimalGame.Game.Entities;
 /// the bounds held before the first zone when the player leaves every zone. The view slides in on a set
 /// curve and eases back out on the camera's own chase.
 /// </summary>
-/// <remarks>The first slide-in takes control from the player until the view lands.</remarks>
+/// <remarks>
+/// The first slide-in takes control from the player until the view lands. A zone may also shift a backdrop for
+/// its area.
+/// </remarks>
 public sealed class CameraZone : Entity
 {
     private static readonly BoundsTransition SlideIn = BoundsTransition.Eased(0.5f, Ease.InOutSine);
@@ -21,9 +24,23 @@ public sealed class CameraZone : Entity
     private bool _framed;
     private Player? _held;
 
+    // The backdrop's offset before any zone shifts it, which it returns to once no zone the player stands in does.
+    private Vector2 _authoredOffset;
+
     /// <summary>The area's width and height in world units.</summary>
     [Authorable(Required = true)]
     public Vector2 Size { get; private set; }
+
+    /// <summary>The backdrop drawn moved by <see cref="BackdropShift"/> while the player is in this zone, or null for none.</summary>
+    [Authorable]
+    public TileMap? Backdrop { get; set; }
+
+    /// <summary>
+    /// How far <see cref="Backdrop"/> draws from where its document places it while the player is in this zone, in
+    /// world units.
+    /// </summary>
+    [Authorable]
+    public Vector2 BackdropShift { get; private set; }
 
     /// <param name="spawn">The area's top-left corner.</param>
     public CameraZone(EntitySpawn spawn)
@@ -42,6 +59,7 @@ public sealed class CameraZone : Entity
         _outside = Scene.FindFirst<CameraZone>(zone => zone._holdsPlayer || zone._left) is { } held ? held._outside : Scene.Camera.Bounds;
         _holdsPlayer = true;
         Scene.Camera.SetBounds(new Rect(Position, Size), SlideIn);
+        Backdrop?.ScrollOffset = _authoredOffset + BackdropShift;
 
         if (!_framed)
         {
@@ -58,6 +76,9 @@ public sealed class CameraZone : Entity
         _holdsPlayer = false;
         _left = true;
     }
+
+    // A placed backdrop is resolved by the time the zone starts, and no zone has shifted it yet.
+    protected override void OnStart() => _authoredOffset = Backdrop?.ScrollOffset ?? Vector2.Zero;
 
     // Leaving into a zone the player still stands in hands the bounds to that zone, and leaving every zone
     // brings back the bounds held before the first. Contacts settle one collider at a time. The hand-back
@@ -79,10 +100,30 @@ public sealed class CameraZone : Entity
         if (Scene.FindFirst<CameraZone>(zone => zone._holdsPlayer) is { } held)
         {
             Scene.Camera.SetBounds(new Rect(held.Position, held.Size), SlideIn);
+            held.Backdrop?.ScrollOffset = held._authoredOffset + held.BackdropShift;
         }
         else
         {
             Scene.Camera.Bounds = _outside;
         }
+
+        if (Backdrop is { } backdrop && !HeldZoneShifts(backdrop))
+        {
+            backdrop.ScrollOffset = _authoredOffset;
+        }
+    }
+
+    // Whether a zone the player stands in shifts backdrop. A loop, where a capturing match would allocate each call.
+    private bool HeldZoneShifts(TileMap backdrop)
+    {
+        foreach (CameraZone zone in Scene.FindAll<CameraZone>())
+        {
+            if (zone._holdsPlayer && ReferenceEquals(zone.Backdrop, backdrop))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

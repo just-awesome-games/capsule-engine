@@ -170,11 +170,11 @@ public sealed class FitTests
 
         using SimulationHost run = Run(outer);
 
-        Assert.Equal((new Vector2(30f, 15f), Vector2.Zero), (frame.Bounds.Size, list.MaxScrollOffset));
+        Assert.Equal((new Vector2(30f, 15f), Vector2.Zero), (frame.Bounds.Size, list.MaxContentOffset));
 
         row.Size = new Vector2(40f, 50f);
 
-        Assert.Equal((new Vector2(40f, 20f), new Vector2(0f, 30f)), (frame.Bounds.Size, list.MaxScrollOffset));
+        Assert.Equal((new Vector2(40f, 20f), new Vector2(0f, 30f)), (frame.Bounds.Size, list.MaxContentOffset));
     }
 
     private static SimulationHost Run(params ReadOnlySpan<Entity> roots) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, roots);

@@ -32,8 +32,9 @@ internal sealed class SceneDrawing
     private readonly RestGrid _rests = new();
     private readonly List<Renderer> _returning = [];
 
-    // The scroll factors renderers have gone to rest under, which each names by its place here. A scene
-    // scrolls a handful of layers. Past a byte's worth, a renderer under a new factor does not rest.
+    // The scroll factors renderers have gone to rest under, which each names by its place here. One under a
+    // scroll offset rests under its factor with its reach moved by the offset, and an offset write wakes it.
+    // A scene scrolls a handful of layers. Past a byte's worth, a renderer under a new factor does not rest.
     private readonly List<Vector2> _restFactors = new(16);
     private List<Renderer> _renderers = [];
     private List<DrawKey> _keys = [];
@@ -122,14 +123,14 @@ internal sealed class SceneDrawing
                     continue;
                 }
 
-                // The only place the render space, draw order, scroll factor, tint, flash, lighting and material
+                // The only place the render space, draw order, scroll factor and offset, tint, flash, lighting and material
                 // are chosen.
                 Entity entity = renderer.Entity!;
                 if (entity.TryGetDrawStyle(out ColorRgba tint, out ColorRgba flash, out bool unlit))
                 {
                     view.Space = entity.Space;
                     view.SortsWithWorld = entity.InWorldOrder;
-                    view.ScrollFactor = entity.ScrollFactor;
+                    view.Scroll(entity.ScrollFactor, entity.ScrollOffset);
                     view.Unlit = unlit || unlitWorld;
                     view.SetStyle(tint, flash);
                     view.Material = renderer.Material ?? entity.Material;
@@ -185,7 +186,7 @@ internal sealed class SceneDrawing
             view.OpenOffer(open: false);
             view.Space = RenderSpace.World;
             view.SortsWithWorld = false;
-            view.ScrollFactor = Vector2.One;
+            view.Scroll(Vector2.One, Vector2.Zero);
             view.Unlit = false;
             view.SetStyle(ColorRgba.White, default);
             view.Material = null;
@@ -213,7 +214,8 @@ internal sealed class SceneDrawing
         if (view.TryCloseOffer(stores, out Rect reach) && entity.Space == RenderSpace.World
             && LayerOf(entity.ScrollFactor, _restFactors) is var layer and >= 0)
         {
-            _rests.File(renderer, in reach, layer, view.Submitted - submitted, viewSize);
+            Rect drawn = reach.Translated(entity.ScrollOffset);
+            _rests.File(renderer, in drawn, layer, view.Submitted - submitted, viewSize);
             _renderers[slot] = null!;
             _firstVacated = Math.Min(_firstVacated ?? slot, slot);
             entity.HoldRest();
@@ -291,7 +293,7 @@ internal sealed class SceneDrawing
         Entity entity = renderer.Entity!;
         bool shown = entity.TryGetDrawStyle(out _, out _, out _);
         check.Space = entity.Space;
-        check.ScrollFactor = entity.ScrollFactor;
+        check.Scroll(entity.ScrollFactor, entity.ScrollOffset);
         if (shown)
         {
             renderer.Draw(check);

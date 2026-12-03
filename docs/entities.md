@@ -56,7 +56,7 @@ A parented entity's position, rotation and scale are local. Its world transform 
 them: position through the parent's scale, rotation and offset, rotation summed, scale multiplied per
 axis, no shear. Renderers under the entity are placed, turned and sized by it. Colliders follow world
 position and refuse a turn in their ancestry. A `BoxCollider2D` also follows an axis-aligned scale, and
-every other collider refuses one. A subtree shares its root's scene, draw layer and scroll factor, and
+every other collider refuses one. A subtree shares its root's scene, draw layer, scroll factor and scroll offset, and
 enters and leaves the scene with it. A rotation in code is radians, clockwise on screen. A scene
 document's `rotation`, the particle angles and `KinematicBody2D.MaxFloorAngle` are degrees.
 

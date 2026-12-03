@@ -32,7 +32,7 @@ public sealed class OverlayPanelTests
         Assert.Equal("Lone", rig.Overlay.Title);
         Assert.Equal(3, rig.Overlay.Depth);
         Assert.Equal(
-            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "Tint", "Flash", "StepMode", "Name", "  (Commands)", "  [x] Visible", "  Remove", "", "[Tag]", "Label"],
+            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "ScrollOffset", "Tint", "Flash", "StepMode", "Name", "  (Commands)", "  [x] Visible", "  Remove", "", "[Tag]", "Label"],
             rig.Rows());
 
         rig.Press(Key.Down);
@@ -63,7 +63,7 @@ public sealed class OverlayPanelTests
 
         Assert.Equal("Vanisher", rig.Overlay.Title);
         Assert.Equal(
-            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "Tint", "Flash", "StepMode", "  (Commands)", "  [x] Visible", "  Remove", "", "[Tag]", "Label", "", "[Mute]", "<Nothing to show>"],
+            ["[Entity]", "Transform", "ZIndex", "ScrollFactor", "ScrollOffset", "Tint", "Flash", "StepMode", "  (Commands)", "  [x] Visible", "  Remove", "", "[Tag]", "Label", "", "[Mute]", "<Nothing to show>"],
             rig.Rows());
     }
 
@@ -85,7 +85,7 @@ public sealed class OverlayPanelTests
 
         Assert.Equal("Spark (1)", rig.Overlay.Title);
         Assert.Equal(
-            ["[Entity]", "Parent", "Transform", "World Transform", "ZIndex", "ScrollFactor", "Tint", "Flash", "StepMode", "  (Commands)", "  [ ] ZIndexIsAbsolute", "  [x] Visible", "  Remove"],
+            ["[Entity]", "Parent", "Transform", "World Transform", "ZIndex", "ScrollFactor", "ScrollOffset", "Tint", "Flash", "StepMode", "  (Commands)", "  [ ] ZIndexIsAbsolute", "  [x] Visible", "  Remove"],
             rig.Rows());
         Assert.Equal("Parent           Walker", Drawn(rig, 1));
         Assert.Equal("World Transform  (14, 0) r 0 s (1, 1)", Drawn(rig, 3));
@@ -124,7 +124,7 @@ public sealed class OverlayPanelTests
 
         rig.OpenEntityPanel("Spark");
         Assert.Equal(
-            ["[Entity]", "Parent", "Children", "  Entity", "  Entity (1)", "Transform", "World Transform", "ZIndex", "ScrollFactor", "Tint", "Flash", "StepMode", "  (Commands)", "  [ ] ZIndexIsAbsolute", "  [x] Visible", "  Remove"],
+            ["[Entity]", "Parent", "Children", "  Entity", "  Entity (1)", "Transform", "World Transform", "ZIndex", "ScrollFactor", "ScrollOffset", "Tint", "Flash", "StepMode", "  (Commands)", "  [ ] ZIndexIsAbsolute", "  [x] Visible", "  Remove"],
             rig.Rows());
 
         rig.Press(Key.Enter);

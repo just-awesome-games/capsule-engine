@@ -51,7 +51,8 @@ internal static class Picker
             }
 
             Vector2 factor = layer >= 0 ? layers[layer].ScrollFactor : Vector2.One;
-            Vector2 within = ScrollLayout.InLayer(point, parallax, factor);
+            Vector2 offset = layer >= 0 ? layers[layer].ScrollOffset : Vector2.Zero;
+            Vector2 within = ScrollLayout.InLayer(point, parallax, factor, offset);
             bool canvas = layer >= 0 && layers[layer].Canvas;
             if (!canvas && (isPolygon ? Covers(polygons[polygon], frame, within) : Covers(sprites[sprite], within)))
             {

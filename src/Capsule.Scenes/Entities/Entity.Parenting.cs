@@ -125,10 +125,11 @@ public partial class Entity
                 $"A {GetType().Name} is on the screen layer and cannot be placed by the plain {parent.GetType().Name}. Make the parent a ScreenEntity, or parent a plain entity under this one instead.");
         }
 
-        if (_scrollFactor != Vector2.One)
+        // The entity's own settings, not its current root's: a child of a scrolled root may move to another parent.
+        if (_scrollFactor != Vector2.One || _scrollOffset != Vector2.Zero)
         {
             throw new InvalidOperationException(
-                $"A {GetType().Name} carrying a scroll factor cannot be placed by a parent. Set the scroll factor on the root instead.");
+                $"A {GetType().Name} carrying a scroll factor or offset cannot be placed by a parent. Set the scroll factor and offset on the root instead.");
         }
 
         if (SortedWithWorld)
@@ -137,7 +138,7 @@ public partial class Entity
                 $"A {GetType().Name} that sorts with the world cannot be placed by a parent. Set SortsWithWorld on the root instead.");
         }
 
-        if (parent.ScrollFactor != Vector2.One)
+        if (parent.Scrolled)
         {
             RequireScrollable();
         }
@@ -155,7 +156,26 @@ public partial class Entity
         }
     }
 
-    // Throws if anything in this subtree forbids a scroll factor other than one.
+    // Throws where this entity cannot draw apart from its authored place: on a child, on the screen layer, or over a
+    // component that answers at the authored position. setting names the write, and fix how to leave it unset.
+    private void RequireScrolledRoot(string setting, string fix)
+    {
+        if (_parent is not null)
+        {
+            throw new InvalidOperationException(
+                $"A {GetType().Name} has a parent and scrolls with its root. Set the {setting} on the root.");
+        }
+
+        if (Space == RenderSpace.Screen)
+        {
+            throw new InvalidOperationException(
+                $"A {GetType().Name} is on the screen layer and cannot carry a {setting}. {fix}");
+        }
+
+        RequireScrollable();
+    }
+
+    // Throws if anything in this subtree forbids a scroll factor other than one or an offset other than zero.
     private void RequireScrollable()
     {
         if (FirstRefuser(TransformSupport.Scroll) is var (component, _))
@@ -200,5 +220,5 @@ public partial class Entity
     }
 
     private InvalidOperationException Unscrollable(Component component) =>
-        new($"A {component.GetType().Name} answers at its authored position while a scroll factor draws this {GetType().Name} elsewhere. Remove the {component.GetType().Name}, or set the scroll factor to one.");
+        new($"A {component.GetType().Name} answers at its authored position while a scroll factor or offset draws this {GetType().Name} elsewhere. Remove the {component.GetType().Name}, or set the scroll factor to one and the offset to zero.");
 }

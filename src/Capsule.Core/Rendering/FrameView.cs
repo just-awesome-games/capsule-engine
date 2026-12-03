@@ -16,8 +16,8 @@ namespace Capsule.Rendering;
 /// screen space. Screen intent from under a root that sorts with the world lands on the world's list in
 /// canvas pixels, at its place in the world's draw order.
 /// <para>
-/// World intent sits at its authored position whatever scroll factor its entity carries. The host
-/// moves each entity's intent by its factor at draw time.
+/// World intent sits at its authored position whatever scroll factor and offset its entity carries. The
+/// host moves each entity's intent by its factor and offset at draw time.
 /// </para>
 /// </remarks>
 public sealed class FrameView
@@ -71,6 +71,7 @@ public sealed class FrameView
     private CameraView _camera;
     private CameraView _layerCamera;
     private Vector2 _scrollFactor = Vector2.One;
+    private Vector2 _scrollOffset;
     private ColorRgba _tint = ColorRgba.White;
     private bool _tinted;
     private ColorRgba _flash;
@@ -87,14 +88,14 @@ public sealed class FrameView
     /// The world region on screen. A non-positive <see cref="CameraView.Size"/> draws nothing.
     /// </summary>
     /// <remarks>
-    /// Inside a renderer on an entity whose scroll factor is not one, this is the view that entity
-    /// is drawn by: the swept region moved by the factor about the camera's scroll centre, widened
-    /// where the factor holds the layer back from the frame. Its <see cref="CameraView.SweptBounds"/>
+    /// Inside a renderer on an entity whose scroll factor is not one or whose scroll offset is not zero,
+    /// this is the view that entity is drawn by: the swept region moved by the factor about the camera's
+    /// scroll centre and back by the offset, widened where the factor holds the layer back from the frame. Its <see cref="CameraView.SweptBounds"/>
     /// cover everything the frame can draw of that entity.
     /// </remarks>
     public CameraView Camera
     {
-        get => _scrollFactor == Vector2.One ? _camera : _layerCamera;
+        get => Layered ? _layerCamera : _camera;
         internal set
         {
             _camera = value;
@@ -102,23 +103,8 @@ public sealed class FrameView
         }
     }
 
-    // The scroll factor of the entity whose renderer is running, and one outside a renderer. Each change
-    // opens a run in PlacementRuns.
-    internal Vector2 ScrollFactor
-    {
-        get => _scrollFactor;
-        set
-        {
-            if (value == _scrollFactor)
-            {
-                return;
-            }
-
-            _scrollFactor = value;
-            OpenPlacementRun(canvas: false);
-            UpdateCullBounds();
-        }
-    }
+    // The scroll factor of the entity whose renderer is running, and one outside a renderer.
+    internal Vector2 ScrollFactor => _scrollFactor;
 
     // Whether the running renderer's entity draws at its own colour in a lit frame, and false outside a renderer.
     // Each change opens a run in PlacementRuns.
@@ -406,10 +392,26 @@ public sealed class FrameView
         return _stores == stores && _offerDropped > 0 && !_offerUnbounded;
     }
 
-    // The region world intent under a scroll factor is culled against, and whether it is culled at all.
+    // Sets the scroll factor and offset of the entity whose renderer runs next, one and zero outside a renderer.
+    // A change of either opens one run in PlacementRuns.
+    internal void Scroll(Vector2 factor, Vector2 offset)
+    {
+        if (factor == _scrollFactor && offset == _scrollOffset)
+        {
+            return;
+        }
+
+        _scrollFactor = factor;
+        _scrollOffset = offset;
+        OpenPlacementRun(canvas: false);
+        UpdateCullBounds();
+    }
+
+    // The region world intent under a scroll factor and no offset is culled against, and whether it is culled
+    // at all. Intent under an offset is culled against this region less the offset.
     internal bool TryGetWorldCull(Vector2 scrollFactor, out Rect region)
     {
-        CameraView camera = scrollFactor == Vector2.One ? _camera : _camera.ScrolledBy(scrollFactor);
+        CameraView camera = scrollFactor == Vector2.One ? _camera : _camera.ScrolledBy(scrollFactor, Vector2.Zero);
         region = camera.SweptBounds;
 
         return camera.Size.X > 0f && camera.Size.Y > 0f && !region.IsEmpty;
@@ -1125,10 +1127,10 @@ public sealed class FrameView
         layer.RunKey = route.Key;
     }
 
-    // Opens a run on the world's list placed in canvas pixels, or by the running scroll factor.
+    // Opens a run on the world's list placed in canvas pixels, or by the running scroll factor and offset.
     private void OpenPlacementRun(bool canvas)
     {
-        _placements.Add(new PlacementRun(WorldList.Stored, WorldList.Lines.Count, _scrollFactor, _lights.Count, canvas, WorldList.Polygons.Count, _unlit, _lightPolygons.Count));
+        _placements.Add(new PlacementRun(WorldList.Stored, WorldList.Lines.Count, _scrollFactor, _lights.Count, canvas, WorldList.Polygons.Count, _unlit, _lightPolygons.Count, _scrollOffset));
         WorldList.RunKey = (WorldList.RunKey & ~1) | (canvas ? 1 : 0);
     }
 
@@ -1146,7 +1148,7 @@ public sealed class FrameView
         Flash = flash.A != 0 ? flash : sprite.Flash,
     };
 
-    // Drops the ordered intent, resets Metrics and returns the space, style, material, scroll factor, lighting,
+    // Drops the ordered intent, resets Metrics and returns the space, style, material, scroll factor and offset, lighting,
     // ambient and clip to their defaults, retaining capacity.
     internal void Clear()
     {
@@ -1171,6 +1173,7 @@ public sealed class FrameView
         SetStyle(ColorRgba.White, default);
         Material = null;
         _scrollFactor = Vector2.One;
+        _scrollOffset = Vector2.Zero;
         _unlit = false;
         LitWorld = false;
         UnlitWorld = false;
@@ -1181,18 +1184,21 @@ public sealed class FrameView
 
     private Layer WorldList => _worldRoute.Home;
 
+    // Whether the running entity draws apart from its authored place, by a scroll factor or offset.
+    private bool Layered => _scrollFactor != Vector2.One || _scrollOffset != Vector2.Zero;
+
     private Layer ScreenList => _screenRoute.Home;
 
     private Route RouteOf(RenderSpace space) => space == RenderSpace.Screen ? _screenRoute : _worldRoute;
 
     // The region world intent is culled against: the camera's swept bounds, or the layer's when the
-    // running entity carries a scroll factor. A camera that spans nothing culls nothing, because a sliver
+    // running entity carries a scroll factor or offset. A camera that spans nothing culls nothing, because a sliver
     // of a rect is not a usable cull region.
     private void UpdateCullBounds()
     {
-        if (_scrollFactor != Vector2.One)
+        if (Layered)
         {
-            _layerCamera = _camera.ScrolledBy(_scrollFactor);
+            _layerCamera = _camera.ScrolledBy(_scrollFactor, _scrollOffset);
         }
 
         CameraView camera = Camera;

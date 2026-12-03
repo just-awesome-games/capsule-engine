@@ -48,7 +48,7 @@ the same way: under a `MaxSize` or a capped ancestor it asks for its widest row,
 the width it takes.
 
 A `ScrollContainer` grows the same way up to its `MaxSize`, clips its children, and moves them back by
-`ScrollOffset` on each axis their content overflows.
+`ContentOffset` on each axis their content overflows.
 
 ## Focus
 

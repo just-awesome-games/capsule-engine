@@ -417,7 +417,7 @@ internal sealed partial class FrameRenderer : IDisposable
         {
             while (next < layers.Length && layers[next].FirstLight <= index)
             {
-                ScrollTo(ref pass, layers[next].ScrollFactor);
+                ScrollTo(ref pass, layers[next].ScrollFactor, layers[next].ScrollOffset);
                 next++;
             }
 
@@ -425,7 +425,7 @@ internal sealed partial class FrameRenderer : IDisposable
             DrawSprite(in intent, ref pass, lights[index].Intensity);
         }
 
-        ScrollTo(ref pass, Vector2.One);
+        ScrollTo(ref pass, Vector2.One, Vector2.Zero);
     }
 
     // Each polygon light's fan of triangles, placed as a polygon is and added as a light is.
@@ -436,7 +436,7 @@ internal sealed partial class FrameRenderer : IDisposable
         {
             while (next < layers.Length && layers[next].FirstLightPolygon <= index)
             {
-                ScrollTo(ref pass, layers[next].ScrollFactor);
+                ScrollTo(ref pass, layers[next].ScrollFactor, layers[next].ScrollOffset);
                 next++;
             }
 
@@ -450,7 +450,7 @@ internal sealed partial class FrameRenderer : IDisposable
                 in pass);
         }
 
-        ScrollTo(ref pass, Vector2.One);
+        ScrollTo(ref pass, Vector2.One, Vector2.Zero);
     }
 
     // The sampler a texture with none of its own takes: point on a pixel-perfect frame, else linear.
@@ -793,15 +793,15 @@ internal sealed partial class FrameRenderer : IDisposable
 
         if (!run.Canvas)
         {
-            ScrollTo(ref pass, run.ScrollFactor);
+            ScrollTo(ref pass, run.ScrollFactor, run.ScrollOffset);
         }
     }
 
-    // Moves the pass onto the world layer at factor, its corners at each end of the step.
-    private static void ScrollTo(ref Pass pass, Vector2 factor)
+    // Moves the pass onto the world layer at factor and offset, its corners at each end of the step.
+    private static void ScrollTo(ref Pass pass, Vector2 factor, Vector2 offset)
     {
-        pass.Sprites = pass.World.Layer(in pass.Sprites, factor);
-        pass.Lines = pass.World.Layer(in pass.Lines, factor);
+        pass.Sprites = pass.World.Layer(in pass.Sprites, factor, offset);
+        pass.Lines = pass.World.Layer(in pass.Lines, factor, offset);
     }
 
     // How far a world rect is moved onto the frame where the pass draws it, within the pixel snapping adds,

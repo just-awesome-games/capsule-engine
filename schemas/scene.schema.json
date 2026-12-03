@@ -73,6 +73,15 @@
             "minItems": 2,
             "maxItems": 2
           },
+          "scrollOffset": {
+            "description": "How far the entry's drawing moves after its scroll factor, in world units, as [x, y], both finite. Absent keeps the offset the entity's class sets.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
           "tint": {
             "description": "The colour multiplied into everything the entry draws, alpha included, as \"#rrggbb\" or \"#rrggbbaa\" with the alpha last. Absent keeps the tint the entity's class sets.",
             "type": "string",

@@ -42,6 +42,37 @@ public sealed class ParallaxTests
         Assert.Equal(scene.Camera.Center, view.Camera.Center);
     }
 
+    // An offset moves where a root draws by exactly itself at any factor, one included, and moves nothing else:
+    // the frame carries the authored positions with the offset beside the run, and the host draws the run's
+    // corner back by it.
+    [Theory]
+    [InlineData(1f, 1f)]
+    [InlineData(0.5f, 1f)]
+    [InlineData(0f, 0f)]
+    public void AScrollOffset_MovesTheDrawingByItselfAtAnyFactorAndLeavesTheEntity(float x, float y)
+    {
+        Vector2 factor = new(x, y);
+        Vector2 offset = new(24f, -40.5f);
+        SceneFixtures.Drifter shifted = new(new Vector2(250, 50)) { ScrollFactor = factor };
+        SpriteRenderer renderer = shifted.Add(new SpriteRenderer(SceneFixtures.Frame(4, 4)));
+        Rect bounds = renderer.Bounds;
+        shifted.ScrollOffset = offset;
+        Assert.Equal((new Vector2(250, 50), bounds), (shifted.Position, renderer.Bounds));
+
+        SceneFixtures.HookScene scene = new(SceneFixtures.Opens(new Vector2(300, 40)));
+        scene.Add(shifted);
+        SceneSimulation simulation = new(scene);
+        simulation.Step(SceneFixtures.Step());
+
+        FrameView view = simulation.View;
+        Assert.Equal(shifted.Position, view.Sprites[0].Position);
+        Assert.Equal([new PlacementRun(0, 0, factor, ScrollOffset: offset), new PlacementRun(1, 0, Vector2.One)], view.PlacementRuns.ToArray());
+
+        Vector2 output = new(1920, 1080);
+        Vector2 unshifted = Drawn(view.Camera, output, factor).Layer;
+        Assert.Equal(offset, unshifted - Drawn(view.Camera, output, factor, offset).Layer);
+    }
+
     [Fact]
     public void AFrameWithNoScrolledEntity_CarriesNoLayers()
     {
@@ -82,8 +113,9 @@ public sealed class ParallaxTests
         Assert.Equal([184f, 200f, 216f, 232f, 248f], simulation.View.Sprites.ToArray().Select(tile => tile.Position.X));
     }
 
-    // Whatever the fit, the bounds, the alpha, a zoom, an offset and the placed span, the rect a layer
-    // is drawn at lies inside the region its intent was culled against. Factor one is the camera itself.
+    // Whatever the fit, the bounds, the alpha, a zoom, a camera offset, a scroll offset and the placed span, the
+    // rect a layer is drawn at lies inside the region its intent was culled against. Factor one with no scroll
+    // offset is the camera itself.
     [Theory]
     [InlineData(ViewportFit.Letterbox, true)]
     [InlineData(ViewportFit.Expand, false)]
@@ -108,9 +140,10 @@ public sealed class ParallaxTests
             Offset = new Vector2(9, -3),
         };
 
-        foreach (Vector2 factor in factors)
+        foreach ((Vector2 factor, Vector2 offset) in factors.SelectMany(factor => new[] { (factor, Vector2.Zero), (factor, new Vector2(500, -70)) }))
         {
-            FrameView view = new() { Camera = camera, ScrollFactor = factor };
+            FrameView view = new() { Camera = camera };
+            view.Scroll(factor, offset);
             Rect cull = view.Camera.SweptBounds;
 
             foreach (Vector2 output in outputs)
@@ -120,12 +153,12 @@ public sealed class ParallaxTests
                     CameraView still = camera.At(alpha);
                     Vector2 span = still.ResolveSpan(output);
                     Rect real = still.Place(1f, span);
-                    Vector2 center = scrollCenter + ((real.Position + (span / 2f) - scrollCenter) * factor);
+                    Vector2 center = scrollCenter + ((real.Position + (span / 2f) - scrollCenter) * factor) - offset;
                     Rect drawn = new(center - (span / 2f), span);
 
                     Assert.True(
                         drawn.Left >= cull.Left && drawn.Top >= cull.Top && drawn.Right <= cull.Right && drawn.Bottom <= cull.Bottom,
-                        $"factor {factor}, output {output}, alpha {alpha}: drew {drawn} outside {cull}");
+                        $"factor {factor}, offset {offset}, output {output}, alpha {alpha}: drew {drawn} outside {cull}");
                 }
             }
         }
@@ -135,10 +168,11 @@ public sealed class ParallaxTests
     public void TheViewOutsideADraw_IsTheRealCamera()
     {
         CameraView camera = new(new Vector2(30, 40), new Vector2(320, 180));
-        FrameView view = new() { Camera = camera, ScrollFactor = Half };
+        FrameView view = new() { Camera = camera };
+        view.Scroll(Half, Vector2.Zero);
 
         Assert.NotEqual(camera, view.Camera);
-        view.ScrollFactor = Vector2.One;
+        view.Scroll(Vector2.One, Vector2.Zero);
         Assert.Equal(camera, view.Camera);
     }
 
@@ -219,12 +253,15 @@ public sealed class ParallaxTests
         Assert.Equal(Vector2.One, drifter.ScrollFactor);
     }
 
-    // An entity draws where it collides, watches the screen from where it is and sits on a layer no
-    // camera moves: each refuses a factor, from either side of the attach.
-    [Fact]
-    public void ACollider_RefusesAScrolledEntityAndAScrolledEntityRefusesACollider()
+    // An entity draws where it collides and watches the screen from where it is: each refuses a factor or an
+    // offset, from either side of the attach.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACollider_RefusesAScrolledEntityAndAScrolledEntityRefusesACollider(bool byOffset)
     {
-        SceneFixtures.Drifter scrolled = new(Vector2.Zero) { ScrollFactor = Half };
+        SceneFixtures.Drifter scrolled = new(Vector2.Zero);
+        SceneFixtures.Scroll(scrolled, byOffset);
         BoxCollider2D box = new(new Vector2(8, 8));
         Assert.Throws<InvalidOperationException>(() => scrolled.Add(box));
         Assert.Null(box.Entity);
@@ -233,35 +270,40 @@ public sealed class ParallaxTests
         Assert.Empty(scrolled.Components.ToArray());
 
         SceneFixtures.Body body = new(Vector2.Zero);
-        Assert.Throws<InvalidOperationException>(() => body.ScrollFactor = Half);
-        Assert.Equal(Vector2.One, body.ScrollFactor);
+        Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(body, byOffset));
+        Assert.Equal((Vector2.One, Vector2.Zero), (body.ScrollFactor, body.ScrollOffset));
 
         SceneFixtures.Drifter watching = new(Vector2.Zero);
         watching.Add(new VisibleOnScreenNotifier2D());
-        Assert.Throws<InvalidOperationException>(() => watching.ScrollFactor = Half);
+        Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(watching, byOffset));
 
-        // One on both axes is the world, which every component is at home in.
+        // A factor of one and no offset are the world, which every component is at home in.
         body.ScrollFactor = Vector2.One;
+        body.ScrollOffset = Vector2.Zero;
         scrolled.ScrollFactor = Vector2.One;
+        scrolled.ScrollOffset = Vector2.Zero;
         scrolled.Add(box);
     }
 
-    [Fact]
-    public void AScreenEntity_RefusesAFactor()
+    // The screen layer is placed in canvas pixels, which no camera moves.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScreenEntity_RefusesAFactorOrAnOffset(bool byOffset)
     {
         ScreenEntity element = new(Anchor.TopLeft, Vector2.Zero);
 
-        Assert.Throws<InvalidOperationException>(() => element.ScrollFactor = Vector2.Zero);
-        Assert.Equal(Vector2.One, element.ScrollFactor);
+        Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(element, byOffset));
+        Assert.Equal((Vector2.One, Vector2.Zero), (element.ScrollFactor, ((Entity)element).ScrollOffset));
     }
 
-    // The frame the host places for this view on an output, and the corner of the layer at factor, as
+    // The frame the host places for this view on an output, and the corner of the layer at factor and offset, as
     // the host draws it.
-    private static (Rect Frame, Vector2 Layer) Drawn(in CameraView camera, Vector2 output, Vector2 factor)
+    private static (Rect Frame, Vector2 Layer) Drawn(in CameraView camera, Vector2 output, Vector2 factor, Vector2 offset = default)
     {
         Vector2 span = camera.ResolveSpan(output);
         Rect frame = camera.Place(1f, span);
 
-        return (frame, ScrollLayout.Corner(frame.Position, ScrollLayout.Parallax(frame.Position, span, camera.ScrollCenter), factor));
+        return (frame, ScrollLayout.Corner(frame.Position, ScrollLayout.Parallax(frame.Position, span, camera.ScrollCenter), factor, offset));
     }
 }

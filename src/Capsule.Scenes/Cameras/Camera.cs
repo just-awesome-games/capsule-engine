@@ -99,11 +99,12 @@ public partial class Camera
     }
 
     /// <summary>
-    /// The camera centre at which every entity sits where it was authored, whatever its
-    /// <see cref="Entity.ScrollFactor"/>, or null for half of <see cref="ViewportSize"/>.
+    /// The camera centre at which every entity sits where it was authored, moved by its
+    /// <see cref="Entity.ScrollOffset"/>, whatever its <see cref="Entity.ScrollFactor"/>, or null for half of
+    /// <see cref="ViewportSize"/>.
     /// </summary>
     /// <remarks>
-    /// An entity with factor <c>f</c> draws moved by <c>(Centre - ScrollCenter) * (1 - f)</c>, where
+    /// An entity with factor <c>f</c> and offset <c>o</c> draws moved by <c>(Centre - ScrollCenter) * (1 - f) + o</c>, where
     /// Centre is the centre of the world rect the frame places. Null reads <see cref="ViewportSize"/>
     /// before <see cref="Zoom"/> and before <see cref="Fit"/> widens it, and a camera centred on the
     /// first screen draws it as authored. Set it for a room whose first screen is elsewhere. A game that
@@ -238,7 +239,10 @@ public partial class Camera
     /// The point drawn under <paramref name="canvasPoint"/> on the layer of an entity whose
     /// <see cref="Entity.ScrollFactor"/> is <paramref name="scrollFactor"/>, in that entity's world units.
     /// </summary>
-    /// <remarks>It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does.</remarks>
+    /// <remarks>
+    /// It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does. For an entity with an
+    /// <see cref="Entity.ScrollOffset"/>, subtract the offset from the result.
+    /// </remarks>
     public Vector2 CanvasToWorld(Vector2 canvasPoint, Vector2 scrollFactor)
     {
         Guard.Finite(canvasPoint, nameof(canvasPoint));
@@ -256,7 +260,10 @@ public partial class Camera
     /// The position in canvas pixels at which <paramref name="worldPoint"/> is drawn on the layer of an
     /// entity whose <see cref="Entity.ScrollFactor"/> is <paramref name="scrollFactor"/>.
     /// </summary>
-    /// <remarks>It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does.</remarks>
+    /// <remarks>
+    /// It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does. For an entity with an
+    /// <see cref="Entity.ScrollOffset"/>, add the offset to <paramref name="worldPoint"/> first.
+    /// </remarks>
     public Vector2 WorldToCanvas(Vector2 worldPoint, Vector2 scrollFactor)
     {
         Guard.Finite(worldPoint, nameof(worldPoint));

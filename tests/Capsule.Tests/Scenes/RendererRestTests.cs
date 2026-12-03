@@ -112,6 +112,7 @@ public sealed class RendererRestTests
     [InlineData("detached")]
     [InlineData("removed and added back")]
     [InlineData("scrolled")]
+    [InlineData("shifted")]
     public void AWriteToASpriteAtRest_DrawsTheFrameASceneWithNothingAtRestDraws(string write)
     {
         using SimulationHost rested = Rested(out Fixture resting);
@@ -149,6 +150,28 @@ public sealed class RendererRestTests
         run.Step();
 
         Assert.Equal([1, 400, 400], Order(run.Simulation.View.Sprites));
+    }
+
+    // A sprite at rest under a scroll offset is filed where the offset draws it. A view that reaches there, and not
+    // its authored place, takes it back.
+    [Fact]
+    public void ASpriteAtRestUnderAnOffset_ReturnsWhenTheViewReachesWhereItDraws()
+    {
+        using SimulationHost run = Rested(out Fixture fixture);
+        fixture.Parent.ScrollOffset = new Vector2(300f, 0f);
+        for (int frame = 0; frame < 2; frame++)
+        {
+            run.Step();
+            Assert.Equal([1], Order(run.Simulation.View.Sprites));
+        }
+
+        Assert.True(fixture.Renderer.Resting);
+
+        run.Scene.Camera.Center = new Vector2(800f, 90f);
+        run.Step();
+        run.Step();
+
+        Assert.Equal([400], Order(run.Simulation.View.Sprites));
     }
 
     private static void Write(string write, Fixture fixture, Scene scene)
@@ -211,6 +234,9 @@ public sealed class RendererRestTests
                 break;
             case "scrolled":
                 parent.ScrollFactor = new Vector2(2f);
+                break;
+            case "shifted":
+                parent.ScrollOffset = into;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(write), write, "Unknown write.");

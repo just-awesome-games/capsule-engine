@@ -35,7 +35,7 @@ public sealed class ScrollBar : ScreenEntity
         // The menu's navigator gathers this bar. Nothing else needs to hold it.
         _focus.Focused += () => _thumbFill.Color = ColorRgba.White;
         _focus.Unfocused += () => _thumbFill.Color = ThumbColor;
-        _focus.Adjusted += step => ScrollTo(_list.ScrollOffset.Y - (step * (MenuItem.BoxHeight + MenuItem.RowSpacing)));
+        _focus.Adjusted += step => ScrollTo(_list.ContentOffset.Y - (step * (MenuItem.BoxHeight + MenuItem.RowSpacing)));
         _focus.Dragged += drag =>
         {
             Rect track = _focus.Bounds;
@@ -43,7 +43,7 @@ public sealed class ScrollBar : ScreenEntity
 
             if (free > 0f)
             {
-                ScrollTo((drag.Position.Y - track.Top - (ThumbLength / 2f)) / free * _list.MaxScrollOffset.Y);
+                ScrollTo((drag.Position.Y - track.Top - (ThumbLength / 2f)) / free * _list.MaxContentOffset.Y);
             }
         };
 
@@ -54,15 +54,15 @@ public sealed class ScrollBar : ScreenEntity
     /// <inheritdoc/>
     protected override void OnLateStep(in StepContext context)
     {
-        float max = _list.MaxScrollOffset.Y;
+        float max = _list.MaxContentOffset.Y;
         Visible = max > 0f;
 
         if (max > 0f)
         {
             float free = Math.Max(0f, _focus.Bounds.Size.Y - ThumbLength);
-            _thumb.Position = new Vector2(0f, _list.ScrollOffset.Y / max * free);
+            _thumb.Position = new Vector2(0f, _list.ContentOffset.Y / max * free);
         }
     }
 
-    private void ScrollTo(float offset) => _list.ScrollOffset = new Vector2(_list.ScrollOffset.X, offset);
+    private void ScrollTo(float offset) => _list.ContentOffset = new Vector2(_list.ContentOffset.X, offset);
 }

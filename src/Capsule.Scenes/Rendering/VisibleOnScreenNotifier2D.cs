@@ -22,7 +22,8 @@ namespace Capsule.Rendering;
 /// <para>
 /// The rect's corner and size are multiplied by the entity's world scale, and a negative axis mirrors the rect
 /// about the entity's position. <see cref="Margin"/> is in world units and never scales. Rotation in the ancestry
-/// and an <see cref="Entity.ScrollFactor"/> other than one are refused while the notifier is present.
+/// and an <see cref="Entity.ScrollFactor"/> other than one or an <see cref="Entity.ScrollOffset"/> other than zero are
+/// refused while the notifier is present.
 /// </para>
 /// </remarks>
 /// <example>

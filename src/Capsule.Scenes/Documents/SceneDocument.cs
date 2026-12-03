@@ -122,10 +122,11 @@ public sealed class SceneDocument
             // NaN and the infinities have no JSON number. A document holding one could not be written out.
             EntitySpawn spawn = entry.Spawn;
             Vector2 factor = spawn.ScrollFactor ?? Vector2.One;
+            Vector2 offset = spawn.ScrollOffset ?? Vector2.Zero;
             if (!float.IsFinite(spawn.Position.X) || !float.IsFinite(spawn.Position.Y) || !float.IsFinite(spawn.Rotation)
-                || !float.IsFinite(factor.X) || !float.IsFinite(factor.Y))
+                || !float.IsFinite(factor.X) || !float.IsFinite(factor.Y) || !float.IsFinite(offset.X) || !float.IsFinite(offset.Y))
             {
-                throw Malformed(parsed, $"{Describe(entry, i)} places with a number that is not finite. Make its position, rotation and scroll factor finite.");
+                throw Malformed(parsed, $"{Describe(entry, i)} places with a number that is not finite. Make its position, rotation, scroll factor and scroll offset finite.");
             }
 
             // A scale of zero or less has no size, and a non-finite one has no JSON number.

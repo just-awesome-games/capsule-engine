@@ -70,20 +70,22 @@ public sealed class SceneDocumentRoundTripTests
         Assert.Equal(Json, SceneDocument.Parse(Json.Replace("#484c68", "#484C68FF", StringComparison.Ordinal)).ToJson());
     }
 
-    // The band and the factor sit after the scale.
+    // The band, the factor and the offset sit after the scale.
     [Fact]
-    public void BandAndScrollFactor_RoundTrip()
+    public void BandScrollFactorAndOffset_RoundTrip()
     {
-        const string Json = """{"entities":[{"type":"sky","x":8,"scrollFactor":[0,0]},{"type":"coin","scale":[2,2],"zIndex":0,"scrollFactor":[1,1]},{"type":"coin"}]}""";
+        const string Json = """{"entities":[{"type":"sky","x":8,"scrollFactor":[0,0],"scrollOffset":[0,-64.5]},{"type":"coin","scale":[2,2],"zIndex":0,"scrollFactor":[1,1],"scrollOffset":[0,0]},{"type":"coin"}]}""";
 
         SceneDocument document = SceneDocument.Parse(Json);
 
-        Assert.Equal(new SceneDocumentEntry("sky", new EntitySpawn(new Vector2(8f, 0f)) { ScrollFactor = Vector2.Zero }), document.Entries[0]);
+        Assert.Equal(
+            new SceneDocumentEntry("sky", new EntitySpawn(new Vector2(8f, 0f)) { ScrollFactor = Vector2.Zero, ScrollOffset = new Vector2(0f, -64.5f) }),
+            document.Entries[0]);
 
         // An authored identity is a value, an absent field is none, and the two survive the round trip
         // as the different documents they are.
-        Assert.Equal((0, Vector2.One), (document.Entries[1].Spawn.ZIndex, document.Entries[1].Spawn.ScrollFactor));
-        Assert.Equal((null, null), (document.Entries[2].Spawn.ZIndex, document.Entries[2].Spawn.ScrollFactor));
+        Assert.Equal((0, Vector2.One, Vector2.Zero), (document.Entries[1].Spawn.ZIndex, document.Entries[1].Spawn.ScrollFactor, document.Entries[1].Spawn.ScrollOffset));
+        Assert.Equal((null, null, null), (document.Entries[2].Spawn.ZIndex, document.Entries[2].Spawn.ScrollFactor, document.Entries[2].Spawn.ScrollOffset));
         Assert.Equal(Json, document.ToJson());
     }
 

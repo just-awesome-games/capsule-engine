@@ -9,11 +9,12 @@ namespace Capsule.Runtime.Rendering;
 // ends.
 internal readonly record struct WorldEnds(Vector2 Corner, GridPlacement Base, Vector2 PreviousParallax, Vector2 Parallax)
 {
-    // placement moved onto the layer at factor, its corners at each end of the step.
-    internal GridPlacement Layer(in GridPlacement placement, Vector2 factor) => placement with
+    // placement moved onto the layer at factor and offset, its corners at each end of the step. Both ends take the
+    // same offset, and a change of it cuts.
+    internal GridPlacement Layer(in GridPlacement placement, Vector2 factor, Vector2 offset) => placement with
     {
-        PreviousLayerCorner = ScrollLayout.Corner(Base.PreviousLayerCorner, PreviousParallax, factor),
-        LayerCorner = ScrollLayout.Corner(Base.LayerCorner, Parallax, factor),
+        PreviousLayerCorner = ScrollLayout.Corner(Base.PreviousLayerCorner, PreviousParallax, factor, offset),
+        LayerCorner = ScrollLayout.Corner(Base.LayerCorner, Parallax, factor, offset),
     };
 
     // The ends a frame at alpha places its world from. world, span and fit are the frame's own at alpha, laid out
