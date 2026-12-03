@@ -412,24 +412,50 @@ public class TileMap : Entity
     }
 
     // Steps each animated entry's clip and writes its current frame into the map's table. It steps with
-    // the map, and a held map holds its frames.
-    private sealed class TileAnimator(ReadOnlyMemory<TileGrid.Animation> animations, Sprite?[] sprites) : Component
+    // the map, and a held map holds its frames. Each entry counts down the steps its frame has left. A step
+    // reads an entry's clip only when its frame ends.
+    private sealed class TileAnimator : Component
     {
-        private readonly AnimationPlayback[] _cursors = new AnimationPlayback[animations.Length];
+        private readonly ReadOnlyMemory<TileGrid.Animation> _animations;
+        private readonly Sprite?[] _sprites;
+        private readonly int[] _frames;
+        private readonly int[] _stepsLeft;
 
         // How many steps have shown some entry another frame.
         internal int Frames { get; private set; }
 
-        protected internal override void OnStep(in StepContext context)
+        internal TileAnimator(ReadOnlyMemory<TileGrid.Animation> animations, Sprite?[] sprites)
         {
+            _animations = animations;
+            _sprites = sprites;
+            _frames = new int[animations.Length];
+            _stepsLeft = new int[animations.Length];
             ReadOnlySpan<TileGrid.Animation> entries = animations.Span;
-            bool changed = false;
             for (int i = 0; i < entries.Length; i++)
             {
+                _stepsLeft[i] = entries[i].Clip.FrameTicks[0];
+            }
+        }
+
+        protected internal override void OnStep(in StepContext context)
+        {
+            ReadOnlySpan<TileGrid.Animation> entries = _animations.Span;
+            int[] stepsLeft = _stepsLeft;
+            bool changed = false;
+            for (int i = 0; i < stepsLeft.Length; i++)
+            {
+                if (--stepsLeft[i] > 0)
+                {
+                    continue;
+                }
+
                 SpriteClip clip = entries[i].Clip;
-                _cursors[i].Step(clip.FrameTicks, loop: true);
-                Sprite frame = clip.Frames[_cursors[i].FrameIndex];
-                ref Sprite? shown = ref sprites[entries[i].Palette];
+                ReadOnlySpan<int> ticks = clip.FrameTicks;
+                int next = _frames[i] + 1 == ticks.Length ? 0 : _frames[i] + 1;
+                _frames[i] = next;
+                stepsLeft[i] = ticks[next];
+                Sprite frame = clip.Frames[next];
+                ref Sprite? shown = ref _sprites[entries[i].Palette];
                 if (shown != frame)
                 {
                     shown = frame;
