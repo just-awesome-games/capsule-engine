@@ -95,7 +95,7 @@ presentmon --process_name Capsule.Bench.exe --output_file artifacts/bench/presen
 tests/Capsule.Bench/bin/Release/net10.0/Capsule.Bench.exe --scene Still --frames artifacts/bench/latency/frames.csv --exit-after 25 --latency artifacts/bench/latency
 ```
 
-`DisplayLatency` runs from the return of the previous present to the frame on screen, and a press is sampled about one host wait into it. `DisplayLatency` less `FrameTime` is a present's return to the frame on screen, and `injectedLatencyMs` plus that is a press to the frame on screen. Compare `--low-latency` with the default that way, since `Display.LowLatency` moves only the second half. Whether the desktop compositor takes the window varies between runs of one build and costs about a refresh. Compare runs with the same `PresentMode`, two of each side. `SDL_GPU_DRIVER` set to `direct3d12` or `vulkan` measures one driver.
+`DisplayLatency` runs from the return of the previous present to the frame on screen, and a press is sampled about one host wait into it. `DisplayLatency` less `FrameTime` is a present's return to the frame on screen, and `injectedLatencyMs` plus that is a press to the frame on screen. Compare `--low-latency` with the default that way, since `Display.LowLatency` moves only the second half. Whether the desktop compositor takes the window varies between runs of one build and costs about a refresh. Compare runs with the same `PresentMode`, two of each side. `--process_name` matches every instance. Group its rows by `ProcessID`. A driver's frame-rate target can hold an uncapped run at its own interval. Read the `intervalMs` median first, and the cost from `drawMs` and the GPU engine counter. `SDL_GPU_DRIVER` set to `direct3d12` or `vulkan` measures one driver.
 
 ## Asset build
 
