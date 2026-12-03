@@ -12,9 +12,9 @@ namespace Capsule.Runtime.Audio;
 // expired or stopped, and is dropped. The mixer raises no Stop for a one-shot that ran out, and the
 // mix thread's report retires it here instead.
 //
-// A warm play of a resident clip, a stop or a change allocates nothing. A streamed play opens the
-// clip's file and a decoder over it, because a file handle is per play. Meeting a bus for the first
-// time allocates its buffer, and changing a bus's echo delay allocates the echo's line.
+// A warm play of a resident clip, a stop or a change allocates nothing. The streaming worker opens a
+// streamed play's file and a decoder over it, because a file handle is per play. Meeting a bus for
+// the first time allocates its buffer, and changing a bus's echo delay allocates the echo's line.
 internal sealed class AudioPlayer
 {
     // Commands one step of 64 voices raises are a few hundred at most. The mix thread drains every
@@ -225,9 +225,9 @@ internal sealed class AudioPlayer
 
         if (clip.IsStreamed)
         {
-            AudioStream stream = _streams.Play(_sounds.Open(clip), clip, command.Loop, command.StartSeconds);
+            AudioStream stream = _streams.Play(_sounds.OpenStream, clip, command.Loop, command.StartSeconds);
 
-            // The decoder has already sought to the start. The frame only tells the mixer to fade in.
+            // The worker seeks the decoder to the start. The frame only tells the mixer to fade in.
             return play with { Stream = stream, StartFrame = command.StartSeconds > 0.0 ? 1 : 0 };
         }
 

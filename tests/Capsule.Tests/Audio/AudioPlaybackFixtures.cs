@@ -189,9 +189,13 @@ internal static class AudioPlaybackFixtures
             return new PcmAudio(new short[(int)(clip.DurationSeconds * ResidentRate)], 1, ResidentRate);
         }
 
+        // Called on the streaming worker.
         private SampleSource Open(AudioClip clip)
         {
-            Opened.Add(clip);
+            lock (Opened)
+            {
+                Opened.Add(clip);
+            }
 
             return new SampleSource(new float[ResidentRate], 1, ResidentRate);
         }

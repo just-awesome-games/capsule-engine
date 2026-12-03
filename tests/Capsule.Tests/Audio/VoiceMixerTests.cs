@@ -51,7 +51,7 @@ public sealed class VoiceMixerTests
         }
 
         using AudioStreamer streamer = new();
-        AudioStream stream = streamer.Play(new SampleSource(decoded, 2, VoiceMixer.SampleRate), Music, loop: false);
+        AudioStream stream = streamer.Play(_ => new SampleSource(decoded, 2, VoiceMixer.SampleRate), Music, loop: false);
         (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
         commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
 
@@ -59,13 +59,121 @@ public sealed class VoiceMixerTests
         for (int at = 0; at < output.Length; at += 2 * VoiceMixer.BlockFrames)
         {
             Assert.True(
-                SpinWait.SpinUntil(() => stream.Ended || stream.WrittenSamples - stream.ReadPosition >= 2 * VoiceMixer.BlockFrames, TimeSpan.FromSeconds(10)),
+                SpinWait.SpinUntil(() => stream.Armed && (stream.Ended || stream.WrittenSamples - stream.ReadPosition >= 2 * VoiceMixer.BlockFrames), TimeSpan.FromSeconds(10)),
                 "the worker did not decode in time");
             mixer.Mix(output.AsSpan(at, 2 * VoiceMixer.BlockFrames));
         }
 
         Assert.Equal(decoded, output);
         Assert.Equal(0, mixer.Starved);
+    }
+
+    // A voice whose stream the worker has not opened yet renders silence and spends none of its time.
+    // Once the stream is armed the voice starts on its first frame, at the rate and pan law its file names.
+    [Theory]
+    [InlineData(2, 1f)]
+    [InlineData(1, 0.70710677f)]
+    public void AStreamedVoice_WaitsSilentForItsFileToOpen_ThenStartsOnItsFirstFrame(int channels, float side)
+    {
+        const int Frames = 4 * VoiceMixer.BlockFrames;
+        short[] noise = Noise(channels * Frames, seed: 9);
+        float[] decoded = new float[noise.Length];
+        for (int i = 0; i < decoded.Length; i++)
+        {
+            decoded[i] = noise[i] * PcmAudio.Pcm16Scale;
+        }
+
+        using ManualResetEventSlim opening = new();
+        using AudioStreamer streamer = new();
+        try
+        {
+            AudioStream stream = streamer.Play(
+                _ =>
+                {
+                    opening.Wait(TimeSpan.FromSeconds(10));
+
+                    return new SampleSource(decoded, channels, VoiceMixer.SampleRate);
+                },
+                Music,
+                loop: false);
+            (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+            commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
+
+            float[] waiting = new float[2 * VoiceMixer.BlockFrames];
+            for (int block = 0; block < 3; block++)
+            {
+                mixer.Mix(waiting);
+                Assert.All(waiting, static sample => Assert.Equal(0f, sample));
+            }
+
+            opening.Set();
+            Assert.True(
+                SpinWait.SpinUntil(() => stream.Armed && (stream.Ended || stream.WrittenSamples >= decoded.Length), TimeSpan.FromSeconds(10)),
+                "the worker did not open and decode in time");
+
+            float[] output = new float[Frames * VoiceMixer.Channels];
+            for (int at = 0; at < output.Length; at += 2 * VoiceMixer.BlockFrames)
+            {
+                mixer.Mix(output.AsSpan(at, 2 * VoiceMixer.BlockFrames));
+            }
+
+            float[] expected = new float[output.Length];
+            for (int frame = 0; frame < Frames; frame++)
+            {
+                for (int channel = 0; channel < VoiceMixer.Channels; channel++)
+                {
+                    expected[(frame * VoiceMixer.Channels) + channel] = decoded[(frame * channels) + (channels == 2 ? channel : 0)] * side;
+                }
+            }
+
+            Assert.Equal(expected, output);
+            Assert.Equal(0, mixer.Starved);
+        }
+        finally
+        {
+            opening.Set();
+        }
+    }
+
+    // A stream already open when its play starts ramps from the play's gain to a change the same block
+    // brings, like a resident clip.
+    [Fact]
+    public void AnArmedStreamsFirstBlock_RampsFromThePlaysGain()
+    {
+        float[] decoded = new float[2 * VoiceMixer.BlockFrames];
+        Array.Fill(decoded, 0.5f);
+        using AudioStreamer streamer = new();
+        AudioStream stream = streamer.Play(_ => new SampleSource(decoded, 2, VoiceMixer.SampleRate), Music, loop: false);
+        Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not open the stream in time");
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+        commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 0f) { Stream = stream });
+        commands.TryWrite(new MixCommand(MixCommandKind.SetGain, 0, 1, Gain: 1f));
+
+        float[] output = new float[2 * VoiceMixer.BlockFrames];
+        mixer.Mix(output);
+
+        Assert.True(output[0] < 0.01f, $"the first frame played at {output[0]}, not near silence");
+        Assert.True(output[^1] > 0.45f, $"the last frame played at {output[^1]}, short of the new gain");
+    }
+
+    // A file that fails to open ends its voice on the next block, even one paused before the worker
+    // reached it, and its stream goes back to the pool once the voice is retired.
+    [Fact]
+    public void AStreamWhoseFileFailsToOpen_EndsItsVoice_EvenHeld()
+    {
+        using AudioStreamer streamer = new();
+        AudioStream stream = streamer.Play(static _ => throw new FileNotFoundException("music.ogg is missing"), Music, loop: true);
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, AudioRing<VoiceEnded> ended) = Mixer();
+        commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
+        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 0, 1));
+        Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not try the file in time");
+
+        mixer.Mix(new float[2 * VoiceMixer.BlockFrames]);
+
+        Assert.True(ended.TryRead(out VoiceEnded end));
+        Assert.Same(stream, end.Stream);
+        end.Stream!.Retire();
+        Assert.True(SpinWait.SpinUntil(() => streamer.Pooled == 1, TimeSpan.FromSeconds(10)), "the stream did not return to the pool in time");
     }
 
     // The loop seam: a region repeated in the mix is exactly the same spline run over the region's

@@ -23,10 +23,10 @@ internal static class AudioFiles
         return clip.ShippedExtension == AudioClip.Flac ? FlacDecoder.Decode(file, clip.Name) : PcmAudio.FromWav(file, clip.Name);
     }
 
-    // A streamed clip's decoder, for one play. Throws when the file is missing, malformed or wider
-    // than stereo. Opening one builds the file's codebook tables, up to about a megabyte that dies young
-    // and a millisecond on the game thread. Keeping them per clip would hold that megabyte for every
-    // streamed clip a scene declares, which costs more than the garbage it saves.
+    // A streamed clip's decoder, for one play, opened on the streaming worker. Throws when the file is
+    // missing, malformed or wider than stereo. Opening one builds the file's codebook tables, up to about
+    // a megabyte that dies young. Keeping them per clip would hold that megabyte for every streamed clip
+    // a scene declares.
     internal static IPcmSource OpenStream(HostPlatform platform, in AudioClip clip) =>
         new VorbisPcmSource(OpenVorbis(platform, clip));
 

@@ -82,6 +82,12 @@ internal sealed class MixVoice
     private long _streamWritten;
     private bool _streamEnded;
 
+    // Whether the voice has taken its stream's format, which the worker publishes as it arms the play.
+    private bool _streamArmed;
+
+    // The pitch last set, which a stream's rate scales once the worker has opened it.
+    private float _pitch;
+
     private enum State : byte
     {
         Sounding,
@@ -152,10 +158,9 @@ internal sealed class MixVoice
 
         if (play.Stream is { } stream)
         {
+            // Its channels and rate arrive with its first samples, which may already be here.
             _stream = stream;
-            _channels = stream.Channels;
-            _rate = stream.SampleRate;
-            _streamRead = stream.ReadPosition;
+            _streamArmed = false;
         }
         else
         {
@@ -187,6 +192,12 @@ internal sealed class MixVoice
         _pan = play.Pan;
         TargetGains(out _left, out _right);
 
+        // A change the same block brings then ramps from the play's own gain and pan.
+        if (play.Stream is { Armed: true, WrittenSamples: > 0 } armed)
+        {
+            TakeFormat(armed);
+        }
+
         // An authored attack stays sharp. Only a start mid-clip, which cuts into a waveform, fades in.
         _state = play.Held ? State.Held : play.StartFrame > 0 ? State.FadingIn : State.Sounding;
         _envelope = _state == State.Sounding ? VoiceMixer.FadeFrames : 0;
@@ -198,6 +209,7 @@ internal sealed class MixVoice
 
     internal void SetPitch(float pitch)
     {
+        _pitch = pitch;
         double rate = Math.Clamp(double.IsNaN(pitch) ? 1.0 : pitch, MinPitch, MaxPitch);
         _step = (long)Math.Round(rate * _rate / VoiceMixer.SampleRate * One);
     }
@@ -245,6 +257,24 @@ internal sealed class MixVoice
     internal bool Render(Span<float> bus, int frames, bool silent)
     {
         Starved = false;
+
+        // A stream the worker has not opened yet holds the voice where it starts, and no time passes. One
+        // whose file failed to open, or held nothing, ends the voice held or not.
+        if (_stream is { } pending && !_streamArmed)
+        {
+            if (!pending.Armed)
+            {
+                return false;
+            }
+
+            if (pending.Ended && pending.WrittenSamples == 0)
+            {
+                return true;
+            }
+
+            TakeFormat(pending);
+        }
+
         if (Held)
         {
             return false;
@@ -510,6 +540,17 @@ internal sealed class MixVoice
         }
 
         _read = read;
+    }
+
+    // Takes an armed stream's format and starts reading it. The pan law and the step follow from it.
+    private void TakeFormat(AudioStream stream)
+    {
+        _streamArmed = true;
+        _channels = stream.Channels;
+        _rate = stream.SampleRate;
+        _streamRead = stream.ReadPosition;
+        SetPitch(_pitch);
+        TargetGains(out _left, out _right);
     }
 
     private void SkipStream(long frames)

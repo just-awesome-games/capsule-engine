@@ -11,16 +11,17 @@ namespace Capsule.Runtime.Audio;
 //
 // The worker owns the written count and the mixer the read count, and each only reads the other's.
 // The end flag is published after the last written count. A mixer that sees the end has every frame.
-// The game thread arms a stream before the worker or the mixer can see it, and retires it only once
-// the mixer has reported the voice ended.
+// The game thread hands a stream its play before the worker or the mixer can see it, and retires it
+// only once the mixer has reported the voice ended. The worker opens the play's file and publishes the
+// stream armed after its first samples. The mixer reads nothing from it before then.
 internal sealed class AudioStream
 {
     // Samples, which is 16,384 stereo frames: about a third of a second at 48 kHz. The worker looks
     // again every few milliseconds.
     internal const int Capacity = 1 << 15;
 
-    // What the game thread decodes as it arms a play, which covers the mixer's lead before the
-    // worker's first pass.
+    // What the worker decodes before it publishes a play armed, which covers the mixer's lead before
+    // the worker's next pass.
     private const int ArmedSamples = 1 << 13;
 
     // The least the worker decodes in one pass, which keeps a nearly full ring from costing a call per
@@ -35,6 +36,12 @@ internal sealed class AudioStream
     // Owned by the worker for the length of a play.
     private IPcmSource? _source;
 
+    // The play the game thread handed over, which the worker opens once.
+    private Func<AudioClip, IPcmSource> _open = null!;
+    private AudioClip _clip;
+    private bool _loop;
+    private double _startSeconds;
+
     private string _clipName = "";
 
     private long _written;
@@ -45,6 +52,8 @@ internal sealed class AudioStream
     private volatile bool _ended;
 
     private volatile bool _returning;
+
+    private volatile bool _armed;
 
     // The warning for a decode fault, written by whichever thread faulted and logged by the game
     // thread, because a log sink is written only on the simulation thread.
@@ -57,7 +66,8 @@ internal sealed class AudioStream
 
     internal int SampleRate { get; private set; } = 1;
 
-    // Silent and holding no source. The streamer's pool hands one out, and Start arms it.
+    // Silent and holding no source. The streamer's pool hands one out, Start gives it a play, and the
+    // worker arms it.
     internal AudioStream(AudioStreamer streamer) => _streamer = streamer;
 
     // Whether the game thread has retired this stream and the worker may release its source.
@@ -65,6 +75,10 @@ internal sealed class AudioStream
 
     // Whether the source is spent or has faulted. Every frame it yielded is already counted written.
     internal bool Ended => _ended;
+
+    // Whether the worker has opened the play. Channels, SampleRate and the ring are the play's only
+    // once this reads true.
+    internal bool Armed => _armed;
 
     // On the mixer. Its own count, read without a barrier.
     internal long ReadPosition => _read;
@@ -74,16 +88,15 @@ internal sealed class AudioStream
 
     internal void Consume(long position) => Volatile.Write(ref _read, position);
 
-    // Arms this stream over source, fresh or played before, starting at startFrame. Called on the game
-    // thread while nothing else holds the stream. The first samples are decoded here, which keeps the
-    // mixer from starting on an empty ring.
-    internal void Start(IPcmSource source, in AudioClip clip, bool loop, long startFrame)
+    // Hands this stream, fresh or played before, a play of clip from startSeconds on, which the worker
+    // opens with open. Called on the game thread while nothing else holds the stream.
+    internal void Start(Func<AudioClip, IPcmSource> open, in AudioClip clip, bool loop, double startSeconds)
     {
-        _source = source;
-        _reader.Arm(source, clip.LoopRegion, loop, startFrame);
+        _open = open;
+        _clip = clip;
+        _loop = loop;
+        _startSeconds = startSeconds;
         _clipName = clip.Name;
-        Channels = source.Channels;
-        SampleRate = source.SampleRate;
 
         // A fault the worker recorded while this stream retired from its last play is heard, not dropped.
         ReportFault();
@@ -92,8 +105,32 @@ internal sealed class AudioStream
         _read = 0;
         _ended = false;
         _returning = false;
+        _armed = false;
+    }
 
-        Fill(ArmedSamples);
+    // On the worker. Opens the play's file, seeks it to the start and decodes the first samples, which
+    // keeps the mixer from starting on an empty ring. A file that fails to open is a fault the game
+    // thread logs, and the voice ends silent.
+    internal void Arm()
+    {
+        try
+        {
+            IPcmSource source = _open(_clip);
+            _source = source;
+
+            // Rounded to the frame the clip time names, like the loop region's bounds.
+            _reader.Arm(source, _clip.LoopRegion, _loop, (long)Math.Round(_startSeconds * source.SampleRate));
+            Channels = source.Channels;
+            SampleRate = source.SampleRate;
+            Fill(ArmedSamples);
+        }
+        catch (Exception failure)
+        {
+            Volatile.Write(ref _fault, $"audio: opening '{_clipName}' failed and it falls silent. {failure.Message}");
+            _ended = true;
+        }
+
+        _armed = true;
     }
 
     // On the game thread, once the mixer has reported this stream's voice ended. The worker closes the
@@ -123,8 +160,8 @@ internal sealed class AudioStream
         }
     }
 
-    // Decodes up to most samples into the ring's free space, on the worker once armed. Returns whether
-    // it did work, letting an idle worker wait instead of spin.
+    // Decodes up to most samples into the ring's free space, on the worker. Returns whether it did work,
+    // letting an idle worker wait instead of spin.
     internal bool Fill(int most = Capacity)
     {
         if (_ended || _returning)

@@ -22,11 +22,14 @@ public sealed class AudioResidencyTests
         fixture.Preload(clip);
         fixture.Apply(Command(AudioCommandKind.Play, Slot(0, 1), clip));
 
-        Assert.Equal(streamed ? [] : [clip], fixture.Loaded);
-        Assert.Equal(streamed ? [clip] : [], fixture.Opened);
         MixCommand play = Assert.Single(fixture.Posted);
         Assert.Equal(streamed, play.Stream is not null);
         Assert.Equal(streamed, play.Samples is null);
+
+        // The worker opens a streamed clip's file.
+        Assert.True(SpinWait.SpinUntil(() => play.Stream is not { Armed: false }, TimeSpan.FromSeconds(10)), "the worker did not open the stream in time");
+        Assert.Equal(streamed ? [] : [clip], fixture.Loaded);
+        Assert.Equal(streamed ? [clip] : [], fixture.Opened);
     }
 
     // A voice holds the samples it plays, and a scene's release only drops the store's hold. A play

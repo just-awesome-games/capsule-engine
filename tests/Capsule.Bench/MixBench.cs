@@ -58,13 +58,13 @@ internal static class MixBench
             music[sample] = (float)((random.NextDouble() * 2.0) - 1.0);
         }
 
-        AudioStream stream = streamer.Play(new MemorySource(music), new AudioClip("music", ".ogg", 4.0), loop: true);
+        AudioStream stream = streamer.Play(_ => new MemorySource(music), new AudioClip("music", ".ogg", 4.0), loop: true);
         commands.TryWrite(new MixCommand(MixCommandKind.Play, AudioMixer.MaxVoices - 1, 1, 0.5f) { Stream = stream });
 
         // Blocks run back to back here, far faster than they play. Before each one, untimed, the worker
         // is woken and given the time a run's pacing would give it, which keeps the stream on the
         // spline rather than starved.
-        Func<bool> decoded = () => stream.Ended || stream.WrittenSamples - stream.ReadPosition >= AudioStream.Capacity / 2;
+        Func<bool> decoded = () => stream.Armed && (stream.Ended || stream.WrittenSamples - stream.ReadPosition >= AudioStream.Capacity / 2);
 
         float[] block = new float[VoiceMixer.BlockFrames * VoiceMixer.Channels];
         for (int i = 0; i < WarmUpBlocks; i++)

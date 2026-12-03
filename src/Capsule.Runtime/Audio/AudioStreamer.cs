@@ -3,9 +3,10 @@ using Capsule.Diagnostics;
 
 namespace Capsule.Runtime.Audio;
 
-// The background thread every streamed voice decodes on, and the pool those streams come from.
-// Decoding ahead off both the game thread and the mix thread keeps a frame and a mix block from paying
-// for a Vorbis packet. A stream that falls behind starves only its own voice, which plays silence.
+// The background thread every streamed voice opens and decodes on, and the pool those streams come
+// from. Opening and decoding off both the game thread and the mix thread keeps a frame and a mix block
+// from paying for a file's decoder setup or a Vorbis packet. A stream that falls behind starves only
+// its own voice, which plays silence.
 //
 // A retired stream's source is closed by the worker, not by whoever retired it, and nothing is freed
 // under a decode in progress. The worker then returns the stream to the pool, and a stream handed out
@@ -51,9 +52,9 @@ internal sealed class AudioStreamer : IDisposable
         }
     }
 
-    // Arms a stream over source from startSeconds on, reusing a pooled one. A file handle is not
-    // poolable. The caller opens the source per play and the stream owns it from here on.
-    internal AudioStream Play(IPcmSource source, in AudioClip clip, bool loop, double startSeconds = 0.0)
+    // Hands a play of clip from startSeconds on to a stream, reusing a pooled one. The worker opens the
+    // clip's file with open, since a file handle is not poolable, and the stream owns it from there on.
+    internal AudioStream Play(Func<AudioClip, IPcmSource> open, in AudioClip clip, bool loop, double startSeconds = 0.0)
     {
         AudioStream? stream = null;
         lock (_gate)
@@ -62,25 +63,7 @@ internal sealed class AudioStreamer : IDisposable
         }
 
         stream ??= new AudioStream(this);
-
-        // Rounded to the frame the clip time names, like the loop region's bounds. A file that fails to
-        // arm closes, and its stream goes back to the pool unplayed.
-        try
-        {
-            stream.Start(source, clip, loop, (long)Math.Round(startSeconds * source.SampleRate));
-        }
-        catch
-        {
-            // Start takes the source first. Closing the stream's source disposes it.
-            stream.CloseSource();
-
-            lock (_gate)
-            {
-                _pooled.Push(stream);
-            }
-
-            throw;
-        }
+        stream.Start(open, clip, loop, startSeconds);
 
         lock (_gate)
         {
@@ -186,6 +169,7 @@ internal sealed class AudioStreamer : IDisposable
             }
 
             bool worked = false;
+            AudioStream? unopened = null;
 
             foreach (AudioStream stream in pass)
             {
@@ -206,7 +190,22 @@ internal sealed class AudioStreamer : IDisposable
                     continue;
                 }
 
-                worked |= stream.Fill();
+                if (stream.Armed)
+                {
+                    worked |= stream.Fill();
+                }
+                else
+                {
+                    unopened ??= stream;
+                }
+            }
+
+            // One open a pass, after every armed stream has been filled. The streams already sounding
+            // then refill between the opens of a burst of plays.
+            if (unopened is not null)
+            {
+                unopened.Arm();
+                worked = true;
             }
 
             if (!worked)

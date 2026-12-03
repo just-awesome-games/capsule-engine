@@ -57,8 +57,8 @@ internal readonly record struct MixCommand(MixCommandKind Kind, int Slot, int Ge
 
     internal long LoopEnd { get; init; }
 
-    // The source frame a resident voice starts on. A stream's decoder has already sought there. Any
-    // start but 0 fades in.
+    // The source frame a resident voice starts on, where any start but 0 fades in. A stream's worker
+    // seeks on its own, and a stream passes only whether to fade.
     internal long StartFrame { get; init; }
 
     // Whether the voice starts held, as a voice played while the host is suspended does.

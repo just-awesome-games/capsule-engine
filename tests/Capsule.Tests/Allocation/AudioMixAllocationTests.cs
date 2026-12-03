@@ -37,7 +37,8 @@ public sealed class AudioMixAllocationTests
         }
 
         using AudioStreamer streamer = new();
-        AudioStream stream = streamer.Play(new SampleSource(new float[2 * 20_000], 2, 44_100), new AudioClip("hum", ".ogg", 1.0), loop: true);
+        AudioStream stream = streamer.Play(_ => new SampleSource(new float[2 * 20_000], 2, 44_100), new AudioClip("hum", ".ogg", 1.0), loop: true);
+        Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not open the stream in time");
         commands.TryWrite(new MixCommand(MixCommandKind.Play, AudioMixer.MaxVoices - 1, 1, 1f, 1.1f) { Stream = stream });
 
         float[] block = new float[VoiceMixer.BlockFrames * VoiceMixer.Channels];

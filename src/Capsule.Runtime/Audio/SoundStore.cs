@@ -12,14 +12,16 @@ namespace Capsule.Runtime.Audio;
 // holds its own reference to the samples it plays. A scene releasing a clip only drops the store's.
 internal sealed class SoundStore : IDisposable
 {
-    private readonly Func<AudioClip, IPcmSource> _open;
     private readonly SceneAssetStore<AudioClip, PcmAudio> _resident;
 
-    // read decodes a resident clip whole on the thread pool, and open opens a streamed clip on the game
-    // thread. Each throws for a missing or malformed file, which is a build fault and not a device one.
+    internal Func<AudioClip, IPcmSource> OpenStream { get; }
+
+    // read decodes a resident clip whole on the thread pool, and open opens a streamed clip on the
+    // streaming worker. Each throws for a missing or malformed file, which is a build fault and not a
+    // device one.
     internal SoundStore(Func<AudioClip, PcmAudio> read, Func<AudioClip, IPcmSource> open)
     {
-        _open = open;
+        OpenStream = open;
         _resident = new(clip => new PendingClip(read(clip)), long.MaxValue);
     }
 
@@ -47,9 +49,6 @@ internal sealed class SoundStore : IDisposable
 
         return samples;
     }
-
-    // A streamed clip's decoder, opened for one play.
-    internal IPcmSource Open(in AudioClip clip) => _open(clip);
 
     public void Dispose() => _resident.Dispose();
 
