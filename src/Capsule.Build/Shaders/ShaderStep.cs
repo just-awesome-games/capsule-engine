@@ -27,9 +27,10 @@ internal static class ShaderStep
     {
         ShaderTools tools = pass.Requests.ShaderTools;
 
-        // The tools' package folder is named for its version. A further format's tool is stamped by
+        // The tools are stamped by their folder, which a package names for its version, and by their
+        // libraries' last writes, which tools built in place change. A further format's tool is stamped by
         // its path and its last write.
-        string versions = $"shader-tools={Path.GetFileName(tools.Package)}; container={ShaderContainer.Version}"
+        string versions = $"shader-tools={tools.Package}@{ShaderLibraries.Stamp(tools)}; container={ShaderContainer.Version}"
             + string.Concat(tools.Further.Select(static further => $"; {further.Format}={further.Tool}@{File.GetLastWriteTimeUtc(further.Tool).Ticks}"));
 
         foreach ((Source shader, ShaderFacts compiled) in pass.Each(
@@ -63,7 +64,7 @@ internal static class ShaderStep
     {
         string basePath = Path.Combine(pass.OutputDirectory, IntermediateDirectory, source.Key, Path.GetFileName(source.Key));
         List<ShaderDiagnostic> refused = [];
-        string? fragment = ShaderIncludes.Preprocess(tools, source.Path, File.ReadAllText(source.Path), pass.Requests, basePath + ".included.fx", path => files.Reads(path), refused);
+        string? fragment = ShaderIncludes.Preprocess(tools, source.Path, File.ReadAllText(source.Path), pass.Requests, path => files.Reads(path), refused);
         if (fragment is null)
         {
             foreach (ShaderDiagnostic diagnostic in refused)

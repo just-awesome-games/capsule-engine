@@ -18,29 +18,25 @@ internal static partial class ShaderIncludes
     /// <summary>The source of the shader at <paramref name="path"/>, with every file it includes read in.</summary>
     /// <remarks>A shader that names no include is its own text, and runs no preprocessor.</remarks>
     /// <param name="text">The shader's own text.</param>
-    /// <param name="output">A file the preprocessor writes and this deletes.</param>
     /// <param name="reads">Records a file the shader includes, by its path as the walk spells it.</param>
     /// <param name="failures">Gains why the source could not be read, at the file and line of each cause.</param>
     /// <returns>The source, or null when <paramref name="failures"/> gained a failure.</returns>
-    internal static string? Preprocess(ShaderTools tools, string path, string text, BuildRequests requests, string output, Action<string> reads, List<ShaderDiagnostic> failures)
+    internal static string? Preprocess(ShaderTools tools, string path, string text, BuildRequests requests, Action<string> reads, List<ShaderDiagnostic> failures)
     {
         if (!Include().IsMatch(text))
         {
             return text;
         }
 
-        // The preprocessor exits cleanly even when it fails. Its errors are what tell.
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        output = Path.GetFullPath(output);
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        (_, _, string errors) = ShaderCompiler.Run(ShaderCompiler.Binary(tools, "dxc"), directory, "-P", "-Fi", output, Path.GetFileName(path));
-        failures.AddRange(ShaderCompiler.Diagnostics(errors).Where(static diagnostic => !diagnostic.Warning).Select(diagnostic => diagnostic with { File = Walked(directory, diagnostic.File) }));
-        string? source = File.Exists(output) ? File.ReadAllText(output) : null;
-        File.Delete(output);
-        if (failures.Count > 0 || source is null)
+        (byte[]? preprocessed, string messages) = Dxc.Compile(tools, directory, Path.GetFileName(path), "-P");
+        failures.AddRange(ShaderCompiler.Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(diagnostic => diagnostic with { File = Walked(directory, diagnostic.File) }));
+        if (failures.Count > 0 || preprocessed is null)
         {
             return null;
         }
+
+        string source = Encoding.UTF8.GetString(preprocessed).TrimEnd('\0');
 
         // A directive's first line enters a file the line before it includes, and any other returns to one.
         StringBuilder walked = new();

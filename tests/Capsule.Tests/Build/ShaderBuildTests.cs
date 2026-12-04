@@ -56,10 +56,12 @@ public sealed class ShaderBuildTests
             workspace.Shipped);
     }
 
-    // The tools' package folder is named for its version. A shader built by one version is rebuilt by
-    // the next, never reused.
-    [Fact]
-    public void AShaderToolUpgrade_MissesTheCache()
+    // The tools are stamped by their folder, which a package names for its version. A shader built by one
+    // version, or by tools in another folder of the same name, is rebuilt, never reused.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OtherShaderTools_MissTheCache(bool sameName)
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Shaders/stone.fx", Stone);
@@ -67,7 +69,10 @@ public sealed class ShaderBuildTests
         workspace.Succeed();
         Assert.Contains("shaders: 1 reused", workspace.Output, StringComparison.Ordinal);
 
-        workspace.Tools = new ShaderTools(Path.Combine(Path.GetDirectoryName(ToolWorkspace.ShaderTools.Package)!, "0.0.0"));
+        string package = ToolWorkspace.ShaderTools.Package;
+        workspace.Tools = new ShaderTools(sameName
+            ? Path.GetFullPath(Path.Combine("elsewhere", Path.GetFileName(Path.TrimEndingDirectorySeparator(package))))
+            : Path.Combine(Path.GetDirectoryName(package)!, "0.0.0"));
         workspace.Run();
 
         Assert.DoesNotContain("shaders: 1 reused", workspace.Output, StringComparison.Ordinal);
@@ -257,10 +262,18 @@ public sealed class ShaderBuildTests
         Assert.Equal(ShaderStage.Vertex, ShaderContainer.Read(File.ReadAllBytes($"{ToolWorkspace.Out}/assets/capsule/vertex.console.shader"), "vertex").Stage);
     }
 
-    // A shader tool's output, run on a file in the working directory.
+    // A shader tool's output, run on a file in the working directory. The tools' command-line forms read the
+    // build's output independently of the libraries that wrote it. NuGet extracts them without the
+    // executable bit.
     private static string Tool(string name, params string[] arguments)
     {
-        ProcessStartInfo start = new(ShaderCompiler.Binary(ToolWorkspace.ShaderTools, name)) { RedirectStandardOutput = true, UseShellExecute = false };
+        string path = Path.Combine(ShaderLibraries.HostTools(ToolWorkspace.ShaderTools.Package, RuntimeInformation.OSArchitecture), "bin", OperatingSystem.IsWindows() ? name + ".exe" : name);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute);
+        }
+
+        ProcessStartInfo start = new(path) { RedirectStandardOutput = true, UseShellExecute = false };
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);

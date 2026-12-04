@@ -13,22 +13,21 @@ internal static partial class ShaderCompiler
     {
         string directory = Path.GetDirectoryName(basePath)!;
         string source = Path.GetFileName(basePath) + ".fx";
-        string spirv = Path.GetFileName(basePath) + ".spv";
 
-        (int exit, string output, string errors) = Run(Binary(tools, "dxc"), directory, "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint, "-Fo", spirv, source);
-        diagnostics.AddRange(Diagnostics(output + '\n' + errors));
-        if (exit != 0 || !File.Exists(Path.Combine(directory, spirv)))
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, source, "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint);
+        diagnostics.AddRange(Diagnostics(messages));
+        if (module is null)
         {
-            return FragmentReflection.Failed(diagnostics.Any(static diagnostic => !diagnostic.Warning) ? null : "the shader compiler failed: " + Flatten(output + errors));
+            return FragmentReflection.Failed(diagnostics.Any(static diagnostic => !diagnostic.Warning) ? null : "the shader compiler failed: " + Flatten(messages));
         }
 
-        (exit, output, errors) = Run(Binary(tools, "spirv-cross"), directory, spirv, "--reflect");
-        if (exit != 0)
+        (string? json, string error) = SpirvCross.Reflect(tools, module);
+        if (json is null)
         {
-            return FragmentReflection.Failed("the shader cross-compiler could not reflect it: " + Flatten(output + errors));
+            return FragmentReflection.Failed("the shader cross-compiler could not reflect it: " + Flatten(error));
         }
 
-        if (Reflect(output, out List<ShaderBinding> constants, out int bufferSize, out int globalsSize, out List<string> textures, out bool readsScreen) is { } refused)
+        if (Reflect(json, out List<ShaderBinding> constants, out int bufferSize, out int globalsSize, out List<string> textures, out bool readsScreen) is { } refused)
         {
             return FragmentReflection.Failed(refused);
         }

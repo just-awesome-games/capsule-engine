@@ -5,7 +5,7 @@
        every project that references it, from the package or from an engine clone. Capsule.Assets.targets
        names its package folder to the build tool, and the engine's tests read the same folder. -->
   <PropertyGroup>
-    <CapsuleShaderToolsVersion>1.0.1</CapsuleShaderToolsVersion>
+    <CapsuleShaderToolsVersion>1.1.0</CapsuleShaderToolsVersion>
     <!-- The downloaded package's folder, or natives/build.sh's output, which a build names with
          -p:CapsuleShaderToolsFolder, from the directory it starts in, to compile shaders with tools no
          package carries yet. -->

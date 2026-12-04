@@ -56,8 +56,8 @@
       },
       "JAG.Capsule.ShaderTools": {
         "type": "Transitive",
-        "resolved": "1.0.1",
-        "contentHash": "cA/fEseGWYfSKP3rJq5rBpYQeV61W25rp+cBIcNt9VPDLDy1QBDD2ji5iXCfwfceGCeWJbUGUQUrjTLlL8GeWg=="
+        "resolved": "1.1.0",
+        "contentHash": "gRW13ufE1qBN4Rdx8b/o2uQ4gHL//rwxqS8WvY4zpfkVodYHXMLgcjka0wob+FKLUFEhuaxIX3ay7F8MSaOw/A=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -235,7 +235,7 @@
       "JAG.Capsule": {
         "type": "Project",
         "dependencies": {
-          "JAG.Capsule.ShaderTools": "[1.0.1, 1.0.1]"
+          "JAG.Capsule.ShaderTools": "[1.1.0, 1.1.0]"
         }
       },
       "JAG.Capsule.Build": {

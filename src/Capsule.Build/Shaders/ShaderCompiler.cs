@@ -11,8 +11,9 @@ namespace Capsule.Build.Shaders;
 /// <remarks>
 /// DXC compiles the HLSL to SPIR-V in SDL's binding layout. SPIRV-Cross writes that SPIR-V as MSL, and
 /// as HLSL that DXC compiles to signed DXIL, each with the bindings the SPIR-V decorates, as SDL's own
-/// shader tool does. A further format's tool compiles that HLSL. Both tools are native binaries for the
-/// host's operating system and architecture, and a workstation installs nothing.
+/// shader tool does. A further format's tool compiles that HLSL. Both tools run inside the build as
+/// native libraries for the host's operating system and architecture (<see cref="ShaderLibraries"/>), and a
+/// workstation installs nothing.
 /// </remarks>
 internal static partial class ShaderCompiler
 {
@@ -126,7 +127,18 @@ internal static partial class ShaderCompiler
             }
 
             List<ShaderContainer> shaders = [];
-            bool litCompiled = CompileBound(tools, basePath, layout, places, shaders, diagnostics, out string? failure);
+            bool litCompiled;
+            string? failure;
+            try
+            {
+                litCompiled = CompileBound(tools, basePath, layout, places, shaders, diagnostics, out failure);
+            }
+            finally
+            {
+                // The unlit compile writes beside the files the outer finally deletes, whatever the lit one threw.
+                Task.WaitAny(unlitCompile);
+            }
+
             bool unlitCompiled = unlitCompile.GetAwaiter().GetResult();
             if (!litCompiled)
             {
@@ -199,47 +211,43 @@ internal static partial class ShaderCompiler
         // optimizer drops such an input whatever the flag says, and it stays off here. Each GPU format's own compiler
         // optimizes after it.
         string[] keepInterface = layout.Stage == ShaderStage.Vertex ? [] : ["-fspv-preserve-interface", "-O0"];
-        (int exit, string output, string errors) = Run(Binary(tools, "dxc"), directory, ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint, "-Fo", spirv, name + ".bound.fx"]);
-        if (exit != 0)
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, name + ".bound.fx", ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint]);
+        if (module is null)
         {
-            List<ShaderDiagnostic> errorsOnly = [.. Diagnostics(output + '\n' + errors).Where(static diagnostic => !diagnostic.Warning).Select(Paired)];
+            List<ShaderDiagnostic> errorsOnly = [.. Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(Paired)];
             diagnostics.AddRange(errorsOnly);
-            failure = errorsOnly.Count > 0 ? null : "the shader compiler failed: " + Flatten(output + errors);
+            failure = errorsOnly.Count > 0 ? null : "the shader compiler failed: " + Flatten(messages);
             return false;
         }
 
-        byte[] module = File.ReadAllBytes(Path.Combine(directory, spirv));
         if (SpirvBindings.Place(module, places) is { } unplaced)
         {
             failure = $"binds '{unplaced}', a resource the engine does not place. Declare parameters and textures at file scope, and scene globals in the {ShaderTemplate.SceneGlobalsBlock} block.";
             return false;
         }
 
-        File.WriteAllBytes(Path.Combine(directory, spirv), module);
         shaders.Add(layout with { Format = Spirv, Code = module });
-
-        string crossCompiler = Binary(tools, "spirv-cross");
-        Task<(int, string, string)> msl = Task.Run(() => Run(crossCompiler, directory, spirv, "--msl", "--msl-version", "20100", "--msl-decoration-binding"));
-        string? dxilFailure = CompileDxil(tools, directory, name, profile, crossCompiler, layout, shaders);
-        (exit, output, errors) = msl.GetAwaiter().GetResult();
-        failure = dxilFailure;
+        failure = CompileDxil(tools, directory, name, profile, module, layout, shaders);
         if (failure is not null)
         {
             return false;
         }
 
-        if (exit != 0)
+        (string? msl, string error) = SpirvCross.WriteMsl(tools, module);
+        if (msl is null)
         {
-            failure = "the shader cross-compiler could not write it as MSL: " + Flatten(output + errors);
+            failure = "the shader cross-compiler could not write it as MSL: " + Flatten(error);
             return false;
         }
 
-        shaders.Add(layout with { Format = Msl, Code = Encoding.UTF8.GetBytes(output.ReplaceLineEndings("\n")) });
+        shaders.Add(layout with { Format = Msl, Code = Encoding.UTF8.GetBytes(msl) });
 
+        // A further format's tool reads the SPIR-V and the HLSL beside it.
+        File.WriteAllBytes(Path.Combine(directory, spirv), module);
         foreach (ShaderFormatTool further in tools.Further)
         {
             string compiled = name + "." + further.Format;
-            (exit, output, errors) = Run(further.Tool, directory, "--stage", stage, "--entry", HlslEntryPoint, "--hlsl", name + ".bound.hlsl", "--spirv", spirv, "--out", compiled);
+            (int exit, string output, string errors) = Run(further.Tool, directory, "--stage", stage, "--entry", HlslEntryPoint, "--hlsl", name + ".bound.hlsl", "--spirv", spirv, "--out", compiled);
             if (exit != 0 || !File.Exists(Path.Combine(directory, compiled)))
             {
                 failure = $"the {further.Format} shader tool failed: " + Flatten(output + errors);
@@ -254,22 +262,21 @@ internal static partial class ShaderCompiler
 
     // Writes the placed SPIR-V as HLSL and compiles that to DXIL, adding its container to shaders.
     // Returns why it failed, or null.
-    private static string? CompileDxil(ShaderTools tools, string directory, string name, string profile, string crossCompiler, ShaderContainer layout, List<ShaderContainer> shaders)
+    private static string? CompileDxil(ShaderTools tools, string directory, string name, string profile, byte[] module, ShaderContainer layout, List<ShaderContainer> shaders)
     {
-        (int exit, string output, string errors) = Run(crossCompiler, directory, name + ".bound.spv", "--hlsl", "--shader-model", "60", "--output", name + ".bound.hlsl");
-        if (exit != 0)
+        (string? hlsl, string error) = SpirvCross.WriteHlsl(tools, module);
+        if (hlsl is null)
         {
-            return "the shader cross-compiler could not write it as HLSL: " + Flatten(output + errors);
+            return "the shader cross-compiler could not write it as HLSL: " + Flatten(error);
         }
 
-        string dxil = name + "." + Dxil;
-        (exit, output, errors) = Run(Binary(tools, "dxc"), directory, "-T", profile, "-E", HlslEntryPoint, "-Fo", dxil, name + ".bound.hlsl");
-        if (exit != 0)
+        Write(Path.Combine(directory, name + ".bound.hlsl"), hlsl);
+        (byte[]? signed, string messages) = Dxc.Compile(tools, directory, name + ".bound.hlsl", "-T", profile, "-E", HlslEntryPoint);
+        if (signed is null)
         {
-            return "the shader compiler could not compile it to DXIL: " + Flatten(output + errors);
+            return "the shader compiler could not compile it to DXIL: " + Flatten(messages);
         }
 
-        byte[] signed = File.ReadAllBytes(Path.Combine(directory, dxil));
         if (!Signed(signed))
         {
             return "the shader compiler wrote DXIL without the validator's signature, which Direct3D 12 refuses. Restore the shader tools, whose DXC validates and signs on every host.";
@@ -339,35 +346,6 @@ internal static partial class ShaderCompiler
         }
 
         return diagnostics;
-    }
-
-    // The tool's binary for this host. The package lays a folder out per runtime identifier, macOS as
-    // one universal binary. NuGet extracts without the executable bit. It is restored before the
-    // first run.
-    internal static string Binary(ShaderTools tools, string name)
-    {
-        string architecture = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-        string host = OperatingSystem.IsWindows() ? "win-" + architecture
-            : OperatingSystem.IsMacOS() ? "osx"
-            : "linux-" + architecture;
-        string path = Path.Combine(tools.Package, "tools", host, "bin", OperatingSystem.IsWindows() ? name + ".exe" : name);
-
-        if (!File.Exists(path))
-        {
-            throw new IOException($"The shader tool '{path}' is missing. Restore the project, which downloads it for a game with shaders.");
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            const UnixFileMode Execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-            UnixFileMode mode = File.GetUnixFileMode(path);
-            if ((mode & UnixFileMode.UserExecute) == 0)
-            {
-                File.SetUnixFileMode(path, mode | Execute);
-            }
-        }
-
-        return path;
     }
 
     // Run beside the sources and handed their bare names. No machine path reaches a diagnostic's

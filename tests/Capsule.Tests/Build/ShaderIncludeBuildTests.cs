@@ -57,6 +57,22 @@ public sealed class ShaderIncludeBuildTests
         Assert.DoesNotContain("Common", string.Join('\n', workspace.Shipped), StringComparison.Ordinal);
     }
 
+    // A shader and the file it includes, each saved as UTF-16 with its byte order mark, build as UTF-8 ones do on
+    // Windows. DXC reads UTF-16 nowhere else.
+    [Fact]
+    public void AShaderAndItsIncludeInUtf16_BuildOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "DXC reads UTF-16 only on Windows.");
+        using ToolWorkspace workspace = new();
+        Directory.CreateDirectory("Assets/Shaders/Common");
+        File.WriteAllText("Assets/Shaders/grey.fx", Grey, System.Text.Encoding.Unicode);
+        File.WriteAllText("Assets/Shaders/Common/luminance.fxh", Luminance, System.Text.Encoding.Unicode);
+
+        workspace.Succeed();
+
+        Assert.Contains("""new global::Capsule.Rendering.Shader("shaders/grey", new global::Capsule.Rendering.ShaderParameter("Amount", global::Capsule.Rendering.ShaderParameterKind.Float));""", workspace.Generated, StringComparison.Ordinal);
+    }
+
     // An error inside an included file names that file and line, and one after a skipped include names the shader's own
     // line.
     [Theory]
