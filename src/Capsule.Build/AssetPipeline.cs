@@ -106,22 +106,29 @@ internal static class AssetPipeline
                 return 1;
             }
 
+            string[]? tileMaps = null;
             try
             {
                 // Every step runs because a step reports each defective source and the rest still build.
-                // Each cached step reuses what the last run derived where its stamp still matches.
-                FontStep.Run(pass);             // .fnt sources -> font descriptions, FontPages, font members
-                AtlasDeclarationStep.Run(pass); // .atlas.json files -> Atlases
-                TextureSettingsStep.Run(pass);  // .config.json files, FontPages, Atlases -> TextureSettings
-                AtlasStep.Run(pass);            // TextureSettings, Atlases -> atlas pages, TextureMap
-                TextureStep.Run(pass);          // .png sources, TextureSettings -> unpacked textures, TextureMap facts, texture members
-                AudioStep.Run(pass);            // .ogg and .wav sources -> .flac encodings or copies, sound members
-                SheetStep.Run(pass);            // .sheet.json sources, the textures -> sheet members
-                ClipStep.Run(pass);             // .clip.json sources -> clip members
-                ShaderStep.Run(pass);           // .fx sources -> compiled shader stages, shader members
-                SceneStep.Run(pass);            // .scene.json sources -> gzipped documents, scene members
-                IconStep.Run(pass);             // Icon.png at the asset root -> icon/Icon.ico, icon/Icon.png
-                string? strings = StringsStep.Run(pass); // .strings.json sources -> CapsuleStrings
+                // Each cached step reuses what the last run derived where its stamp still matches. A step
+                // reads only what Keys and the steps before it in its own lane set.
+                string? strings = null;
+                pass.Overlap(
+                    () =>
+                    {
+                        FontStep.Run(pass);             // .fnt sources -> font descriptions, FontPages, font members
+                        AtlasDeclarationStep.Run(pass); // .atlas.json files -> Atlases
+                        TextureSettingsStep.Run(pass);  // .config.json files, FontPages, Atlases -> TextureSettings
+                        AtlasStep.Run(pass);            // TextureSettings, Atlases -> atlas pages, TextureMap
+                        TextureStep.Run(pass);          // .png sources, TextureSettings -> unpacked textures, TextureMap facts, texture members
+                    },
+                    () => AudioStep.Run(pass),          // .ogg and .wav sources -> .flac encodings or copies, sound members
+                    () => SheetStep.Run(pass),          // .sheet.json sources, the keyed textures -> sheet members
+                    () => ClipStep.Run(pass),           // .clip.json sources -> clip members
+                    () => ShaderStep.Run(pass),         // .fx sources -> compiled shader stages, shader members
+                    () => tileMaps = SceneStep.Run(pass), // .scene.json sources -> gzipped documents, scene members
+                    () => IconStep.Run(pass),           // Icon.png at the asset root -> icon/Icon.ico, icon/Icon.png
+                    () => strings = StringsStep.Run(pass)); // .strings.json sources -> CapsuleStrings
 
                 // Shipped whatever failed, as every file the steps shipped already is.
                 pass.TextureMap.Ship(pass.Shipped);
@@ -152,6 +159,9 @@ internal static class AssetPipeline
                 // Written after every file it vouches for, whatever the run reported.
                 pass.Cache.Write();
             }
+
+            // Kept only by a run with no defect, whose every document ships with them. A run with any builds them again.
+            TileMapKeys.KeepBuilt(outputDirectory, tileMaps!);
         }
         catch (Exception ex) when (PipelinePass.IsReportable(ex))
         {

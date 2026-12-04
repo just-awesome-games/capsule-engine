@@ -14,7 +14,8 @@ internal static class SceneStep
 {
     private const string Step = "scenes";
 
-    internal static void Run(PipelinePass pass)
+    /// <returns>The tile-map keys every document was built with, which a run with no defect keeps.</returns>
+    internal static string[] Run(PipelinePass pass)
     {
         // A publish spends the time to ship the smallest documents. Any other build compresses fastest.
         CompressionLevel level = pass.Requests.Shipping ? CompressionLevel.SmallestSize : CompressionLevel.Fastest;
@@ -41,10 +42,6 @@ internal static class SceneStep
             pass.Declare(document, attributes, SceneMembers.Write);
         }
 
-        // Kept only by a run with no defect, whose every document ships with them. A run with any builds them again.
-        if (pass.Failures == 0)
-        {
-            TileMapKeys.KeepBuilt(pass.OutputDirectory, tileMaps);
-        }
+        return tileMaps;
     }
 }

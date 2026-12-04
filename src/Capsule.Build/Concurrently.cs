@@ -6,24 +6,14 @@ internal static class Concurrently
 {
     /// <summary>Runs <paramref name="body"/> once for each index below <paramref name="count"/>, at most <paramref name="degree"/> at once.</summary>
     /// <remarks>
-    /// A degree of 1 runs every index in order on the calling thread and stops at the first exception,
-    /// which is rethrown as thrown. Otherwise every index runs. One failure is rethrown as thrown, and
-    /// several as one <see cref="AggregateException"/> holding each in index order.
+    /// Every index runs at any degree, and a degree of 1 runs them in order on the calling thread. One
+    /// failure is rethrown as thrown, and several as one <see cref="AggregateException"/> holding each in
+    /// index order.
     /// </remarks>
     internal static void For(int count, int degree, Action<int> body)
     {
-        if (degree <= 1 || count <= 1)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                body(i);
-            }
-
-            return;
-        }
-
         Exception?[] failures = new Exception?[count];
-        Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = degree }, i =>
+        void Run(int i)
         {
             try
             {
@@ -33,7 +23,19 @@ internal static class Concurrently
             {
                 failures[i] = ex;
             }
-        });
+        }
+
+        if (degree <= 1 || count <= 1)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Run(i);
+            }
+        }
+        else
+        {
+            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = degree }, Run);
+        }
 
         Exception[] failed = [.. failures.OfType<Exception>()];
         if (failed.Length == 1)

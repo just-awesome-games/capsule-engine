@@ -108,6 +108,20 @@ jobs:
       - name: Build
         shell: bash
         run: bash natives/build.sh ${{ matrix.package }} ${{ matrix.rid }}
+      # The engine's shader tests compile through the tools just built, on the host that loads them,
+      # before anything packs them. A new tool version compiles the engine's committed shaders to new
+      # bytes, which the engine commits once it moves to the package, so that test sits out.
+      - uses: actions/setup-dotnet@v6
+        if: matrix.package == 'shadertools'
+        with:
+          global-json-file: global.json
+      - name: Compile shaders with the built tools
+        if: matrix.package == 'shadertools'
+        shell: bash
+        run: >
+          dotnet restore tests/Capsule.Tests --locked-mode &&
+          dotnet test --project tests/Capsule.Tests --no-restore --filter "FullyQualifiedName~Capsule.Tests.Build.Shader&FullyQualifiedName!~IsCommitted"
+          -p:CapsuleShaderToolsFolder="${{ github.workspace }}/artifacts/natives/shadertools"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -170,12 +184,12 @@ jobs:
           if [ "$SHADERTOOLS" = true ]; then
             tools=$(ls artifacts/natives/packages/JAG.Capsule.ShaderTools.*.nupkg)
             for rid in win-x64 win-arm64; do
-              for file in dxc.exe dxcompiler.dll spirv-cross.exe; do check "$tools" "tools/$rid/bin/$file"; done
+              for file in dxc.exe dxcompiler.dll spirv-cross.exe spirv-cross-c-shared.dll; do check "$tools" "tools/$rid/bin/$file"; done
             done
             for rid in linux-x64 linux-arm64; do
-              for file in bin/dxc bin/spirv-cross lib/libdxcompiler.so; do check "$tools" "tools/$rid/$file"; done
+              for file in bin/dxc bin/spirv-cross lib/libdxcompiler.so lib/libspirv-cross-c-shared.so; do check "$tools" "tools/$rid/$file"; done
             done
-            for file in bin/dxc bin/spirv-cross lib/libdxcompiler.dylib; do check "$tools" "tools/osx/$file"; done
+            for file in bin/dxc bin/spirv-cross lib/libdxcompiler.dylib lib/libspirv-cross-c-shared.dylib; do check "$tools" "tools/osx/$file"; done
           fi
           exit $missing
 

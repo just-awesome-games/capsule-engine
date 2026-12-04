@@ -62,6 +62,28 @@ jobs:
           path: artifacts/packages/*.*nupkg
           if-no-files-found: error
 
+  # The build tool loads the shader tools' libraries into its own process, one build per operating
+  # system and architecture. The leg above compiles shaders on Linux x64. These compile them on Windows
+  # x64 and arm64, Linux arm64 and macOS on arm64, whose universal libraries' x64 half runs untested.
+  shaders:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-22.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore tests/Capsule.Tests --locked-mode
+
+      - name: Compile shaders
+        run: dotnet test --project tests/Capsule.Tests --no-restore --filter "FullyQualifiedName~Capsule.Tests.Build.Shader"
+
   aot:
     needs: build-and-test
     strategy:

@@ -23,13 +23,31 @@ internal sealed class AssetIndex
     private readonly List<string> _scenes = [];
 
     /// <summary>Indexes <paramref name="texture"/> by its key and extension.</summary>
-    internal void Texture(Source texture) => _textures.Add(texture.Key + texture.Extension);
+    internal void Texture(Source texture)
+    {
+        lock (_textures)
+        {
+            _textures.Add(texture.Key + texture.Extension);
+        }
+    }
 
     /// <summary>Indexes <paramref name="sound"/> by its key and extension, with what the build measured of it.</summary>
-    internal void Sound(Source sound, AudioProbe.Measurement measured) => _sounds.Add((sound.Key + sound.Extension, measured));
+    internal void Sound(Source sound, AudioProbe.Measurement measured)
+    {
+        lock (_sounds)
+        {
+            _sounds.Add((sound.Key + sound.Extension, measured));
+        }
+    }
 
     /// <summary>Indexes <paramref name="document"/> by its key.</summary>
-    internal void Scene(Source document) => _scenes.Add(document.Key);
+    internal void Scene(Source document)
+    {
+        lock (_scenes)
+        {
+            _scenes.Add(document.Key);
+        }
+    }
 
     /// <summary>The class's C# text, the same on every machine whatever order the assets were indexed in.</summary>
     internal string Render()

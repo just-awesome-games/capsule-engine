@@ -30,7 +30,7 @@ internal static class TileMapKeys
         return File.Exists(path) ? File.ReadAllLines(path) : [TileMap.Key];
     }
 
-    /// <summary>Keeps the keys the scene step built every document with. The scene step calls it holding the output directory.</summary>
+    /// <summary>Keeps the keys the scene step built every document with. The run calls it once it has reported no defect, holding the output directory.</summary>
     internal static void KeepBuilt(string outputDirectory, string[] keys) =>
         AtomicFile.WriteText(Path.Combine(outputDirectory, FileName), string.Join('\n', keys));
 

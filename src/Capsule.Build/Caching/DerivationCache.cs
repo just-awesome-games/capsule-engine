@@ -185,12 +185,17 @@ internal sealed class DerivationCache
     }
 
     /// <summary>Records <paramref name="entry"/> as completed this run, replacing any entry the derivation had.</summary>
+    /// <remarks>Safe to call concurrently for different steps.</remarks>
     internal void Complete(string step, string name, DerivationJson entry)
     {
-        if (!_completed.TryGetValue(step, out Dictionary<string, DerivationJson>? entries))
+        Dictionary<string, DerivationJson>? entries;
+        lock (_completed)
         {
-            entries = new Dictionary<string, DerivationJson>(Keys.PathComparer);
-            _completed.Add(step, entries);
+            if (!_completed.TryGetValue(step, out entries))
+            {
+                entries = new Dictionary<string, DerivationJson>(Keys.PathComparer);
+                _completed.Add(step, entries);
+            }
         }
 
         entries[name] = entry;
@@ -203,7 +208,8 @@ internal sealed class DerivationCache
         {
             Started = _started,
             Files = Hashes.Hashed.ToDictionary(static file => file.Key, static file => file.Value, StringComparer.Ordinal),
-            Derivations = _completed,
+            // By step name, whichever lane completed first.
+            Derivations = _completed.OrderBy(static step => step.Key, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal),
         };
 
         string temporary = _path + ".tmp";

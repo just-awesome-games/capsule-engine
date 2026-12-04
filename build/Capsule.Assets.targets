@@ -69,7 +69,7 @@
       <_CapsuleAssetsArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleAssetSourcesDir)'))</_CapsuleAssetsArgument>
       <_CapsuleOutArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleObjDir)'))</_CapsuleOutArgument>
       <_CapsuleShippingArgument Condition="'$(CapsuleShipping)' == 'true'"> --shipping</_CapsuleShippingArgument>
-      <_CapsuleShaderTools>$([MSBuild]::NormalizePath('$(NuGetPackageRoot)', 'jag.capsule.shadertools', '$(CapsuleShaderToolsVersion)'))</_CapsuleShaderTools>
+      <_CapsuleShaderToolsArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleShaderToolsFolder)'))</_CapsuleShaderToolsArgument>
       <!-- A platform module's further GPU formats, each a CapsuleShaderFormat item named for the format
            whose Tool metadata is the absolute path of the compiler every stage goes through, declared
            here or forwarded by the shell. docs/packages.md names the options the tool takes. -->
@@ -77,7 +77,7 @@
       <_CapsuleShaderFormatArguments Condition="'$(CapsuleShaderFormatTools)' != ''">$(_CapsuleShaderFormatArguments) --shader-format &quot;$(CapsuleShaderFormatTools.Replace('|', '&quot; --shader-format &quot;'))&quot;</_CapsuleShaderFormatArguments>
       <!-- The command line in two halves, between which the run after the compile names the logic assembly. -->
       <_CapsuleBuildToolCommand>&quot;$(CapsuleDotNetHost)&quot; &quot;@(_CapsuleBuildTool)&quot; --assets &quot;$(_CapsuleAssetsArgument)&quot; --out &quot;$(_CapsuleOutArgument)&quot;$(_CapsuleShippingArgument)</_CapsuleBuildToolCommand>
-      <_CapsuleShaderToolArguments>--shader-tools &quot;$(_CapsuleShaderTools)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleShaderToolArguments>
+      <_CapsuleShaderToolArguments>--shader-tools &quot;$(_CapsuleShaderToolsArgument)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleShaderToolArguments>
     </PropertyGroup>
 
     <MakeDir Directories="$(CapsuleObjDir)" />

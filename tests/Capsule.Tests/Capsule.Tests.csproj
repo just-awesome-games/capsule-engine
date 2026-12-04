@@ -69,7 +69,7 @@
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>CapsuleShaderTools</_Parameter1>
-      <_Parameter2>$([MSBuild]::NormalizePath('$(NuGetPackageRoot)', 'jag.capsule.shadertools', '$(CapsuleShaderToolsVersion)'))</_Parameter2>
+      <_Parameter2>$(CapsuleShaderToolsFolder)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

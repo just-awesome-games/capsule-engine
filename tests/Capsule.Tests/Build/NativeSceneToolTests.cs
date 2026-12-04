@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.IO.Compression;
+using Capsule.Build.Caching;
+using Capsule.Build.Scenes;
 using Capsule.Scenes;
 using Capsule.Tests.Documents;
 using Capsule.Tests.Generators;
@@ -140,10 +142,16 @@ public sealed class NativeSceneToolTests
         workspace.Succeed();
         Assert.True(Load(path).Entries[0].Authored!.TryGetValue("tiles", out _));
 
-        // A run with any defect, even one a step before the scenes reports, keeps the old keys, and its retry builds again.
+        // A run with any defect, even one another lane or the cache's own write reports, keeps the old keys, and its retry builds again.
+        string keys = Path.Combine(ToolWorkspace.Out, TileMapKeys.FileName);
+        string kept = File.ReadAllText(keys);
         workspace.Write("Assets/broken.sheet.json", "{");
         workspace.Fail("--tile-maps", assembly);
         File.Delete("Assets/broken.sheet.json");
+        string blocked = Directory.CreateDirectory(Path.Combine(ToolWorkspace.Out, DerivationCache.FileName + ".tmp")).FullName;
+        Assert.Contains("cannot be written", workspace.Fail("--tile-maps", assembly), StringComparison.Ordinal);
+        Directory.Delete(blocked);
+        Assert.Equal(kept, File.ReadAllText(keys));
         workspace.Succeed("--tile-maps", assembly);
         Assert.NotEmpty(workspace.Output);
         SceneDocument shipped = Load(path);

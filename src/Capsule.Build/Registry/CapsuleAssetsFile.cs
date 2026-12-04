@@ -26,10 +26,24 @@ internal sealed class CapsuleAssetsFile
     internal AssetIndex Index { get; } = new();
 
     /// <summary>Declares <paramref name="source"/> as a member of its folder's class, written by <paramref name="write"/>.</summary>
-    internal void Declare(Source source, MemberWriter write) => _declared.Add((source, write));
+    /// <remarks>Safe to call concurrently.</remarks>
+    internal void Declare(Source source, MemberWriter write)
+    {
+        lock (_declared)
+        {
+            _declared.Add((source, write));
+        }
+    }
 
     /// <summary>Declares <paramref name="declaration"/> once beside <c>CapsuleAssets</c>, as a type its members use.</summary>
-    internal void Beside(string declaration) => _beside.Add(declaration);
+    /// <remarks>Safe to call concurrently.</remarks>
+    internal void Beside(string declaration)
+    {
+        lock (_beside)
+        {
+            _beside.Add(declaration);
+        }
+    }
 
     /// <summary>
     /// The C# text, the same on every machine whatever order the sources were declared in, or null

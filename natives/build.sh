@@ -121,31 +121,34 @@ shadertools() {
     build dxc --target dxc dxcompiler
 
     cmake -S "$work/src/SPIRV-Cross" -B "$work/build/SPIRV-Cross" "${configure[@]}" -DCMAKE_BUILD_TYPE=$config "${static[@]}" "${deployment[@]}" \
-        -DSPIRV_CROSS_SHARED=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
-    build SPIRV-Cross --target spirv-cross
+        -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_ENABLE_TESTS=OFF
+    build SPIRV-Cross --target spirv-cross spirv-cross-c-shared
 
-    # The upstream build trees' layout, where each dxc finds its library.
+    # The upstream build trees' layout, where each dxc finds its library. The asset build loads both
+    # libraries itself, by their unversioned names.
     local tools=$out/tools/$rid
     rm -rf "$tools"
     mkdir -p "$tools/bin" "$out/licenses"
     case $rid in
         win-*)
             cp "$work/build/dxc/Release/bin/dxc.exe" "$work/build/dxc/Release/bin/dxcompiler.dll" "$tools/bin/"
-            cp "$work/build/SPIRV-Cross/Release/spirv-cross.exe" "$tools/bin/"
+            cp "$work/build/SPIRV-Cross/Release/spirv-cross.exe" "$work/build/SPIRV-Cross/Release/spirv-cross-c-shared.dll" "$tools/bin/"
             ;;
         linux-*)
             mkdir -p "$tools/lib"
             cp -L "$work/build/dxc/bin/dxc" "$tools/bin/dxc"
             cp -L "$work/build/dxc/lib/libdxcompiler.so" "$tools/lib/libdxcompiler.so"
+            cp -L "$work/build/SPIRV-Cross/libspirv-cross-c-shared.so" "$tools/lib/libspirv-cross-c-shared.so"
             cp "$work/build/SPIRV-Cross/spirv-cross" "$tools/bin/"
-            strip --strip-unneeded "$tools/bin/dxc" "$tools/lib/libdxcompiler.so" "$tools/bin/spirv-cross"
+            strip --strip-unneeded "$tools/bin/dxc" "$tools/lib/libdxcompiler.so" "$tools/bin/spirv-cross" "$tools/lib/libspirv-cross-c-shared.so"
             ;;
         osx)
             mkdir -p "$tools/lib"
             cp -L "$work/build/dxc/bin/dxc" "$tools/bin/dxc"
             cp -L "$work/build/dxc/lib/libdxcompiler.dylib" "$tools/lib/libdxcompiler.dylib"
+            cp -L "$work/build/SPIRV-Cross/libspirv-cross-c-shared.dylib" "$tools/lib/libspirv-cross-c-shared.dylib"
             cp "$work/build/SPIRV-Cross/spirv-cross" "$tools/bin/"
-            sign "$tools/bin/dxc" "$tools/lib/libdxcompiler.dylib" "$tools/bin/spirv-cross"
+            sign "$tools/bin/dxc" "$tools/lib/libdxcompiler.dylib" "$tools/bin/spirv-cross" "$tools/lib/libspirv-cross-c-shared.dylib"
             ;;
     esac
     cp "$work/src/dxc/LICENSE.TXT" "$out/licenses/DirectXShaderCompiler.txt"

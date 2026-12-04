@@ -1,0 +1,76 @@
+{
+  "timestamp": "2026-12-04T12:42:41Z",
+  "label": "base",
+  "commit": "7c160d28",
+  "configuration": "Release",
+  "nativeAot": false,
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "engineVersion": "0.0.0+7c160d28ed441c70e79335c40eb44714637e8916",
+  "corpusVersion": 3,
+  "corpusFiles": 11350,
+  "corpusBytes": 1287241609,
+  "cases": [
+    {
+      "case": "cold",
+      "wallMs": 6609,
+      "toolMs": 3787,
+      "runs": 1
+    },
+    {
+      "case": "no-change",
+      "wallMs": 2049,
+      "toolMs": 499,
+      "runs": 5
+    },
+    {
+      "case": "texture-edit",
+      "wallMs": 2047,
+      "toolMs": 504,
+      "runs": 5
+    },
+    {
+      "case": "atlas-member-edit",
+      "wallMs": 2760,
+      "toolMs": 1218,
+      "runs": 5
+    },
+    {
+      "case": "r8-edit",
+      "wallMs": 2055,
+      "toolMs": 514,
+      "runs": 5
+    },
+    {
+      "case": "scene-edit",
+      "wallMs": 2076,
+      "toolMs": 541,
+      "runs": 5
+    },
+    {
+      "case": "import-edit",
+      "wallMs": 2061,
+      "toolMs": 521,
+      "runs": 5
+    },
+    {
+      "case": "tileset-edit",
+      "wallMs": 2166,
+      "toolMs": 610,
+      "runs": 5
+    },
+    {
+      "case": "shader-edit",
+      "wallMs": 2169,
+      "toolMs": 633,
+      "runs": 5
+    },
+    {
+      "case": "touch-only",
+      "wallMs": 2041,
+      "toolMs": 508,
+      "runs": 5
+    }
+  ]
+}

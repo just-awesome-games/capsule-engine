@@ -18,9 +18,9 @@ namespace Capsule.Build;
 /// </remarks>
 internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configuration, TextWriter output, TextWriter error)
 {
-    // What the item an Each runs on this thread has reported, replayed in item order once every item
-    // has run. Inside an item, Fail, Warn and Progress write here and Failures counts only that item's
-    // defects. Null outside one, where each line reaches the run's streams at once.
+    // What the Each item or Overlap lane running on this thread has reported, replayed in order once
+    // every item or lane has run. Inside one, Fail, Warn and Progress write here and Failures counts only
+    // its defects. Null outside both, where each line reaches the run's streams at once.
     [ThreadStatic]
     private static Report? Buffering;
 
@@ -64,7 +64,7 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
     /// <summary>The generated <c>CapsuleAssets</c> class every step declares its members on.</summary>
     internal CapsuleAssetsFile Assets { get; } = new();
 
-    /// <summary>How many defects the run has reported, or inside one item of an Each, how many that item has.</summary>
+    /// <summary>How many defects the run has reported, or inside an Each item or an Overlap lane, how many that item or lane has.</summary>
     internal int Failures => Buffering?.Failures ?? _failures;
 
     /// <summary>Every file the run builds and the options it runs with, set once the tree is walked.</summary>
@@ -307,6 +307,27 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
                 .Select(static derived => derived.Item),
         ];
 
+    /// <summary>Runs every lane at once, each lane's steps in order, for lanes where no step reads a value another lane sets.</summary>
+    /// <remarks>
+    /// Reports come in lane order, as though the lanes ran one after another. Every lane runs, and a
+    /// lane's exception is rethrown as <see cref="Concurrently.For"/> rethrows it once every report is replayed.
+    /// </remarks>
+    internal void Overlap(params Action[] lanes)
+    {
+        Report[] reports = [.. lanes.Select(static _ => new Report())];
+        try
+        {
+            Concurrently.For(lanes.Length, Configuration.Parallelism, i => Reporting(reports[i], lanes[i]));
+        }
+        finally
+        {
+            foreach (Report report in reports)
+            {
+                Flush(report);
+            }
+        }
+    }
+
     /// <summary>Declares <paramref name="source"/> on <c>CapsuleAssets</c> as <paramref name="model"/>, which <paramref name="write"/> writes.</summary>
     internal void Declare<T>(Source source, T model, MemberWriter<T> write) =>
         Assets.Declare(source, (code, indent, identifier) => write(code, indent, identifier, source, model));
@@ -326,20 +347,26 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
         (TResult, Report)[] done = new (TResult, Report)[items.Length];
         Concurrently.For(items.Length, Configuration.Parallelism, i =>
         {
-            Report? outer = Buffering;
             Report report = new();
-            Buffering = report;
-            try
-            {
-                done[i] = (work(items[i]), report);
-            }
-            finally
-            {
-                Buffering = outer;
-            }
+            Reporting(report, () => done[i] = (work(items[i]), report));
         });
 
         return done;
+    }
+
+    // Runs work with everything this thread reports going into report.
+    private static void Reporting(Report report, Action work)
+    {
+        Report? outer = Buffering;
+        Buffering = report;
+        try
+        {
+            work();
+        }
+        finally
+        {
+            Buffering = outer;
+        }
     }
 
     // Replays what one item reported, into the report around it or onto the run's streams.

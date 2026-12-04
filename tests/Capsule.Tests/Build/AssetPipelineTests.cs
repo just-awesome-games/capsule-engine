@@ -176,8 +176,9 @@ public sealed class AssetPipelineTests
         Assert.Equal(authored.Generated, imported.Generated.Replace(ToolWorkspace.Imported, "Assets/", StringComparison.Ordinal));
     }
 
-    // Derivations run concurrently, and nothing a run leaves or reports depends on which finished
-    // first. The defects include a member no atlas can decode and two imports writing one output.
+    // Derivations and the steps' lanes run concurrently, and nothing a run leaves or reports depends on
+    // which finished first. The defects include a member no atlas can decode, two imports writing one
+    // output, and a source in each of two other lanes.
     [Fact]
     public void ARunAcrossCores_LeavesAndReportsExactlyWhatARunOnOneCoreDoes()
     {
@@ -197,12 +198,16 @@ public sealed class AssetPipelineTests
             workspace.Write("Assets/Packed/bad.png", "not a png"),
             workspace.Write("Assets/Scenes/b.note", NoteImporter.Broken),
             workspace.Write("Assets/Scenes/n3.memo", Scene),
+            workspace.Write("Assets/Audio/hum.wav", "not a wav"),
+            workspace.Write("Assets/Scenes/broken.scene.json", """{ "entities": [ { "id": 1 } ] }"""),
         ];
 
         string errors = SameAtEitherDegree(workspace);
         Assert.Contains("Assets/Packed/bad.png: ", errors, StringComparison.Ordinal);
         Assert.Contains("Assets/Scenes/b.note: ", errors, StringComparison.Ordinal);
         Assert.Contains("\"imported/Scenes/n3.scene.json\" is written by 'Assets/Scenes/n3.memo' and 'Assets/Scenes/n3.note'.", errors, StringComparison.Ordinal);
+        Assert.Contains("Assets/Audio/hum.wav: ", errors, StringComparison.Ordinal);
+        Assert.Contains("Assets/Scenes/broken.scene.json: ", errors, StringComparison.Ordinal);
 
         foreach (string defect in defects)
         {
@@ -229,6 +234,40 @@ public sealed class AssetPipelineTests
         Assert.Equal(8, ran);
         Assert.Equal(["0", "3", "6"], several.InnerExceptions.Select(static ex => ex.Message));
         Assert.True(PipelinePass.IsReportable(several));
+    }
+
+    // Lanes report as though each ran after the one before it, whichever finished first. A lane that
+    // throws ends the run once every lane has run, at any degree, and hides no report.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public void OverlappedLanes_ReportInLaneOrder_AndALaneThatThrowsHidesNoReport(int parallelism)
+    {
+        using StringWriter output = new();
+        using StringWriter error = new();
+        CapsuleBuild build = CapsuleBuild.Configure([]);
+        build.Parallelism = parallelism;
+        PipelinePass pass = new("out", build, output, error);
+        using ManualResetEventSlim secondReported = new();
+
+        Assert.Throws<IOException>(() => pass.Overlap(
+            () =>
+            {
+                // The wait is bounded. A run one lane at a time finishes this lane first.
+                secondReported.Wait(TimeSpan.FromSeconds(parallelism == 1 ? 0 : 1));
+                pass.Fail("first", "a defect");
+            },
+            () =>
+            {
+                pass.Fail("second", "a defect");
+                secondReported.Set();
+                throw new IOException("the disk is full");
+            },
+            () => pass.Progress("third", "ran")));
+
+        Assert.Equal(["first: a defect", "second: a defect"], error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal("third: ran" + Environment.NewLine, output.ToString());
+        Assert.Equal(2, pass.Failures);
     }
 
     // Asserts a cold run at degree 1 reports and leaves exactly what one at degree 8 does, and returns its errors.
