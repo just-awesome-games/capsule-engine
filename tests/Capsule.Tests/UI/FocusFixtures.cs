@@ -77,10 +77,10 @@ internal static class FocusFixtures
     /// <summary>A host running a fresh scene of <paramref name="roots"/> on a run with the focus canvas.</summary>
     internal static SimulationHost Hosted(params ReadOnlySpan<Entity> roots) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, roots);
 
-    internal static Focusable WorldItem(Vector2 position)
+    internal static Focusable WorldItem(Vector2 position, bool laidOut = false)
     {
         Focusable item = new(Box);
-        _ = new SceneFixtures.Holder(position, item);
+        _ = laidOut ? new ScreenHolder(Vector2.Zero, item) { Parent = new EntityHierarchyFixtures.Node(position) } : (Entity)new SceneFixtures.Holder(position, item);
 
         return item;
     }

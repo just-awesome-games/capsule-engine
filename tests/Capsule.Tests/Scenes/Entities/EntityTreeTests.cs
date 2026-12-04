@@ -3,7 +3,6 @@ using Capsule.Diagnostics;
 using Capsule.Rendering;
 using Capsule.Scenes;
 using Capsule.Tiles;
-using Capsule.UI;
 using static Capsule.Tests.Scenes.EntityHierarchyFixtures;
 
 namespace Capsule.Tests.Scenes;
@@ -147,7 +146,7 @@ public sealed class EntityTreeTests
     }
 
     [Fact]
-    public void AParent_IsRefusedInACycle_OnATileMap_AndWhenPlainOverAScreenEntity()
+    public void AParent_IsRefusedInACycle_AndOnATileMap()
     {
         SceneFixtures.HookScene scene = new();
         Node root = new(Vector2.Zero);
@@ -156,7 +155,6 @@ public sealed class EntityTreeTests
 
         Assert.Throws<InvalidOperationException>(() => root.Parent = grandchild);
         Assert.Throws<InvalidOperationException>(() => root.Parent = root);
-        Assert.Throws<InvalidOperationException>(() => new ScreenEntity(Anchor.TopLeft, Vector2.Zero).Parent = root);
         Assert.Throws<InvalidOperationException>(() => new TileMap(SceneFixtures.RoomGrid()).Parent = root);
         Assert.Throws<InvalidOperationException>(() => scene.Add(child));
     }

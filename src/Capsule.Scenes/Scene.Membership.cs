@@ -52,7 +52,8 @@ public partial class Scene
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The scene has stopped, the entity is already in a scene or queued, the entity has a parent,
-    /// a component refused the scene, or it is called inside a <see cref="Renderer.Draw"/>.
+    /// a component refused the scene, or it is called inside a <see cref="Renderer.Draw"/>. A plain root holding a
+    /// <see cref="UI.ClipRect"/> or a <see cref="UI.ScrollContainer"/> below it is refused, because it draws in the world.
     /// </exception>
     /// <typeparam name="T">The entity's type, which the call site keeps.</typeparam>
     /// <returns>The entity, which a deferred add has not yet placed in the scene.</returns>
@@ -67,6 +68,7 @@ public partial class Scene
                 $"A {entity.GetType().Name} is parented under a {parent.GetType().Name}. Add the root of the tree instead.");
         }
 
+        entity.RequireRootable();
         Enqueue(entity);
 
         return entity;

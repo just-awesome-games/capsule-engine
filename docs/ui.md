@@ -4,7 +4,8 @@ After this page you can lay out panels and text on the screen layer and build a 
 pad and the pointer all drive. Each type's XML docs hold its rules.
 
 The screen layer is in canvas pixels and draws over the world, or among it from a root that sets
-`ScreenEntity.SortsWithWorld` ([`rendering.md`](rendering.md#two-layers-and-draw-order)). Capsule
+`ScreenEntity.SortsWithWorld` ([`rendering.md`](rendering.md#two-layers-and-draw-order)). The same rects
+stand in the world under a plain entity. Capsule
 places rects, lines them up, clips and scrolls them, and moves a focus between items. What an item
 looks like when focused, and what pressing it does, are the game's. Capsule ships no stock widgets. A
 meter, a slider or a scroll bar is a few sprites the game sizes from a value, and the sample's
@@ -13,6 +14,7 @@ meter, a slider or a scroll bar is a few sprites the game sizes from a value, an
 | Need | Piece |
 | --- | --- |
 | A rect placed on the canvas or in a parent | `ScreenEntity`, with `Anchor`, `Size` and `Padding` as `Insets` |
+| A rect standing at a point in the world, such as a name plate or a speech bubble | `ScreenEntity` under a plain entity |
 | Children in a row, a column or a grid | `BoxContainer`, `GridContainer` |
 | Children in rows that wrap, such as button prompts | `FlowContainer` |
 | A list longer than its frame | `ScrollContainer` |
@@ -29,8 +31,15 @@ meter, a slider or a scroll bar is a few sprites the game sizes from a value, an
 ## Layout
 
 A `ScreenEntity` sits at its `Anchor` and offset in the slot its parent gives it, or in the canvas for a
-root. A resized canvas or parent moves everything under it. A plain parent's slot is its rect inset by
-its `Padding`. A `BoxContainer`, `GridContainer` or `FlowContainer` gives each child a cell.
+root. A resized canvas or parent moves everything under it. A parent's slot is its rect inset by its
+`Padding`. A `BoxContainer`, `GridContainer` or `FlowContainer` gives each child a cell.
+
+Under a plain entity the slot is the point at that entity's origin, and the `Anchor` picks the point of the
+rect that stands there: `Anchor.Bottom` stands a prompt on it. Under a plain root the tree draws in the
+world, in world units, and moves, snaps, sorts and zooms with the entity it stands on, a whole number of
+units from it. Text and panels then follow their speaker on every frame, where a rect placed on the canvas
+from `Camera.WorldToCanvas` trails the scrolling view. A tree in the world takes no clip, and the pointer
+reaches none of its items.
 
 A rect fits what it holds. A caption sizes its button in any language, on any device and after any
 rebind, with no game code. Its `Label`, and a `ColorRect` or `NineSlice` given a size, set the rect's
@@ -54,7 +63,7 @@ A `ScrollContainer` grows the same way up to its `MaxSize`, clips its children, 
 
 A `FocusNavigator` built with only its actions gathers every `Focusable` under its entity when it starts,
 and one focus then moves across every container beneath it. The pointer reaches only items on a
-`ScreenEntity`, and never one a `ClipRect` cuts away. A prompt that owns the input, such as "press a
+`ScreenEntity` on the screen layer, and never one a `ClipRect` cuts away. A prompt that owns the input, such as "press a
 button", sets `FocusNavigator.Interactable` false while it waits
 ([`input.md`](input.md#rebind-at-a-settings-screen)).
 

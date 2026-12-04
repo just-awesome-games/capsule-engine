@@ -108,9 +108,9 @@ public abstract class Renderer : Component
     public virtual Rect Bounds => default;
 
     /// <summary>
-    /// The transform this renderer draws by: its entity's <see cref="Entity.WorldTransform"/> in world
-    /// units under a world root, or in canvas pixels with every <see cref="ScreenEntity.Anchor"/>
-    /// resolved under a screen root. Reads <see cref="Transform2D.Identity"/> while attached to no entity.
+    /// The transform this renderer draws by: its entity's <see cref="Entity.WorldTransform"/> with every
+    /// <see cref="ScreenEntity.Anchor"/> above it resolved, in world units under a plain root and canvas pixels
+    /// under a screen entity root. Reads <see cref="Transform2D.Identity"/> while attached to no entity.
     /// </summary>
     /// <remarks>
     /// An intent takes its position from <c>RenderTransform.TransformPoint(Offset)</c>, its rotation from

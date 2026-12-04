@@ -21,8 +21,8 @@ namespace Capsule.UI;
 public sealed class Focusable(Vector2 size) : Component
 {
     /// <summary>
-    /// The extent the hit box covers, in the entity's units: world units on a world entity and canvas pixels
-    /// on a screen entity.
+    /// The extent the hit box covers, in the entity's units: world units in the world and canvas pixels on the
+    /// screen layer.
     /// </summary>
     /// <remarks>
     /// A zero axis on a <see cref="ScreenEntity"/> takes the entity's rect extent on that axis. An axis still
@@ -37,8 +37,8 @@ public sealed class Focusable(Vector2 size) : Component
     public Vector2 Offset { get; set; }
 
     /// <summary>
-    /// The hit box in the space the entity draws in: world units under a world root, or canvas
-    /// pixels with the <see cref="ScreenEntity.Anchor"/> resolved under a screen one.
+    /// The hit box in the space the entity draws in, world units under a plain root and canvas pixels under a
+    /// screen entity one, with any <see cref="ScreenEntity.Anchor"/> resolved.
     /// </summary>
     /// <remarks>
     /// The corner is placed by the entity's <see cref="Entity.WorldTransform"/> and spans

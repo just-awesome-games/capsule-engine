@@ -1,0 +1,93 @@
+{
+  "timestamp": "2026-12-04T03:16:30Z",
+  "label": "world-placed-base",
+  "lane": "rendering",
+  "uncapped": false,
+  "commit": "8abba55d",
+  "configuration": "Release",
+  "nativeAot": true,
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "engineVersion": "0.0.0+8abba55d75cc913bec5b128c36d49c1a39b8735d",
+  "workloads": [
+    {
+      "name": "Text10k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.062,
+        "p95": 0.233,
+        "max": 0.32
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.027,
+        "max": 0.077
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.3,
+        "p95": 0.54
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3320,
+      "intervalMs": {
+        "median": 6.06,
+        "p95": 6.174,
+        "max": 6.354
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.136,
+        "p95": 0.236,
+        "max": 0.32
+      },
+      "uploadBytes": 177931712,
+      "textureBytes": 1085448
+    },
+    {
+      "name": "Still",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 87,
+      "drawMs": {
+        "median": 0.043,
+        "p95": 0.081,
+        "max": 0.216
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.027,
+        "max": 0.048
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.013,
+        "p95": 0.026
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 8744,
+      "intervalMs": {
+        "median": 6.061,
+        "p95": 6.165,
+        "max": 6.248
+      },
+      "gen0Collections": 0,
+      "captureSha256": "549211d1799deea8266b3228d16d1b2fbcd8d4cb75cb0d87502cc477d578efe5",
+      "recordedDrawMs": {
+        "median": 0.044,
+        "p95": 0.082,
+        "max": 0.087
+      },
+      "uploadBytes": 503680,
+      "textureBytes": 1155080
+    }
+  ]
+}

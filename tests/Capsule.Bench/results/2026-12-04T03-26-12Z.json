@@ -1,0 +1,573 @@
+{
+  "timestamp": "2026-12-04T03:26:12Z",
+  "label": "world-placed",
+  "lane": "paced",
+  "uncapped": false,
+  "commit": "8abba55d",
+  "configuration": "Release",
+  "nativeAot": true,
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "engineVersion": "0.0.0+8abba55d75cc913bec5b128c36d49c1a39b8735d",
+  "workloads": [
+    {
+      "name": "Beams1k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 2.52,
+        "p95": 2.926,
+        "max": 3.736
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.07,
+        "p95": 0.075
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1526760,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelPrefetch",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 303,
+      "frames": 302,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.002,
+        "p95": 0.005,
+        "max": 3.622
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.017
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 5039488,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelCold",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.001,
+        "p95": 0.005,
+        "max": 10.757
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.016
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 7211208,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.857
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelPrefetchHuge",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.001,
+        "p95": 0.007,
+        "max": 26.486
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 38539080,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 26.488
+      },
+      "gen0Collections": 1,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "LevelColdHuge",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 298,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.001,
+        "p95": 0.007,
+        "max": 67.982
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.002
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 57596424,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 68.118
+      },
+      "gen0Collections": 1,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Overlap2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.387,
+        "p95": 0.46,
+        "max": 0.717
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.005
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1434504,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.829
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Overload",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 87,
+      "frames": 87,
+      "drawMs": null,
+      "updateMs": {
+        "median": 57.441,
+        "p95": 58.775,
+        "max": 59.516
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.003
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 57.443,
+        "p95": 58.781,
+        "max": 59.52
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "ShoveCrowd",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.067,
+        "p95": 0.077,
+        "max": 0.106
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0,
+        "p95": 0.001
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.667
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Waves2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 291,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.087,
+        "p95": 1.31,
+        "max": 4.608
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.001,
+        "p95": 0.08
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 32848,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.795,
+        "max": 47.157
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.208,
+        "p95": 0.549,
+        "max": 10.166
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.024
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 51160,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 19.921
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kStacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.212,
+        "p95": 0.383,
+        "max": 3.421
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.012,
+        "p95": 0.023
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1500088,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 20.545
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Bullets2kTargeted",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 295,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.358,
+        "p95": 0.533,
+        "max": 2.253
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.018,
+        "p95": 0.024
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 1501080,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 18.317,
+        "max": 25.452
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1k",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 296,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.465,
+        "p95": 1.04,
+        "max": 10.54
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.051,
+        "p95": 0.093
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 17.235,
+        "max": 34.085
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Crowd1kStacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 299,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.601,
+        "p95": 1.218,
+        "max": 6.713
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.054,
+        "p95": 0.098
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.971,
+        "max": 27.17
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.754,
+        "p95": 1.014,
+        "max": 10.085
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.003,
+        "p95": 0.007
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 18.193
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Platforms64Stacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 1.498,
+        "p95": 2.281,
+        "max": 2.989
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.006
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 596928,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 17.02
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Triggers200",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 0.238,
+        "p95": 0.447,
+        "max": 0.825
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.006,
+        "p95": 0.008
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 28736,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.669
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Triggers200Stacked",
+      "mode": "paced",
+      "surface": "640x360-pixel-perfect",
+      "steps": 301,
+      "frames": 301,
+      "drawMs": null,
+      "updateMs": {
+        "median": 1.757,
+        "p95": 1.887,
+        "max": 2.115
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.004,
+        "p95": 0.005
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 56,
+      "intervalMs": {
+        "median": 16.667,
+        "p95": 16.667,
+        "max": 16.67
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    }
+  ]
+}

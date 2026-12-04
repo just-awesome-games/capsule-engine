@@ -7,9 +7,9 @@ using static Capsule.Tests.UI.FocusFixtures;
 
 namespace Capsule.Tests.UI;
 
-// An entity's type is what routes its renderers: a ScreenEntity is canvas pixels from an anchor on the
-// layer drawn over the world, or in the world's order when its root sorts with it, and a plain entity is
-// world units under the camera.
+// A tree's root is what routes its renderers: under a ScreenEntity root they are canvas pixels from an anchor
+// on the layer drawn over the world, or in the world's order when the root sorts with it, and under a plain
+// root they are world units under the camera.
 public sealed class ScreenSpaceTests
 {
     private static readonly Vector2 Canvas = new(100f, 50f);

@@ -12,7 +12,8 @@ namespace Capsule.UI;
 /// The clip is the entity's whole rect, not its <see cref="ScreenEntity.Padding"/>-inset inside, in canvas
 /// pixels. It cuts every renderer in the subtree and the pointer: a <see cref="Focusable"/> outside the clip
 /// is never hovered, clicked or scrolled over. The directional focus actions ignore it and still reach a
-/// clipped item. Clips nest, and an inner clip shows only what the outer clips also show.
+/// clipped item. Clips nest, and an inner clip shows only what the outer clips also show. Only the screen
+/// layer clips, and a tree that draws in the world under a plain root takes none.
 /// <para>
 /// A clip cannot turn. Rotation anywhere in its entity's ancestry is refused while the component is
 /// present. An entity beneath the clip may turn freely.
@@ -35,6 +36,12 @@ public sealed class ClipRect : Component
         {
             throw new InvalidOperationException(
                 $"A {nameof(ClipRect)} clips a rect on the screen layer, and a {entity.GetType().Name} has none. Attach it to a {nameof(ScreenEntity)}.");
+        }
+
+        if (entity.Space == RenderSpace.World)
+        {
+            throw new InvalidOperationException(
+                $"A {nameof(ClipRect)} clips only on the screen layer, and this {entity.GetType().Name} draws in the world under a plain entity. Keep the clip in a tree under a screen root.");
         }
 
         entity.StaleClip();

@@ -76,6 +76,10 @@ public partial class Entity
 
             RequireParentable(parent);
         }
+        else
+        {
+            RequireRootable();
+        }
 
         Transform2D local = _local;
         Transform2D previousLocal = _previousLocal;
@@ -119,10 +123,14 @@ public partial class Entity
                 $"A {GetType().Name} is anchored at the world origin and cannot be placed by a parent.");
         }
 
-        if (OwnSpace == RenderSpace.Screen && parent is not ScreenEntity)
+        if (this is ScreenEntity screen)
         {
-            throw new InvalidOperationException(
-                $"A {GetType().Name} is on the screen layer and cannot be placed by the plain {parent.GetType().Name}. Make the parent a ScreenEntity, or parent a plain entity under this one instead.");
+            screen.RequireSlotFor(screen.Anchor, parent);
+        }
+
+        if (parent.Space == RenderSpace.World && MayHoldScreenOnly)
+        {
+            RequireNothingScreenOnly($"under the {parent.GetType().Name}");
         }
 
         // The entity's own settings, not its current root's: a child of a scrolled root may move to another parent.
@@ -182,6 +190,57 @@ public partial class Entity
         {
             throw Unscrollable(component);
         }
+    }
+
+    // Whether this tree may hold what only the screen layer applies: it draws there now, or it has children, which a
+    // branch a scene removed from a screen tree keeps.
+    private bool MayHoldScreenOnly => Space == RenderSpace.Screen || _children is { Count: > 0 };
+
+    // Throws where this entity would become a root drawn in the world holding what only the screen layer applies.
+    internal void RequireRootable()
+    {
+        if (!OnScreen && MayHoldScreenOnly)
+        {
+            RequireNothingScreenOnly("as a root");
+        }
+    }
+
+    // Throws where this subtree, about to draw in the world, holds a clip or a scroll container, which only the screen
+    // layer applies. `where` names the place it would draw from.
+    private void RequireNothingScreenOnly(string where)
+    {
+        if (FirstScreenOnly() is { } holder)
+        {
+            throw new InvalidOperationException(
+                $"A {GetType().Name} would draw in the world {where}, where the {holder.GetType().Name} beneath it cannot clip or scroll. Remove its {nameof(ClipRect)} or scroll container, or keep the tree under a screen root.");
+        }
+    }
+
+    // The first entity in this subtree that holds a clip or scrolls.
+    private Entity? FirstScreenOnly()
+    {
+        if (this is ScrollContainer)
+        {
+            return this;
+        }
+
+        foreach (Component component in Components)
+        {
+            if (component is ClipRect)
+            {
+                return this;
+            }
+        }
+
+        foreach (Entity child in Children)
+        {
+            if (child.FirstScreenOnly() is { } holder)
+            {
+                return holder;
+            }
+        }
+
+        return null;
     }
 
     // Removes this entity from its parent's child list. Does not clear _parent.

@@ -38,6 +38,10 @@
     "Belege Springen und Schießen in Optionen",
     "Escape oder Start pausiert das Spiel"
   ],
+  "rooms": {
+    "room": "Draußen",
+    "hall": "Halle"
+  },
   "hints": {
     "jump": "[color=#ffd060]Springe[/color] über Lücken und hinauf auf Vorsprünge"
   },

@@ -367,7 +367,9 @@ public partial class Entity
     /// For an entity in or joining a scene, the parent is outside that scene or being removed, or the entity cannot
     /// keep its world transform under it. The write is also refused during a draw, once this entity is being
     /// removed, while an ancestor waits to join a scene, and under a parent a scene holds while this entity is
-    /// idle in its pool.
+    /// idle in its pool. A tree that would draw in the world holding a <see cref="ClipRect"/> or a
+    /// <see cref="ScrollContainer"/>, and a <see cref="ScreenEntity"/> whose anchor spans under a plain parent, are
+    /// refused.
     /// </exception>
     public Entity? Parent
     {
@@ -406,6 +408,10 @@ public partial class Entity
                 RequireParentable(value);
                 value.SceneOrNull?.Drawing.ThrowIfDrawing("parented an entity");
                 value.SceneOrNull?.RequireEnqueueable(this);
+            }
+            else
+            {
+                RequireRootable();
             }
 
             Link(value);
@@ -572,11 +578,12 @@ public partial class Entity
     // The render layer, read from the root of the chain.
     internal RenderSpace Space => _root.OwnSpace;
 
-    // The offset a renderer adds to reach its draw space. A world tree has none and makes no call.
-    internal Vector2 SpaceOrigin => _root.OnScreen ? ScreenEntity.OriginOf(this, previous: false) : Vector2.Zero;
+    // The offset the layout adds to this entity's transform to reach its draw space. An entity with no screen
+    // entity at or above it has none and makes no call.
+    internal Vector2 SpaceOrigin => Laid ? ScreenEntity.OriginOf(this, previous: false) : Vector2.Zero;
 
     // SpaceOrigin as of the previous step, which a renderer interpolates from.
-    internal Vector2 PreviousSpaceOrigin => _root.OnScreen ? ScreenEntity.OriginOf(this, previous: true) : Vector2.Zero;
+    internal Vector2 PreviousSpaceOrigin => Laid ? ScreenEntity.OriginOf(this, previous: true) : Vector2.Zero;
 
     // The render layer this entity draws on as a root.
     internal RenderSpace OwnSpace => OnScreen ? RenderSpace.Screen : RenderSpace.World;
@@ -607,7 +614,15 @@ public partial class Entity
     internal bool OnScreen
     {
         get => (_traits & Traits.Screen) != 0;
-        init => _traits = value ? _traits | Traits.Screen : _traits & ~Traits.Screen;
+        init => _traits = value ? _traits | Traits.Screen | Traits.Laid : _traits & ~(Traits.Screen | Traits.Laid);
+    }
+
+    // Whether a screen entity places this entity: it is one, or one is above it. Kept by the walk that keeps
+    // _root.
+    internal bool Laid
+    {
+        get => (_traits & Traits.Laid) != 0;
+        private set => _traits = value ? _traits | Traits.Laid : _traits & ~Traits.Laid;
     }
 
     // Set by a subclass holding world coordinates, where position changes are errors.
@@ -1096,6 +1111,7 @@ public partial class Entity
         None = 0,
         Anchored = 1,
         Screen = 2,
+        Laid = 4,
         AwaitsSlot = 8,
         Joined = 16,
         ClipFresh = 32,

@@ -38,6 +38,10 @@
     "Rebind Jump and Shoot in Options",
     "Escape or Start pauses the game"
   ],
+  "rooms": {
+    "room": "Outside",
+    "hall": "Hall"
+  },
   "hints": {
     "jump": "[color=#ffd060]Jump[/color] over gaps and up onto ledges"
   },

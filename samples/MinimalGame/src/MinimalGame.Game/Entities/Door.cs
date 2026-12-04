@@ -11,9 +11,15 @@ public sealed class Door : Entity
 
     private static readonly ColorRgba PortalGlow = ColorRgba.FromHex("#c8a0ff");
 
+    private static readonly ColorRgba PlateColor = new(24, 24, 32);
+
     /// <summary>Where the door leads.</summary>
     [Authorable]
     public SceneExit Exit { get; } = new(Arch.Bounds.Size);
+
+    /// <summary>The name of the room the door leads to, shown on a plate over the arch.</summary>
+    [Authorable(Required = true)]
+    public TextKey Leads { get; private set; }
 
     /// <param name="spawn">The doorway's top-left corner.</param>
     public Door(EntitySpawn spawn)
@@ -24,6 +30,16 @@ public sealed class Door : Entity
         // Behind the player walking through it, and in front of the hills.
         ZIndex = -5;
         Add(new SpriteRenderer(Arch));
+
+        // Centred over the arch and sized to the name in any language. It stands in the world and scrolls with
+        // the door on every frame.
+        BoxContainer plate = new(Axis.Horizontal, Anchor.Bottom, new Vector2(Arch.Bounds.Size.X / 2f, -2f))
+        {
+            Parent = this,
+            Padding = new Insets(3f, 1f, 3f, 1f),
+        };
+        plate.Add(new ColorRect { Color = PlateColor });
+        new ScreenEntity(Anchor.TopLeft, Vector2.Zero) { Parent = plate }.Add(new Label(CapsuleAssets.Fonts.MenuFont, Leads));
 
         // Motes drawn in to the portal's heart. Local space keeps them with the door wherever it stands.
         // Each is brightest on the rim, dims on the way in and vanishes on reaching the heart, whatever its

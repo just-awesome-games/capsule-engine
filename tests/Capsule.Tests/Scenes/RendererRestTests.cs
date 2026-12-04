@@ -2,6 +2,7 @@ using System.Numerics;
 using Capsule.Assets;
 using Capsule.Rendering;
 using Capsule.Scenes;
+using Capsule.UI;
 using static Capsule.Tests.Scenes.EntityHierarchyFixtures;
 
 namespace Capsule.Tests.Scenes;
@@ -241,6 +242,31 @@ public sealed class RendererRestTests
             default:
                 throw new ArgumentOutOfRangeException(nameof(write), write, "Unknown write.");
         }
+    }
+
+    // A sprite a screen entity places never rests. A row's layout can move it while its entity stands still.
+    [Fact]
+    public void ASpriteOutOfViewInAWorldPlacedRow_DrawsOnceItsNeighbourShrinksItIntoView()
+    {
+        Scene scene = new SceneFixtures.HookScene(SceneFixtures.Opens(SceneFixtures.Viewport / 2f));
+        Node point = new(new Vector2(0f, 90f));
+        BoxContainer row = new(Axis.Horizontal, Anchor.TopLeft, Vector2.Zero) { Parent = point };
+        ScreenEntity spacer = new(Anchor.TopLeft, Vector2.Zero) { Parent = row, Size = Out };
+        ScreenEntity shown = new(Anchor.TopLeft, Vector2.Zero) { Parent = row };
+        shown.Add(Tag(1));
+        scene.Add(point);
+
+        using SimulationHost run = new(scene);
+        for (int frame = 0; frame < 3; frame++)
+        {
+            run.Step();
+            Assert.Empty(Order(run.Simulation.View.Sprites));
+        }
+
+        spacer.Size = Vector2.Zero;
+        run.Step();
+
+        Assert.Equal([1], Order(run.Simulation.View.Sprites));
     }
 
     // A scene whose view spans 320 by 180 from the origin, holding a tagged sprite in view and a wide one out

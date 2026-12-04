@@ -37,6 +37,7 @@
       "type": "door",
       "x": 144,
       "y": -16,
+      "leads": "rooms.room",
       "exit": {
         "destination": "scenes/room"
       }

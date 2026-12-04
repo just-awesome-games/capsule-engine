@@ -328,9 +328,9 @@ public sealed class FocusNavigator : Component
     /// down, left and right. The press actions are read on their press edge only.
     /// <para>
     /// A pointer that moved this step focuses the first item in list order whose bounds contain it.
-    /// The pointer and its buttons reach only items on a <see cref="ScreenEntity"/>, and only where its
-    /// <see cref="ClipRect"/> shows it. A mouse button bound to a press action presses the item under
-    /// the pointer whether or not the pointer moved, and does nothing over empty space.
+    /// The pointer and its buttons reach only items on a <see cref="ScreenEntity"/> on the screen layer, and
+    /// only where its <see cref="ClipRect"/> shows it. A mouse button bound to a press action presses the
+    /// item under the pointer whether or not the pointer moved, and does nothing over empty space.
     /// </para>
     /// <para>
     /// A step that finds no live focus moves to one and reads nothing else but
@@ -363,7 +363,8 @@ public sealed class FocusNavigator : Component
             return;
         }
 
-        if (_dragging is not null && !input.IsHeld(_actions.Confirm, mouse: true))
+        // An item moved off the screen layer leaves the pointer's reach, and lets go of it.
+        if (_dragging is { } held && (!input.IsHeld(_actions.Confirm, mouse: true) || !Pointable(held)))
         {
             _dragging = null;
         }
@@ -413,7 +414,7 @@ public sealed class FocusNavigator : Component
         // Move first. A press handler then finds this navigator already focused on the pressed item.
         Move(target, fromPointer);
 
-        bool dragStarted = clicked && pressing == _actions.Confirm && ReferenceEquals(Focused, under);
+        bool dragStarted = clicked && pressing == _actions.Confirm && ReferenceEquals(Focused, under) && Pointable(under!);
 
         if (dragStarted)
         {
@@ -428,14 +429,15 @@ public sealed class FocusNavigator : Component
 
         Wheel(input);
 
-        if (pressing is { } action && Reading && Focused is { } pressed && Live(pressed))
+        // A focus handler may have moved the clicked item off the screen layer, where the pointer no longer reaches it.
+        if (pressing is { } action && Reading && Focused is { } pressed && Live(pressed) && (!clicked || Pointable(pressed)))
         {
             Press(pressed, action);
         }
 
         if (_dragging is { } dragged)
         {
-            if (!Reading || !Live(dragged))
+            if (!Reading || !Live(dragged) || !Pointable(dragged))
             {
                 _dragging = null;
             }
@@ -500,8 +502,8 @@ public sealed class FocusNavigator : Component
         }
 
         // A handler earlier in the step may have stopped this navigator reading, and the turn is dropped with the rest.
-        if (!Reading || Focused is not { Adjusts: { } axis } item || !Live(item) || item.Entity is not ScreenEntity ||
-            !item.Bounds.Contains(input.Pointer) || !ClipRect.Admits(item.Entity, input.Pointer))
+        if (!Reading || Focused is not { Adjusts: { } axis } item || !Live(item) || !Pointable(item) ||
+            !item.Bounds.Contains(input.Pointer) || !ClipRect.Admits(item.Entity!, input.Pointer))
         {
             _notches = 0f;
 
@@ -784,6 +786,9 @@ public sealed class FocusNavigator : Component
         !entity.IsRemovalPending &&
         entity.ShownInTree;
 
+    // Whether the pointer can reach the item: it is on a screen entity on the screen layer.
+    private static bool Pointable(Focusable item) => item.Entity is ScreenEntity { Space: RenderSpace.Screen };
+
     // Returns the first screen item containing the pointer, or null. World items are skipped, because
     // the pointer is in canvas pixels and their bounds are in world units. A clip above an item cuts
     // it from the pointer where it cuts it from view, and a direction still reaches it.
@@ -793,7 +798,7 @@ public sealed class FocusNavigator : Component
         {
             Focusable item = _items[i];
 
-            if (Live(item) && item.Entity is ScreenEntity && item.Bounds.Contains(pointer) && ClipRect.Admits(item.Entity, pointer))
+            if (Live(item) && Pointable(item) && item.Bounds.Contains(pointer) && ClipRect.Admits(item.Entity!, pointer))
             {
                 return item;
             }

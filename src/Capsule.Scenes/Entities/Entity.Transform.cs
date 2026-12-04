@@ -21,10 +21,10 @@ public partial class Entity
 
     /// <summary>
     /// The entity's place, turn and size, local to the <see cref="Parent"/> when it has one. The
-    /// position is in the entity's own units: world units normally, canvas pixels from the anchor
-    /// on a <see cref="ScreenEntity"/>, and the parent's space under a parent.
+    /// position is in the entity's own units: world units normally, and the parent's space under a parent.
     /// </summary>
     /// <remarks>
+    /// A <see cref="ScreenEntity"/> measures its position from its anchor, in canvas pixels on the screen layer.
     /// The rotation is in radians and clockwise positive. The scale is per axis, and zero and
     /// negative axes are allowed. The turn and the scale reach presentation only. Anything that
     /// collides follows world position.
@@ -279,6 +279,7 @@ public partial class Entity
             if (previous)
             {
                 entity._root = entity._parent?._root ?? entity;
+                entity.Laid = entity.OnScreen || entity._parent is { Laid: true };
                 entity._appearanceStale = true;
                 entity.ClipFresh = false;
                 entity._previousWorld = entity._parent is { } parent

@@ -211,7 +211,8 @@ internal sealed class SceneDrawing
         int submitted = view.Submitted;
         view.OpenOffer(open: true);
         renderer.Draw(view);
-        if (view.TryCloseOffer(stores, out Rect reach) && entity.Space == RenderSpace.World
+        // A laid-out renderer never rests. Layout can move it while its entity stands still.
+        if (view.TryCloseOffer(stores, out Rect reach) && entity.Space == RenderSpace.World && !entity.Laid
             && LayerOf(entity.ScrollFactor, _restFactors) is var layer and >= 0)
         {
             Rect drawn = reach.Translated(entity.ScrollOffset);

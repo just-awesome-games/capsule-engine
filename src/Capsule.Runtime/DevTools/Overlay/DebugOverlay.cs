@@ -765,7 +765,7 @@ internal sealed class DebugOverlay : IDisposable
         _state != OverlayState.Closed
         && _pages[^1] is { Kind: PageKind.Entity, Subject: { } entity }
         && _panelRows.Holds(entity)
-        && entity is not ScreenEntity
+        && entity.Space == RenderSpace.World
             ? entity
             : null;
 
@@ -852,7 +852,7 @@ internal sealed class DebugOverlay : IDisposable
             return;
         }
 
-        if (entity is ScreenEntity)
+        if (entity.Space == RenderSpace.Screen)
         {
             SetStatus($"{name} is on the screen layer and has no world position");
 
@@ -883,7 +883,7 @@ internal sealed class DebugOverlay : IDisposable
             return;
         }
 
-        if (entity is ScreenEntity)
+        if (entity.Space == RenderSpace.Screen)
         {
             SetStatus($"{name} is on the screen layer and has no world position");
 

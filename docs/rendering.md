@@ -127,9 +127,9 @@ overlap. Its tint's alpha fades the whole map evenly.
 ## Two layers, and draw order
 
 A frame carries two ordered lists. The world layer is placed by the camera and culled against it. The
-screen layer is in canvas pixels, culled against `Run.Canvas`, and draws over the world layer. A
-`ScreenEntity` and every renderer it holds are on the screen layer ([`ui.md`](ui.md)), and anything
-else is in the world.
+screen layer is in canvas pixels, culled against `Run.Canvas`, and draws over the world layer. A tree
+whose root is a `ScreenEntity` is on the screen layer ([`ui.md`](ui.md)), and any other tree is in the
+world, with any `ScreenEntity` beneath its plain root.
 
 Within a layer, what draws later has the higher sum of the entity's `ZIndex` up its ancestry and the
 renderer's own `ZIndex`. Ties break by file order in a document and then by attachment order. A top-down

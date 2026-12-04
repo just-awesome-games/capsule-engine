@@ -1,0 +1,132 @@
+{
+  "timestamp": "2026-12-04T03:28:01Z",
+  "label": "world-placed",
+  "lane": "rendering",
+  "uncapped": false,
+  "commit": "8abba55d",
+  "configuration": "Release",
+  "nativeAot": true,
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "gpu": "AMD Radeon RX 9070 XT",
+  "engineVersion": "0.0.0+8abba55d75cc913bec5b128c36d49c1a39b8735d",
+  "workloads": [
+    {
+      "name": "NamePlates1k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 829,
+      "drawMs": {
+        "median": 0.661,
+        "p95": 0.79,
+        "max": 1.093
+      },
+      "updateMs": {
+        "median": 0.012,
+        "p95": 0.091,
+        "max": 0.266
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.791,
+        "p95": 1.023
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 5264,
+      "intervalMs": {
+        "median": 6.064,
+        "p95": 6.117,
+        "max": 6.204
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.676,
+        "p95": 0.696,
+        "max": 0.783
+      },
+      "uploadBytes": 133594688,
+      "textureBytes": 1087496
+    },
+    {
+      "name": "Text10k",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 826,
+      "drawMs": {
+        "median": 0.064,
+        "p95": 0.197,
+        "max": 0.274
+      },
+      "updateMs": {
+        "median": 0.013,
+        "p95": 0.027,
+        "max": 0.038
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.268,
+        "p95": 0.521
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 3320,
+      "intervalMs": {
+        "median": 6.063,
+        "p95": 6.124,
+        "max": 6.212
+      },
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": {
+        "median": 0.129,
+        "p95": 0.232,
+        "max": 0.274
+      },
+      "uploadBytes": 177931712,
+      "textureBytes": 1085448
+    },
+    {
+      "name": "Still",
+      "mode": "windowed",
+      "surface": "640x360-pixel-perfect",
+      "steps": null,
+      "frames": 86,
+      "drawMs": {
+        "median": 0.044,
+        "p95": 0.08,
+        "max": 0.084
+      },
+      "updateMs": {
+        "median": 0.014,
+        "p95": 0.028,
+        "max": 0.088
+      },
+      "stepMs": null,
+      "viewMs": {
+        "median": 0.018,
+        "p95": 0.027
+      },
+      "stepBytes": null,
+      "viewBytes": null,
+      "frameBytes": 8744,
+      "intervalMs": {
+        "median": 6.063,
+        "p95": 6.127,
+        "max": 6.201
+      },
+      "gen0Collections": 0,
+      "captureSha256": "549211d1799deea8266b3228d16d1b2fbcd8d4cb75cb0d87502cc477d578efe5",
+      "recordedDrawMs": {
+        "median": 0.051,
+        "p95": 0.084,
+        "max": 0.084
+      },
+      "uploadBytes": 503360,
+      "textureBytes": 1155080
+    }
+  ]
+}

@@ -275,6 +275,7 @@
       "type": "door",
       "x": 608,
       "y": 144,
+      "leads": "rooms.hall",
       "exit": {
         "destination": "scenes/halls/hall"
       }

@@ -253,7 +253,11 @@ public partial class Camera
     }
 
     /// <summary>The position in canvas pixels at which <paramref name="worldPoint"/> is drawn.</summary>
-    /// <remarks>It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does.</remarks>
+    /// <remarks>
+    /// It answers for the settled framing, as <see cref="CanvasToWorld(Vector2)"/> does, and a frame between two
+    /// steps draws the view between two framings. A rect that keeps to a world point on every frame is a
+    /// <see cref="UI.ScreenEntity"/> parented under the entity at that point.
+    /// </remarks>
     public Vector2 WorldToCanvas(Vector2 worldPoint) => WorldToCanvas(worldPoint, Vector2.One);
 
     /// <summary>

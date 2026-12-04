@@ -95,11 +95,14 @@ public sealed class FocusPointerTests
     }
 
     // The pointer is a canvas position and a world item's bounds are world units under a camera that
-    // moves. The two are never compared: a world item is reached by the directions and confirm alone.
-    [Fact]
-    public void APointerOverAWorldItem_NeverPicksOrPressesIt()
+    // moves. The two are never compared: a world item is reached by the directions and confirm alone,
+    // laid out by a screen entity or not.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APointerOverAWorldItem_NeverPicksOrPressesIt(bool laidOut)
     {
-        using Menu menu = new(Item(new Vector2(0f, 40f)), WorldItem(Vector2.Zero));
+        using Menu menu = new(Item(new Vector2(0f, 40f)), WorldItem(Vector2.Zero, laidOut));
 
         menu.Open().Pointer(InFirst).Tap(MouseButton.Left);
 
@@ -109,6 +112,28 @@ public sealed class FocusPointerTests
         menu.Tap(Key.Up);
 
         Assert.Equal(1, menu.FocusedIndex);
+    }
+
+    // The pointer reaches only the screen layer, and an item a handler moves into the world leaves its reach at once.
+    [Fact]
+    public void AnItemMovedIntoTheWorld_LetsGoOfTheDragAndTakesNoClick()
+    {
+        using Menu menu = Column().Open();
+        int drags = 0;
+        menu.At(0).Dragged += _ => drags++;
+
+        menu.Pointer(InFirst).Hold(MouseButton.Left);
+        menu.At(0).Entity!.Parent = menu.Navigator.Entity;
+        menu.Pointer(InSecond).Rest().Release(MouseButton.Left);
+
+        Assert.Equal(1, drags);
+        Assert.Equal(1, menu.FocusedIndex);
+
+        menu.Tap(Key.Up);
+        menu.At(1).Focused += () => menu.At(1).Entity!.Parent = menu.Navigator.Entity;
+        menu.Pointer(InSecond + Vector2.UnitX).Tap(MouseButton.Left);
+
+        Assert.Equal(["unfocused 0", "focused 1", "changed 1"], menu.Log);
     }
 
     // A slider dragged past its end must keep the pointer, or the row below grabs the focus mid-drag.

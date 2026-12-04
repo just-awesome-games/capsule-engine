@@ -5,19 +5,29 @@ using Capsule.Scenes;
 namespace Capsule.UI;
 
 /// <summary>
-/// An entity on the frame's screen layer, placed as a rect in canvas pixels, Y-down. Every renderer it
-/// holds draws over the world layer whatever the two layers' bands are, unless its root
-/// <see cref="SortsWithWorld"/>.
+/// An entity placed as a rect by an anchor, Y-down: in canvas pixels on the screen layer under a screen entity
+/// root, or in world units in the world under a plain one.
 /// </summary>
 /// <remarks>
-/// A screen entity is placed in the slot its parent gives it, or in the canvas when it is a root, by its
-/// <see cref="Anchor"/> and its <see cref="Entity.Position"/>. A plain parent's slot is its rect inset by
-/// its <see cref="Padding"/>, and a container's is the child's cell. A container gives a cell only to a
-/// screen entity child whose own <see cref="Entity.Visible"/> is true, and a child's position never moves a
-/// sibling. A child's preferred extent is its <see cref="Size"/> grown to fit what it holds, up to
-/// <see cref="MaxSize"/>. The canvas is the run's (<see cref="Run.Canvas"/>), not the window's. Its
-/// <see cref="Entity.Parent"/> may be another screen entity but never a plain one. A plain entity parented
-/// under one joins the group and draws on the screen layer in canvas pixels from this entity's top-left corner.
+/// A screen entity is placed by its <see cref="Anchor"/> and its <see cref="Entity.Position"/> in the slot
+/// its parent gives it. A root's slot is the canvas, the run's (<see cref="Run.Canvas"/>) and not the
+/// window's. A screen entity parent's slot is its rect inset by its <see cref="Padding"/>, and a container's
+/// is the child's cell. A container gives a cell only to a screen entity child whose own
+/// <see cref="Entity.Visible"/> is true, and a child's position never moves a sibling. A child's preferred
+/// extent is its <see cref="Size"/> grown to fit what it holds, up to <see cref="MaxSize"/>. A plain entity
+/// parented under one joins the group and draws from this entity's top-left corner.
+/// <para>
+/// Under a plain entity the slot is the point at that entity's origin, and the anchor names the point of the
+/// rect that stands there. That anchor cannot span. A tree whose root is a plain entity draws in the world: it
+/// moves, snaps, culls and is lit as world renderers do, takes its band from <see cref="Entity.ZIndex"/>, and
+/// zooms with the camera. It stands a whole number of units from the entity it stands on and crosses each pixel
+/// with it. It holds no <see cref="ClipRect"/>. Its renderers and focusables are laid out, and any other
+/// component sits at the entity's transform as on a plain entity.
+/// </para>
+/// <para>
+/// Under a screen entity root every renderer draws over the world layer whatever the two layers' bands are,
+/// unless the root <see cref="SortsWithWorld"/>.
+/// </para>
 /// </remarks>
 /// <example>
 /// A panel centred on the canvas, with a caption along the top of its padded inside:
@@ -27,6 +37,11 @@ namespace Capsule.UI;
 /// ScreenEntity title = new(Anchor.TopWide, Vector2.Zero) { Parent = panel, Size = new Vector2(0f, 12f) };
 /// title.Add(new Label(font, "Paused") { HorizontalAlignment = HorizontalAlignment.Center });
 /// </code>
+/// A caption standing centred 12 units above an avatar, in the world:
+/// <code>
+/// ScreenEntity tag = new(Anchor.Bottom, new Vector2(0f, -12f)) { Parent = avatar };
+/// tag.Add(new Label(font, "north"));
+/// </code>
 /// </example>
 public class ScreenEntity : Entity
 {
@@ -34,6 +49,7 @@ public class ScreenEntity : Entity
     /// Where this entity sits in the slot its parent gives it, or in the canvas for a root,
     /// <see cref="Anchor.TopLeft"/> by default.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Set to an anchor that spans while the parent is a plain entity.</exception>
     public Anchor Anchor
     {
         get;
@@ -42,6 +58,7 @@ public class ScreenEntity : Entity
         {
             if (field != value)
             {
+                RequireSlotFor(value, Parent);
                 field = value;
                 Reflow(Parent);
             }
@@ -55,7 +72,8 @@ public class ScreenEntity : Entity
     /// <remarks>
     /// The tree stays placed, clipped and pixel-snapped in canvas pixels, and the camera never moves or
     /// zooms it. It draws at the render surface's resolution, is lit with the world, and takes no part in
-    /// <see cref="Scene.YSort"/>: it draws first in its band.
+    /// <see cref="Scene.YSort"/>: it draws first in its band. A rect that stands at a point in the world is
+    /// parented under a plain entity instead.
     /// </remarks>
     /// <example>
     /// A panel the world's actors pass in front of, over the background at band -10:
@@ -81,7 +99,7 @@ public class ScreenEntity : Entity
     }
 
     /// <summary>
-    /// The least extent this entity's rect takes in canvas pixels, zero by default. The rect grows past it to
+    /// The least extent this entity's rect takes in its tree's units, zero by default. The rect grows past it to
     /// fit what the entity holds.
     /// </summary>
     /// <remarks>
@@ -107,7 +125,7 @@ public class ScreenEntity : Entity
     }
 
     /// <summary>
-    /// The most extent this entity's rect grows to in canvas pixels while it fits what it holds, unbounded by
+    /// The most extent this entity's rect grows to in its tree's units while it fits what it holds, unbounded by
     /// default.
     /// </summary>
     /// <remarks>
@@ -170,8 +188,8 @@ public class ScreenEntity : Entity
 
     /// <param name="anchor">Where this entity sits in the slot its parent gives it, or in the canvas for a root.</param>
     /// <param name="offset">
-    /// Canvas pixels from the anchor to the same point of this entity's rect. A negative component
-    /// measures back towards the top-left.
+    /// The distance from the anchor to the same point of this entity's rect, in canvas pixels on the screen
+    /// layer and world units in the world. A negative component measures back towards the top-left.
     /// </param>
     public ScreenEntity(Anchor anchor, Vector2 offset)
         : base(offset)
@@ -184,7 +202,9 @@ public class ScreenEntity : Entity
     // entity in no scene places its root in a canvas of zero.
     internal Vector2 Extent => Measure(out _);
 
-    private Vector2 Canvas => Root.SceneOrNull?.RunOrNull?.Canvas ?? Vector2.Zero;
+    // The slot a rect placed by no screen entity sits in: the canvas for a root, and the point at its plain
+    // parent's origin otherwise.
+    private Vector2 OuterSlot => Parent is null ? SceneOrNull?.RunOrNull?.Canvas ?? Vector2.Zero : Vector2.Zero;
 
     // The rect's extent, and the width cap its parent hands it, which is unbounded for a root.
     internal Vector2 Measure(out float given)
@@ -193,7 +213,7 @@ public class ScreenEntity : Entity
         {
             given = float.PositiveInfinity;
 
-            return Within(Canvas, given);
+            return Within(OuterSlot, given);
         }
 
         Vector2 outer = parent.Measure(out float above);
@@ -299,18 +319,32 @@ public class ScreenEntity : Entity
         return this is ScrollContainer ? ScrollContainer.Grown(child, Padding.Inside(extent), Inner(given)) : Padding.Inside(extent);
     }
 
-    // The space origin of `entity`, which a screen root's tree holds. The anchors resolve on read and
+    // The space origin of `entity`, which a screen entity at or above it holds. The anchors resolve on read and
     // never interpolate, as the canvas does not. The transforms are read from the step `previous` names.
     internal static Vector2 OriginOf(Entity entity, bool previous)
     {
-        // A screen entity is never under a plain one. The nearest screen entity holds every anchor above.
+        // The nearest screen entity holds every anchor above, through any plain entity between it and the next.
         Entity holder = entity;
         while (holder is not ScreenEntity)
         {
             holder = holder.Parent!;
         }
 
-        return ((ScreenEntity)holder).Origin(previous, out _, out _);
+        Vector2 origin = ((ScreenEntity)holder).Origin(previous, out _, out _);
+
+        // A tree drawn in the world stands whole units from the transform that places it. It then crosses each
+        // pixel on the same frame as the entity it stands on.
+        return entity.Space == RenderSpace.World ? new Vector2(MathF.Floor(origin.X + 0.5f), MathF.Floor(origin.Y + 0.5f)) : origin;
+    }
+
+    // Throws where `anchor` spans and `parent` is a plain entity, whose origin is a point with nothing to span.
+    internal void RequireSlotFor(Anchor anchor, Entity? parent)
+    {
+        if (parent is not null and not ScreenEntity && (anchor.SpansX || anchor.SpansY))
+        {
+            throw new InvalidOperationException(
+                $"A {GetType().Name} under the plain {parent.GetType().Name} stands at the point of its origin, which the anchor {anchor} cannot span. Give it a point anchor such as Anchor.Bottom, or parent it under a ScreenEntity.");
+        }
     }
 
     // Marks the container `from` stale and walks up while its parent fits its children too. A walk that meets
@@ -364,8 +398,11 @@ public class ScreenEntity : Entity
         if (Parent is not ScreenEntity parent)
         {
             given = float.PositiveInfinity;
+            Vector2 room = OuterSlot;
+            Vector2 own = Anchor.Place(Vector2.Zero, room, Within(room, given), out extent) - Lean(previous, extent);
 
-            return Anchor.Place(Vector2.Zero, Canvas, Within(Canvas, given), out extent) - Lean(previous, extent);
+            // A plain parent's origin is placed by whatever space origin it has itself, and is none in the world.
+            return Parent is null ? own : own + (previous ? Parent.PreviousSpaceOrigin : Parent.SpaceOrigin);
         }
 
         Vector2 above = parent.Origin(previous, out Vector2 outer, out float cap);
