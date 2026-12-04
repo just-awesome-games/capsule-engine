@@ -4,7 +4,6 @@ using Capsule.Tests.Rendering;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class RichLabelAllocationTests
 {
     // One label draws unchanged every step. The other is rewritten every step from a span and rebuilds

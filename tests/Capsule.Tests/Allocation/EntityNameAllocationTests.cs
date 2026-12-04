@@ -4,7 +4,6 @@ namespace Capsule.Tests.Allocation;
 
 // A join numbers the entity's name, and reading an unnamed entity's type name allocates nothing even once full
 // collections have dropped the runtime's own cache of it.
-[Collection(StageAllocationCollection.Name)]
 public sealed class EntityNameAllocationTests
 {
     private const int WarmupRounds = 2;

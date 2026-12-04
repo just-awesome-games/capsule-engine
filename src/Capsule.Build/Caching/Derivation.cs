@@ -7,7 +7,7 @@ namespace Capsule.Build.Caching;
 /// assembly that implements it. <see cref="DerivationCache"/> stamps it from these alone.
 /// </summary>
 /// <param name="Name">What names it in the cache and in every report: its source's path, or an atlas's file.</param>
-/// <param name="Inputs">Every file it reads, relative to the working directory as the walk spells each.</param>
+/// <param name="Inputs">Every file it reads, relative to the project directory as the walk spells each.</param>
 /// <param name="Settings">Everything else its result depends on, as text.</param>
 /// <param name="Tool">The assembly implementing it.</param>
 internal sealed record Derivation(string Name, IReadOnlyList<string> Inputs, string Settings, Assembly Tool)

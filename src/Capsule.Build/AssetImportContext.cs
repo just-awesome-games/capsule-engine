@@ -21,6 +21,9 @@ public sealed class AssetImportContext
 
     private readonly List<string> _inputs = [];
 
+    // The full path a relative path resolves against, or null for the working directory at each read.
+    private readonly string? _project;
+
     /// <summary>The source, relative to the logic project's directory with forward slashes, as <c>Assets/Scenes/room-01.tmj</c>.</summary>
     /// <remarks>The build runs in the logic project's directory, where the path opens the file.</remarks>
     public string SourcePath { get; }
@@ -38,16 +41,27 @@ public sealed class AssetImportContext
     /// <param name="sourcePath">The source relative to the working directory, as <c>Assets/Scenes/room-01.tmj</c>, or an absolute path.</param>
     /// <param name="assetRoot">The asset root relative to the working directory, as <c>Assets</c>, or an absolute path.</param>
     public AssetImportContext(string sourcePath, string assetRoot)
+        : this(sourcePath, assetRoot, project: null)
+    {
+    }
+
+    // The build's context, whose relative paths resolve against the run's project directory.
+    internal AssetImportContext(string sourcePath, string assetRoot, string? project)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(assetRoot);
         SourcePath = sourcePath;
         AssetRoot = assetRoot;
         AssetPath = Keys.Below(assetRoot, sourcePath);
+        _project = project;
     }
 
-    /// <summary>Every file read or probed through this context, relative to the working directory with forward slashes, in the order first read.</summary>
-    /// <remarks>A path is an input from the moment it is read, even when the file is missing or the read throws.</remarks>
+    /// <summary>Every file read or probed through this context, with forward slashes, in the order first read.</summary>
+    /// <remarks>
+    /// A path is an input from the moment it is read, even when the file is missing or the read throws. The build's
+    /// context spells each path relative to the logic project's directory, and a context constructed on its own spells
+    /// each relative to the working directory.
+    /// </remarks>
     public IReadOnlyList<string> Inputs => _inputs;
 
     /// <summary>Every output written through this context, by its path below the asset root, in the order written.</summary>
@@ -102,8 +116,14 @@ public sealed class AssetImportContext
         Write(assetPath, Utf8NoBom.GetBytes(text));
     }
 
-    // The path relative to the working directory, recorded as an input before anything opens it.
-    private string Reads(string path) => BuildRequests.Record(_inputs, path);
+    // Records the input relative to the project directory before anything opens it, and returns the full path of
+    // that recorded spelling: the file the cache stamps is the file the read opens.
+    private string Reads(string path)
+    {
+        string project = _project ?? Environment.CurrentDirectory;
+
+        return Path.GetFullPath(BuildRequests.Record(_inputs, project, path), project);
+    }
 
     private static string Checked(string assetPath)
     {

@@ -23,15 +23,15 @@ internal static class AudioStep
             Derivation.Of,
             (source, files) =>
             {
-                AudioProbe.Measurement measured = AudioProbe.Measure(source.Path);
+                AudioProbe.Measurement measured = AudioProbe.Measure(pass.Full(source.Path));
                 string shipped = AudioClip.Shipped(source.Extension, measured.FloatSamples);
                 if (shipped == AudioClip.Flac)
                 {
-                    files.Write(source.Key + shipped, path => FlacEncoder.Encode(source.Path, path));
+                    files.Write(source.Key + shipped, path => FlacEncoder.Encode(pass.Full(source.Path), path));
                 }
                 else
                 {
-                    files.Copy(source.Path, source.Key + shipped);
+                    files.Copy(pass.Full(source.Path), source.Key + shipped);
                 }
 
                 return measured;

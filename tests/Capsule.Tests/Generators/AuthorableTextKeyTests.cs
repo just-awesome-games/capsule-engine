@@ -7,7 +7,6 @@ namespace Capsule.Tests.Generators;
 
 // A TextKey member is authored as a text's key path. The load finds the path in the build's CapsuleStrings
 // table, or refuses one the game does not ship.
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AuthorableTextKeyTests
 {
     private const string Game = """
@@ -45,7 +44,7 @@ public sealed class AuthorableTextKeyTests
         {
             workspace.Write("Assets/en.strings.json", """{ "hints": { "jump": "Jump" } }""");
             workspace.Succeed();
-            strings = File.ReadAllText(Path.Combine(ToolWorkspace.Out, "CapsuleStrings.g.cs"));
+            strings = File.ReadAllText(Path.Combine(workspace.Root, ToolWorkspace.Out, "CapsuleStrings.g.cs"));
         }
 
         return GeneratorHarness.Registry(GeneratorHarness.CompileAgainstSources(strings + Game, logic: true));

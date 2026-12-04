@@ -8,7 +8,6 @@ namespace Capsule.Tests.Build;
 /// A fragment declares the parameters a scene sets in its <c>SceneGlobals</c> block. They reach the
 /// game's key marked global and each format as a buffer of their own beside the material's.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ShaderGlobalsBuildTests
 {
     private const string Graded = """

@@ -10,7 +10,6 @@ using Capsule.Tiles;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class TileChunkAllocationTests
 {
     // A view that retains its tiles, moved into each of 80 chunks in turn past the 64 kept, with each frame's chunks

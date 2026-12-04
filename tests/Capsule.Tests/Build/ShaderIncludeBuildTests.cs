@@ -6,7 +6,6 @@ namespace Capsule.Tests.Build;
 /// A shader includes <c>.fxh</c> files of shared code by a path relative to itself, read as a C preprocessor reads them.
 /// An error reports the file and line it is in, and changing an included file rebuilds every shader including it.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ShaderIncludeBuildTests
 {
     private const string Luminance = """
@@ -64,9 +63,9 @@ public sealed class ShaderIncludeBuildTests
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "DXC reads UTF-16 only on Windows.");
         using ToolWorkspace workspace = new();
-        Directory.CreateDirectory("Assets/Shaders/Common");
-        File.WriteAllText("Assets/Shaders/grey.fx", Grey, System.Text.Encoding.Unicode);
-        File.WriteAllText("Assets/Shaders/Common/luminance.fxh", Luminance, System.Text.Encoding.Unicode);
+        Directory.CreateDirectory(workspace.Full("Assets/Shaders/Common"));
+        File.WriteAllText(workspace.Full("Assets/Shaders/grey.fx"), Grey, System.Text.Encoding.Unicode);
+        File.WriteAllText(workspace.Full("Assets/Shaders/Common/luminance.fxh"), Luminance, System.Text.Encoding.Unicode);
 
         workspace.Succeed();
 

@@ -6,7 +6,6 @@ namespace Capsule.Tests.Build;
 /// The derivation cache across runs over one output directory: what a run reuses, what it derives
 /// again, and that a reused derivation hands on exactly what running it would.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class DerivationCacheTests
 {
     private const string Hero = "Assets/Textures/hero.png";
@@ -58,7 +57,7 @@ public sealed class DerivationCacheTests
         using ToolWorkspace workspace = Small();
         workspace.Succeed();
 
-        File.Delete(ToolWorkspace.Out + "/assets/textures/hero.png");
+        File.Delete(workspace.Full(ToolWorkspace.Out + "/assets/textures/hero.png"));
         workspace.Succeed();
 
         Assert.Equal(["textures: " + Hero], workspace.Built);
@@ -72,7 +71,7 @@ public sealed class DerivationCacheTests
         using ToolWorkspace workspace = Small();
         workspace.Succeed();
 
-        foreach (string file in Directory.EnumerateFiles("Assets", "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(workspace.Full("Assets"), "*", SearchOption.AllDirectories))
         {
             File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-1));
         }
@@ -89,15 +88,15 @@ public sealed class DerivationCacheTests
     {
         using ToolWorkspace workspace = Small();
         workspace.Succeed();
-        DateTime written = File.GetLastWriteTimeUtc(Room);
-        workspace.Write(Room, File.ReadAllText(Room).Replace("\"hp\": 3", "\"hp\": 4", StringComparison.Ordinal));
-        File.SetLastWriteTimeUtc(Room, written);
+        DateTime written = File.GetLastWriteTimeUtc(workspace.Full(Room));
+        workspace.Write(Room, File.ReadAllText(workspace.Full(Room)).Replace("\"hp\": 3", "\"hp\": 4", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(workspace.Full(Room), written);
 
-        Started(written.AddTicks(1));
+        Started(workspace, written.AddTicks(1));
         workspace.Succeed();
         Assert.Empty(workspace.Built);
 
-        Started(written);
+        Started(workspace, written);
         workspace.Succeed();
         Assert.Equal(["scenes: " + Room], workspace.Built);
     }
@@ -135,7 +134,7 @@ public sealed class DerivationCacheTests
 
         Assert.Contains("Assets/Audio/hum.wav", errors, StringComparison.Ordinal);
         Assert.Empty(workspace.Built);
-        Assert.DoesNotContain("audio", Cache().Derivations.Keys);
+        Assert.DoesNotContain("audio", Cache(workspace).Derivations.Keys);
     }
 
     // A texture and a scene, each shipping one file.
@@ -148,19 +147,19 @@ public sealed class DerivationCacheTests
         return workspace;
     }
 
-    private static DerivationCacheJson Cache()
+    private static DerivationCacheJson Cache(ToolWorkspace workspace)
     {
-        using FileStream file = File.OpenRead(Path.Combine(ToolWorkspace.Out, DerivationCache.FileName));
+        using FileStream file = File.OpenRead(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName));
 
         return System.Text.Json.JsonSerializer.Deserialize(file, DerivationCacheJsonContext.Default.DerivationCacheJson)!;
     }
 
     // Rewrites the start the last run recorded.
-    private static void Started(DateTime started)
+    private static void Started(ToolWorkspace workspace, DateTime started)
     {
-        DerivationCacheJson cache = Cache();
+        DerivationCacheJson cache = Cache(workspace);
         cache.Started = started;
-        using FileStream file = File.Create(Path.Combine(ToolWorkspace.Out, DerivationCache.FileName));
+        using FileStream file = File.Create(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName));
         System.Text.Json.JsonSerializer.Serialize(file, cache, DerivationCacheJsonContext.Default.DerivationCacheJson);
     }
 }

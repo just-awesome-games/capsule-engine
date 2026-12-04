@@ -10,7 +10,6 @@ namespace Capsule.Tests.Build;
 /// What a scene document's asset keys resolve through: the index the build writes beside
 /// <c>CapsuleAssets</c>, which finds each texture, sound and scene document as its member declares it.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AssetIndexTests
 {
     // Every member's value is found by the key a document names it by, a sound's measured duration and loop

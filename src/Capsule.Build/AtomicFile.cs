@@ -4,24 +4,23 @@ internal static class AtomicFile
 {
     private const int Block = 1 << 16;
 
-    /// <summary>Writes <paramref name="path"/> through a temporary beside it.</summary>
+    /// <summary>Writes the file at <paramref name="path"/>, a full path, through a temporary beside it.</summary>
     /// <remarks>
     /// An unchanged result leaves the file and its timestamp alone. Nothing downstream of it copies or
     /// compiles again.
     /// </remarks>
     internal static void Write(string path, Action<string> write)
     {
-        string targetPath = Path.GetFullPath(path);
         string temporaryPath = Path.Combine(
-            Path.GetDirectoryName(targetPath)!,
-            $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.tmp");
+            Path.GetDirectoryName(path)!,
+            $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
 
         try
         {
             write(temporaryPath);
-            if (!Same(targetPath, temporaryPath))
+            if (!Same(path, temporaryPath))
             {
-                File.Move(temporaryPath, targetPath, overwrite: true);
+                File.Move(temporaryPath, path, overwrite: true);
             }
         }
         finally

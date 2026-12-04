@@ -7,7 +7,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class AudioPositionAllocationTests(ITestOutputHelper output)
 {
     // Every source moves every step. Each step then settles a new gain and pan for each voice.

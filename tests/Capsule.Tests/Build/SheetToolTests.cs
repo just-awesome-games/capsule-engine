@@ -10,7 +10,6 @@ namespace Capsule.Tests.Build;
 /// What a game compiles against once the build has read a sprite sheet. Every frame and clip is
 /// constant data by the time the game runs, and no sheet ships.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class SheetToolTests
 {
     internal const string Player = """

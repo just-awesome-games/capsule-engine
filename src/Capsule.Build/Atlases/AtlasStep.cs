@@ -88,7 +88,7 @@ internal static class AtlasStep
             members.Select(key => pass.Textures[key]),
             member =>
             {
-                Texels image = TexturePixels.Decode(member.Path, settings[member.Key].Format);
+                Texels image = TexturePixels.Decode(pass.Full(member.Path), settings[member.Key].Format);
 
                 return image.Width + (2 * Extrude) > maxSize || image.Height + (2 * Extrude) > maxSize
                     ? throw new FormatException(

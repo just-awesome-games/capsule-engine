@@ -5,7 +5,6 @@ using Capsule.Tiles;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class TilePaletteAllocationTests
 {
     // A map sets a tile by its palette entry's name. The grid built that lookup with itself. The first

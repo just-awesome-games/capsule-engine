@@ -6,7 +6,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ValueTweenAllocationTests(ITestOutputHelper output)
 {
     // A run restarted from where it stands every few steps, finishing on the way, must allocate nothing.

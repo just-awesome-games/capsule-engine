@@ -3,7 +3,6 @@ using System.Reflection;
 using Capsule.Build;
 using Capsule.Build.Shaders;
 using Capsule.Build.Textures;
-using Capsule.Tests.Documents;
 using Capsule.Tests.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,8 +13,13 @@ namespace Capsule.Tests.Build;
 /// A game's project directory as the build sees it: files authored under <c>Assets/</c>, one run on the
 /// command line the targets would pass, and what that run left under <c>obj/capsule/</c>.
 /// </summary>
+/// <remarks>
+/// The directory is a temporary one of its own, which every run names as its project directory. No run reads the
+/// working directory, and workspaces run in parallel.
+/// </remarks>
 internal sealed class ToolWorkspace : IDisposable
 {
+    /// <summary>The output directory every run names, relative to the workspace.</summary>
     internal const string Out = "obj/capsule";
 
     internal const string Imported = Out + "/imported/";
@@ -27,7 +31,10 @@ internal sealed class ToolWorkspace : IDisposable
     private static readonly ImmutableArray<MetadataReference> GameReferences =
         GeneratorHarness.Referenced(null, typeof(Capsule.Rendering.Sprite).Assembly, typeof(Capsule.Scenes.SceneKey).Assembly, typeof(object).Assembly);
 
-    private readonly SceneDocumentFixtures.Workspace _workspace = new();
+    private readonly TempWorkspace _workspace = new("capsule-build-");
+
+    /// <summary>The full path of the workspace, the project directory every run resolves its paths against.</summary>
+    internal string Root => _workspace.Root;
 
     /// <summary>The asset root every run names, relative to the workspace.</summary>
     internal string Assets { get; set; } = "Assets";
@@ -48,7 +55,7 @@ internal sealed class ToolWorkspace : IDisposable
     internal string Output { get; private set; } = string.Empty;
 
     /// <summary>The <c>CapsuleAssets</c> source the last successful run generated.</summary>
-    internal string Generated => File.ReadAllText(Path.Combine(Out, "CapsuleAssets.g.cs"));
+    internal string Generated => File.ReadAllText(Full(Out + "/CapsuleAssets.g.cs"));
 
     /// <summary>The name of every derivation the last run ran, as <c>textures: Assets/hero.png</c>, in the order it ran them.</summary>
     internal string[] Built =>
@@ -59,17 +66,23 @@ internal sealed class ToolWorkspace : IDisposable
 
     /// <summary>Every shipped path, as the game finds it below <c>assets/</c>.</summary>
     internal string[] Shipped =>
-        Directory.Exists(Path.Combine(Out, "assets"))
-            ? [.. Directory.EnumerateFiles(Path.Combine(Out, "assets"), "*", SearchOption.AllDirectories)
-                .Select(static path => Path.GetRelativePath(Path.Combine(Out, "assets"), path).Replace('\\', '/'))
+        Path.Combine(Root, Out, "assets") is var shipped && Directory.Exists(shipped)
+            ? [.. Directory.EnumerateFiles(shipped, "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(shipped, path).Replace('\\', '/'))
                 .Order(StringComparer.Ordinal)]
             : [];
 
+    /// <summary>The full path of <paramref name="relativePath"/> inside the workspace, which a test reads, writes or names to code outside the build.</summary>
+    /// <remarks>It creates nothing on disk, and a test can assert a directory is absent.</remarks>
+    internal string Full(string relativePath) => Path.GetFullPath(relativePath, Root);
+
+    /// <summary>Writes <paramref name="text"/> at <paramref name="name"/> inside the workspace and returns its full path.</summary>
     internal string Write(string name, string text) => _workspace.Write(name, text);
 
+    /// <summary>Writes <paramref name="bytes"/> at <paramref name="name"/> inside the workspace and returns its full path.</summary>
     internal string Write(string name, byte[] bytes)
     {
-        string path = _workspace.Write(name, string.Empty);
+        string path = _workspace.PathTo(name);
         File.WriteAllBytes(path, bytes);
 
         return path;
@@ -141,7 +154,9 @@ internal sealed class ToolWorkspace : IDisposable
     {
         StringWriter output = new WatchedWriter(Watch);
         StringWriter error = new();
-        int exitCode = Configure(CapsuleBuild.Configure(["--assets", Path.GetFullPath(Assets), "--out", Out, .. options, "--shader-tools", Tools.Package, .. Tools.Further.SelectMany(static further => (string[])["--shader-format", $"{further.Format}={further.Tool}"])])).Run(output, error);
+        CapsuleBuild build = Configure(CapsuleBuild.Configure(["--assets", Path.GetFullPath(Assets, Root), "--out", Out, .. options, "--shader-tools", Tools.Package, .. Tools.Further.SelectMany(static further => (string[])["--shader-format", $"{further.Format}={further.Tool}"])]));
+        build.ProjectDirectory = Root;
+        int exitCode = build.Run(output, error);
         Output = output.ToString();
         Errors = error.ToString();
 

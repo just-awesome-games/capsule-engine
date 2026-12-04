@@ -34,12 +34,12 @@ internal static class TextureStep
                 if (pass.TextureSettings[source.Key].Compression == TextureCompression.Bc7)
                 {
                     // Its map entry reads its size from the PNG header, which no other image format has.
-                    if (TexturePixels.Size(source.Path) is null)
+                    if (TexturePixels.Size(pass.Full(source.Path)) is null)
                     {
                         throw new FormatException("is not a PNG. Export it again as a PNG.");
                     }
 
-                    Texels texels = TexturePixels.Decode(source.Path, TextureFormatSetting.Rgba);
+                    Texels texels = TexturePixels.Decode(pass.Full(source.Path), TextureFormatSetting.Rgba);
                     files.Write(source.Key + ".dds", temporary =>
                     {
                         using FileStream file = File.Create(temporary);
@@ -48,7 +48,7 @@ internal static class TextureStep
                 }
                 else if (pass.TextureSettings[source.Key].Format == TextureFormatSetting.R8)
                 {
-                    Texels values = TexturePixels.Decode(source.Path, TextureFormatSetting.R8);
+                    Texels values = TexturePixels.Decode(pass.Full(source.Path), TextureFormatSetting.R8);
                     files.Write(path, temporary =>
                     {
                         using FileStream file = File.Create(temporary);
@@ -57,7 +57,7 @@ internal static class TextureStep
                 }
                 else
                 {
-                    files.Copy(source.Path, path);
+                    files.Copy(pass.Full(source.Path), path);
                 }
             });
 
@@ -67,7 +67,7 @@ internal static class TextureStep
             if (settings.Compression != TextureCompression.None)
             {
                 // Its page is named as it is, and holds it at (0, 0) at its authored size.
-                (int width, int height) = TexturePixels.Size(texture.Path)!.Value;
+                (int width, int height) = TexturePixels.Size(pass.Full(texture.Path))!.Value;
                 pass.TextureMap.AddTexture(texture.Key, new TextureEntryJson { Page = texture.Key, X = 0, Y = 0, Width = width, Height = height });
                 pass.TextureMap.AddPage(texture.Key, TextureEntryJson.Facts(settings.Format, settings.Sampling, settings.Compression)!);
             }

@@ -3,7 +3,6 @@ using Capsule.Runtime.Assets;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class AssetAllocationTests
 {
     [Fact]

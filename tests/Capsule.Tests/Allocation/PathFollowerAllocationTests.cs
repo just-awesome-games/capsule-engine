@@ -5,7 +5,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class PathFollowerAllocationTests(ITestOutputHelper output)
 {
     [Fact]

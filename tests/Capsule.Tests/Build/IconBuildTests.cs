@@ -7,7 +7,6 @@ namespace Capsule.Tests.Build;
 /// The asset root's <c>Icon.png</c> becomes the shell's icon pair, an all-PNG <c>.ico</c> and a 128x128
 /// window PNG, and is never an asset.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class IconBuildTests
 {
     private const int Side = 256;
@@ -39,7 +38,7 @@ public sealed class IconBuildTests
         workspace.Write("Assets/Textures/hero.png", string.Empty);
         workspace.Succeed();
 
-        byte[] ico = File.ReadAllBytes(IconDirectory + "Icon.ico");
+        byte[] ico = File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.ico"));
         int[] sides = [16, 24, 32, 48, 64, 128, 256];
         Assert.Equal(sides.Length, BinaryPrimitives.ReadUInt16LittleEndian(ico.AsSpan(4)));
         ImageResult[] entries = new ImageResult[sides.Length];
@@ -65,7 +64,7 @@ public sealed class IconBuildTests
 
         // At 16, the stripe is half of the one texel it lies in.
         Assert.Equal([255, 0, 0, 128], Texel(entries[0], 8, 0));
-        ImageResult window = ImageResult.FromMemory(File.ReadAllBytes(IconDirectory + "Icon.png"), ColorComponents.RedGreenBlueAlpha);
+        ImageResult window = ImageResult.FromMemory(File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.png")), ColorComponents.RedGreenBlueAlpha);
         Assert.Equal((128, 128), (window.Width, window.Height));
         Assert.Equal(entries[5].Data, window.Data);
         Assert.Equal(
@@ -87,7 +86,7 @@ public sealed class IconBuildTests
         Assert.Equal(
             $"Assets/Icon.png: is {width}x{height} texels, {defect}. Export it square at 256x256 or larger. Pixel art scales up by a whole factor.{Environment.NewLine}",
             workspace.Fail());
-        Assert.False(File.Exists(IconDirectory + "Icon.ico"));
+        Assert.False(File.Exists(workspace.Full(IconDirectory + "Icon.ico")));
     }
 
     private static byte[] BlockColour(int column, int row) =>

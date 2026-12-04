@@ -7,7 +7,6 @@ using Capsule.Tests.Scenes;
 namespace Capsule.Tests.Allocation;
 
 // A host lends each scene the view the scene before it returned, which keeps the capacity it grew.
-[Collection(StageAllocationCollection.Name)]
 public sealed class ViewCapacityAllocationTests(ITestOutputHelper output)
 {
     // A scene after a busier one draws into the view the busier one grew.

@@ -7,7 +7,6 @@ namespace Capsule.Tests.Build;
 /// Every clip reaches the game as a typed member carrying the duration and loop region the build
 /// measured, and a clip the build cannot measure fails it naming the file.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AudioProbeBuildTests
 {
     // Whatever the defect, the build names the source that failed and what is wrong with it, and
@@ -26,7 +25,8 @@ public sealed class AudioProbeBuildTests
         string expected)
     {
         using ToolWorkspace workspace = new();
-        string source = workspace.Write("Assets/Audio/music/theme" + extension, Malformed(defect));
+        string source = "Assets/Audio/music/theme" + extension;
+        workspace.Write(source, Malformed(defect));
         workspace.Write("Assets/Audio/good.wav", Wav(1, 16, 22050, 1764));
 
         string errors = workspace.Fail();
@@ -48,8 +48,8 @@ public sealed class AudioProbeBuildTests
     [InlineData("wav-no-frames", ".wav", "no whole sample frame")]
     public void AClipTheProbeRefuses_IsReportedNamingTheDefect(string defect, string extension, string expected)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        FormatException refused = Assert.Throws<FormatException>(() => Measure(extension, Malformed(defect)));
+        using TempWorkspace workspace = new("capsule-probe-");
+        FormatException refused = Assert.Throws<FormatException>(() => Measure(workspace, extension, Malformed(defect)));
 
         Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
     }

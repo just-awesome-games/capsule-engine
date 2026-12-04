@@ -9,7 +9,6 @@ namespace Capsule.Tests.Build;
 /// Config and atlas files inside one run: how each setting resolves down a chain of folder files and a
 /// sidecar, what a member's summary says about it, and the files the build refuses.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AssetConfigTests
 {
     // The nearest file wins per setting, and an explicit default overrides an inherited value. The
@@ -50,7 +49,7 @@ public sealed class AssetConfigTests
 
         workspace.Succeed();
 
-        TextureMap map = TextureMap.Load(new ContentPlatform(Path.GetFullPath(ToolWorkspace.Out)));
+        TextureMap map = TextureMap.Load(new ContentPlatform(workspace.Full(ToolWorkspace.Out)));
         Assert.Equal(TextureSampling.Point, map.Facts(new TextureHandle("tiles", ".png")).Sampling);
         Assert.Equal(TextureSampling.Linear, map.Facts(new TextureHandle("hero", ".png")).Sampling);
     }

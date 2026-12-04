@@ -10,7 +10,6 @@ namespace Capsule.Tests.Allocation;
 
 // A level's first load parses its document and composes it, and no earlier load paid for either. Each test loads
 // one document first, which keeps compiling the code out of the count, and then measures a second, new document.
-[Collection(StageAllocationCollection.Name)]
 public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
 {
     private const int Entries = 1_000;

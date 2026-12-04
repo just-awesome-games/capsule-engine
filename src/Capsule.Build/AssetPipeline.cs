@@ -41,6 +41,7 @@ internal static class AssetPipeline
     /// <param name="error">Defects, each anchored to the file that has it.</param>
     /// <returns>0 when the run reported no defect, 1 when it reported any.</returns>
     internal static int Run(
+        string project,
         string assetRoot,
         ShaderTools shaderTools,
         bool shipping,
@@ -49,12 +50,12 @@ internal static class AssetPipeline
         TextWriter output,
         TextWriter error)
     {
-        PipelinePass pass = new(outputDirectory, configuration, output, error);
+        PipelinePass pass = new(project, outputDirectory, configuration, output, error);
         FileStream? held = null;
         DateTime started;
         try
         {
-            Directory.CreateDirectory(outputDirectory);
+            Directory.CreateDirectory(pass.Full(outputDirectory));
             held = Hold(pass);
             if (held is null)
             {
@@ -81,9 +82,10 @@ internal static class AssetPipeline
     private static int Build(string assetRoot, ShaderTools shaderTools, bool shipping, DateTime started, PipelinePass pass)
     {
         string outputDirectory = pass.OutputDirectory;
+        string written = pass.Full(outputDirectory);
         try
         {
-            pass.Requests = BuildRequests.Walk(assetRoot, shaderTools, shipping);
+            pass.Requests = BuildRequests.Walk(pass.Project, assetRoot, shaderTools, shipping);
         }
         catch (Exception ex) when (PipelinePass.IsReportable(ex))
         {
@@ -94,7 +96,7 @@ internal static class AssetPipeline
 
         try
         {
-            pass.Cache = DerivationCache.Read(outputDirectory, started, pass.Requests.Sources, pass.Configuration);
+            pass.Cache = DerivationCache.Read(pass.Project, written, started, pass.Requests.Sources, pass.Configuration);
             ImportStep.Run(pass); // claimed sources -> imported/, Requests
 
             // Unlike the other steps, a refused key ends the run. No step could name that source. The
@@ -140,10 +142,10 @@ internal static class AssetPipeline
                     return 1;
                 }
 
-                AtomicFile.WriteText(Path.Combine(outputDirectory, CapsuleAssetsFile.FileName), generated);
+                AtomicFile.WriteText(Path.Combine(written, CapsuleAssetsFile.FileName), generated);
 
                 // A game with no string table compiles no CapsuleStrings, whatever an earlier run wrote.
-                string stringsFile = Path.Combine(outputDirectory, StringsMembers.FileName);
+                string stringsFile = Path.Combine(written, StringsMembers.FileName);
                 if (strings is null)
                 {
                     File.Delete(stringsFile);
@@ -161,7 +163,7 @@ internal static class AssetPipeline
             }
 
             // Kept only by a run with no defect, whose every document ships with them. A run with any builds them again.
-            TileMapKeys.KeepBuilt(outputDirectory, tileMaps!);
+            TileMapKeys.KeepBuilt(written, tileMaps!);
         }
         catch (Exception ex) when (PipelinePass.IsReportable(ex))
         {
@@ -196,7 +198,7 @@ internal static class AssetPipeline
         {
             try
             {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return new FileStream(pass.Full(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
             catch (IOException) when (Environment.TickCount64 < deadline)
             {

@@ -7,7 +7,7 @@ namespace Capsule.Build;
 /// What one run builds: every file under the asset root, walked by the run itself, and the options the
 /// targets passed on its command line.
 /// </summary>
-/// <param name="AssetRoot">The authoring tree, <c>Assets/</c>, relative to the working directory.</param>
+/// <param name="AssetRoot">The authoring tree, <c>Assets/</c>, relative to the project directory.</param>
 /// <param name="ShaderTools">The shader tools the build restored.</param>
 /// <param name="Shipping">Whether the build is a publish, which leaves out every development-only source.</param>
 /// <param name="Sources">Every file under the asset root in ordinal path order, then every file an importer wrote.</param>
@@ -22,14 +22,15 @@ internal sealed record BuildRequests(string AssetRoot, ShaderTools ShaderTools, 
     };
 
     /// <summary>Walks every file under <paramref name="assetRoot"/>, which may not exist.</summary>
-    internal static BuildRequests Walk(string assetRoot, ShaderTools shaderTools, bool shipping)
+    /// <param name="project">The full path of the project directory, which a relative <paramref name="assetRoot"/> is below.</param>
+    internal static BuildRequests Walk(string project, string assetRoot, ShaderTools shaderTools, bool shipping)
     {
-        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(assetRoot));
-        string root = Relative(full);
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(assetRoot, project));
+        string root = Relative(project, full);
         List<Request> sources = [];
         if (Directory.Exists(full))
         {
-            // Each path is the root as the working directory reaches it, then the path below it as the disk spells it.
+            // Each path is the root as the project directory reaches it, then the path below it as the disk spells it.
             FileSystemEnumerable<Request> files = new(
                 full,
                 (ref FileSystemEntry entry) => new Request(
@@ -47,16 +48,16 @@ internal sealed record BuildRequests(string AssetRoot, ShaderTools ShaderTools, 
         return new BuildRequests(root, shaderTools, shipping, sources);
     }
 
-    // Every path a message names is relative to the project, the working directory. A build log and
+    // Every path a message names is relative to the project directory, a full path. A build log and
     // a document's provenance then carry no machine's own layout.
-    internal static string Relative(string path) =>
-        Path.GetRelativePath(Environment.CurrentDirectory, path).Replace('\\', '/');
+    internal static string Relative(string project, string path) =>
+        Path.GetRelativePath(project, Path.GetFullPath(path, project)).Replace('\\', '/');
 
-    /// <summary>Adds <paramref name="path"/> to <paramref name="read"/> relative to the working directory, unless it already holds it.</summary>
-    /// <returns>The path relative to the working directory, as the walk spells it.</returns>
-    internal static string Record(List<string> read, string path)
+    /// <summary>Adds <paramref name="path"/> to <paramref name="read"/> relative to <paramref name="project"/>, unless it already holds it.</summary>
+    /// <returns>The path relative to the project directory, as the walk spells it.</returns>
+    internal static string Record(List<string> read, string project, string path)
     {
-        string relative = Relative(path);
+        string relative = Relative(project, path);
         if (!read.Contains(relative, Keys.PathComparer))
         {
             read.Add(relative);

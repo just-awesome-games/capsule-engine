@@ -10,7 +10,6 @@ namespace Capsule.Tests.Build;
 /// The r8 reader against stb's own decode, through every row filter and every accepted bit depth, and
 /// an r8 texture's values surviving the build and the runtime's decode unchanged.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class SingleChannelPngTests
 {
     private const int Width = 13;
@@ -96,7 +95,7 @@ public sealed class SingleChannelPngTests
         workspace.Write("Assets/mask.png.config.json", """{ "format": "r8" }""");
         workspace.Succeed();
 
-        using FileStream shipped = File.OpenRead(Path.Combine(ToolWorkspace.Out, "assets", "mask.png"));
+        using FileStream shipped = File.OpenRead(Path.Combine(workspace.Root, ToolWorkspace.Out, "assets", "mask.png"));
         using DecodedTexture decoded = TextureDecoder.Decode(shipped, "mask", singleChannel: true);
 
         Assert.Equal((Width, Height, 1), (decoded.Width, decoded.Height, decoded.BytesPerTexel));

@@ -18,7 +18,7 @@ internal sealed class OutputFiles(string root)
     // derivation and pruning share this one directory walk.
     private readonly Lazy<Dictionary<string, (long Length, DateTime Written)>> _found = new(() => Found(root));
 
-    /// <summary>The directory every file is written under, as <c>obj/capsule/assets</c>.</summary>
+    /// <summary>The full path of the directory every file is written under, as <c>C:/Game/obj/capsule/assets</c>.</summary>
     internal string Root { get; } = root;
 
     /// <summary>Claims <paramref name="path"/> for <paramref name="owner"/> this run.</summary>
@@ -77,7 +77,7 @@ internal sealed class OutputFiles(string root)
         Dictionary<string, (long Length, DateTime Written)> found = new(Keys.PathComparer);
         if (Directory.Exists(root))
         {
-            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            string full = Path.TrimEndingDirectorySeparator(root);
             foreach (FileInfo file in new DirectoryInfo(full).EnumerateFiles("*", SearchOption.AllDirectories))
             {
                 found[file.FullName[(full.Length + 1)..].Replace('\\', '/')] = (file.Length, file.LastWriteTimeUtc);

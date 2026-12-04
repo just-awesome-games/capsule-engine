@@ -2,7 +2,6 @@ using Capsule.Tests.Localization;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class RunTextAllocationTests
 {
     // Once its buffers are warm, a call allocates what a string of the same length costs. A string argument

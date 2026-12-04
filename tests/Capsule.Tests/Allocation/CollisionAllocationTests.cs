@@ -9,7 +9,6 @@ using Capsule.Tiles;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class CollisionAllocationTests(ITestOutputHelper output)
 {
     private const int RaysPerBatch = 64;

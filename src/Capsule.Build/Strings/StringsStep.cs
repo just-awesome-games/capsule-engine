@@ -35,7 +35,7 @@ internal static class StringsStep
             Step,
             sources,
             Derivation.Of,
-            (source, _) => StringFile.Read(source.Path),
+            (source, _) => StringFile.Read(pass.Full(source.Path)),
             DerivationCacheJsonContext.Default.StringDocument);
         if (read.Count < sources.Length)
         {

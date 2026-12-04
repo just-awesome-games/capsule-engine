@@ -6,7 +6,6 @@ using Capsule.UI;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ContainerAllocationTests
 {
     // Every screen draw reads its slot, and a resize on any step re-solves the boxes above it. Neither

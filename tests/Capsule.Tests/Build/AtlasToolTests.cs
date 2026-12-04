@@ -11,7 +11,6 @@ namespace Capsule.Tests.Build;
 /// The atlas pass inside one run: what it ships in place of its members, which edits repack which
 /// atlas, and the texels a page holds.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AtlasToolTests
 {
     private const string Map = ToolWorkspace.Out + "/assets/textures.json";
@@ -40,7 +39,7 @@ public sealed class AtlasToolTests
         workspace.Succeed();
 
         Assert.Equal(["atlases/game.0.png", "textures.json", "textures/loose.png"], workspace.Shipped);
-        Assert.Equal("""{"textures":{"textures/actors/hero":{"page":"atlases/game.0","x":1,"y":1,"width":4,"height":3}}}""", File.ReadAllText(Map));
+        Assert.Equal("""{"textures":{"textures/actors/hero":{"page":"atlases/game.0","x":1,"y":1,"width":4,"height":3}}}""", File.ReadAllText(workspace.Full(Map)));
         Assert.Contains("TextureHandle(\"textures/actors/hero\", \".png\")", workspace.Generated, StringComparison.Ordinal);
     }
 
@@ -104,7 +103,7 @@ public sealed class AtlasToolTests
         Assert.Equal(["atlases/game.0.png", "atlases/game.1.png", "atlases/game.2.png", "textures.json"], workspace.Shipped);
         Assert.Equal(
             """{"pages":{"atlases/game.1":{"sampling":"point"},"atlases/game.2":{"format":"r8"}},"textures":{"glow":{"page":"atlases/game.2","x":1,"y":1,"width":4,"height":3},"hero":{"page":"atlases/game.0","x":1,"y":1,"width":4,"height":3},"tiles":{"page":"atlases/game.1","x":1,"y":1,"width":4,"height":3}}}""",
-            File.ReadAllText(Map));
+            File.ReadAllText(workspace.Full(Map)));
     }
 
     // A compressed member packs onto a page of compressed members alone, which ships as a DDS file of
@@ -125,7 +124,7 @@ public sealed class AtlasToolTests
         workspace.Succeed();
 
         Assert.Equal(["atlases/game.0.png", "atlases/game.1.dds", "textures.json"], workspace.Shipped);
-        using System.Text.Json.JsonDocument map = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Map));
+        using System.Text.Json.JsonDocument map = System.Text.Json.JsonDocument.Parse(File.ReadAllText(workspace.Full(Map)));
         Assert.Equal("""{"compression":"bc7"}""", map.RootElement.GetProperty("pages").GetProperty("atlases/game.1").GetRawText());
         HashSet<(int, int)>[] blocks = [.. ((string[])["sky", "hill", "tree"]).Select(key =>
         {
@@ -143,7 +142,7 @@ public sealed class AtlasToolTests
         Assert.Empty(blocks[0].Intersect(blocks[2]));
         Assert.Empty(blocks[1].Intersect(blocks[2]));
 
-        using FileStream file = File.OpenRead(ToolWorkspace.Out + "/assets/atlases/game.1.dds");
+        using FileStream file = File.OpenRead(workspace.Full(ToolWorkspace.Out + "/assets/atlases/game.1.dds"));
         using DecodedTexture page = TextureDecoder.DecodeBlocks(file, "page");
         Assert.Equal((0, 0), (page.Width % 4, page.Height % 4));
     }
@@ -175,12 +174,12 @@ public sealed class AtlasToolTests
         Assert.Equal(["backdrops/sky.dds", "hero.png", "textures.json"], workspace.Shipped);
         Assert.Equal(
             """{"pages":{"backdrops/sky":{"sampling":"point","compression":"bc7"}},"textures":{"backdrops/sky":{"page":"backdrops/sky","x":0,"y":0,"width":6,"height":5}}}""",
-            File.ReadAllText(Map));
-        TextureMap map = TextureMap.Load(new ContentPlatform(Path.GetFullPath(ToolWorkspace.Out)));
+            File.ReadAllText(workspace.Full(Map)));
+        TextureMap map = TextureMap.Load(new ContentPlatform(workspace.Full(ToolWorkspace.Out)));
         Assert.True(map.TryGet(new TextureHandle("backdrops/sky", ".png"), out AtlasSlot slot));
         Assert.Equal(new AtlasSlot(new TextureHandle("backdrops/sky", ".dds"), 0, 0, 6, 5), slot);
         Assert.Equal(new TextureFacts(false, TextureSampling.Point, TextureCompression.Bc7), map.Facts(slot.Page));
-        using (FileStream file = File.OpenRead(ToolWorkspace.Out + "/assets/backdrops/sky.dds"))
+        using (FileStream file = File.OpenRead(workspace.Full(ToolWorkspace.Out + "/assets/backdrops/sky.dds")))
         using (DecodedTexture page = TextureDecoder.DecodeBlocks(file, "sky"))
         {
             Assert.Equal((8, 8), (page.Width, page.Height));
@@ -206,7 +205,7 @@ public sealed class AtlasToolTests
 
         workspace.Succeed();
 
-        using System.Text.Json.JsonDocument map = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Map));
+        using System.Text.Json.JsonDocument map = System.Text.Json.JsonDocument.Parse(File.ReadAllText(workspace.Full(Map)));
         string[] cells = [.. ((string[])["hero", "twin", "other"]).Select(key => map.RootElement.GetProperty("textures").GetProperty(key).GetRawText())];
         Assert.Equal(cells[0], cells[1]);
         Assert.NotEqual(cells[0], cells[2]);
@@ -222,8 +221,8 @@ public sealed class AtlasToolTests
         workspace.Write("Assets/game.atlas.json", "{}");
         workspace.Succeed();
 
-        File.Delete("Assets/.config.json");
-        File.Delete("Assets/game.atlas.json");
+        File.Delete(workspace.Full("Assets/.config.json"));
+        File.Delete(workspace.Full("Assets/game.atlas.json"));
         workspace.Succeed();
 
         Assert.Equal(["textures/hero.png"], workspace.Shipped);

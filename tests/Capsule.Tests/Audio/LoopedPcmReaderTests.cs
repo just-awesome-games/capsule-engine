@@ -7,7 +7,6 @@ namespace Capsule.Tests.Audio;
 
 // What a streamed voice reads, with no file and no device: the region logic alone, against a source
 // whose every sample is its own frame index so a read asserts exactly which sample it came from.
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class LoopedPcmReaderTests
 {
     private const int Rate = 8;
@@ -116,10 +115,7 @@ public sealed class LoopedPcmReaderTests
     [InlineData(3, 32, true)]
     public void TheWavReader_NormalisesEveryWidthItAdmits_HoldingEightAndSixteenBitsAsSixteen(int tag, int bits, bool extensible)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        File.WriteAllBytes("clip.wav", Wav(tag, bits, extensible: extensible));
-
-        PcmAudio samples = PcmAudio.FromWav(File.ReadAllBytes("clip.wav"), "clip");
+        PcmAudio samples = PcmAudio.FromWav(Wav(tag, bits, extensible: extensible), "clip");
         float[] expected = [0f, 0.5f, -0.5f];
 
         Assert.Equal(1, samples.Channels);
@@ -136,11 +132,8 @@ public sealed class LoopedPcmReaderTests
     [InlineData(1, 6, false)]
     public void AWavOfAnotherFormatOrWiderThanStereo_IsRefused(int tag, int channels, bool extensible)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        File.WriteAllBytes("clip.wav", Wav(tag, 16, channels, extensible));
-
         NotSupportedException refused =
-            Assert.Throws<NotSupportedException>(() => PcmAudio.FromWav(File.ReadAllBytes("clip.wav"), "refused"));
+            Assert.Throws<NotSupportedException>(() => PcmAudio.FromWav(Wav(tag, 16, channels, extensible), "refused"));
 
         Assert.Contains("refused", refused.Message, StringComparison.Ordinal);
     }

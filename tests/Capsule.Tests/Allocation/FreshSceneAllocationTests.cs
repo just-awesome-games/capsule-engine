@@ -10,7 +10,6 @@ namespace Capsule.Tests.Allocation;
 // The first use of collision scratch in a scene or world built mid-run. A game builds a fresh scene for
 // every room, and no warm-up reaches these first uses. Each test runs the same work once beforehand,
 // which keeps compiling the code out of the count.
-[Collection(StageAllocationCollection.Name)]
 public sealed class FreshSceneAllocationTests(ITestOutputHelper output)
 {
     private const int TrainLength = 40;

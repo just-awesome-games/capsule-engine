@@ -11,8 +11,7 @@ using Capsule.Tests.Scenes;
 namespace Capsule.Tests.Runtime;
 
 // Reaches for the shell content directory a scene document ships into, which is one place for the
-// whole process. The collection keeps it away from everything else that writes there.
-[Collection(SceneWorkspaceCollection.Name)]
+// whole process. No other test writes the documents this class names there.
 public sealed class SceneComposerTests : IDisposable
 {
     private const string DocumentName = "hall";

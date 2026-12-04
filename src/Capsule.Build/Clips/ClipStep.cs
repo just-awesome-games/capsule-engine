@@ -16,7 +16,7 @@ internal static class ClipStep
             Step,
             pass.Of(AssetType.Clips),
             Derivation.Of,
-            (source, _) => ClipFile.Read(source.Path),
+            (source, _) => ClipFile.Read(pass.Full(source.Path)),
             DerivationCacheJsonContext.Default.Clip))
         {
             pass.Declare(clip, document, ClipMembers.Write);

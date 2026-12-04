@@ -10,7 +10,6 @@ using Microsoft.CodeAnalysis;
 
 namespace Capsule.Tests.Build;
 
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class NativeSceneToolTests
 {
     private const string Authored = SceneDocumentFixtures.AuthoredTileMapAndPlayer;
@@ -24,7 +23,7 @@ public sealed class NativeSceneToolTests
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Scenes/hall.scene.json", Authored.Replace("{ \"entities\"", "{ \"$schema\": \"scene.schema.json\", \"entities\"", StringComparison.Ordinal));
-        string path = Shipped + "hall.scene.json.gz";
+        string path = workspace.Full(Shipped + "hall.scene.json.gz");
 
         workspace.Succeed();
         byte[] shipped = File.ReadAllBytes(path);
@@ -53,7 +52,7 @@ public sealed class NativeSceneToolTests
 
         workspace.Succeed();
 
-        Assert.Equal("player", Load(ToolWorkspace.Out + "/assets/upper-halls/hall.scene.json.gz").Entries[1].Type);
+        Assert.Equal("player", Load(workspace.Full(ToolWorkspace.Out + "/assets/upper-halls/hall.scene.json.gz")).Entries[1].Type);
     }
 
     // Every shipped document reaches the generator with its baseScene, and its key reaches the game as a SceneKey.
@@ -137,18 +136,18 @@ public sealed class NativeSceneToolTests
         workspace.Write("Assets/Scenes/hall.scene.json", document);
         string assembly = workspace.Write("obj/Game.dll", []);
         Assert.True(compiled.Emit(assembly).Success);
-        string path = Shipped + "hall.scene.json.gz";
+        string path = workspace.Full(Shipped + "hall.scene.json.gz");
 
         workspace.Succeed();
         Assert.True(Load(path).Entries[0].Authored!.TryGetValue("tiles", out _));
 
         // A run with any defect, even one another lane or the cache's own write reports, keeps the old keys, and its retry builds again.
-        string keys = Path.Combine(ToolWorkspace.Out, TileMapKeys.FileName);
+        string keys = Path.Combine(workspace.Root, ToolWorkspace.Out, TileMapKeys.FileName);
         string kept = File.ReadAllText(keys);
         workspace.Write("Assets/broken.sheet.json", "{");
         workspace.Fail("--tile-maps", assembly);
-        File.Delete("Assets/broken.sheet.json");
-        string blocked = Directory.CreateDirectory(Path.Combine(ToolWorkspace.Out, DerivationCache.FileName + ".tmp")).FullName;
+        File.Delete(workspace.Full("Assets/broken.sheet.json"));
+        string blocked = Directory.CreateDirectory(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName + ".tmp")).FullName;
         Assert.Contains("cannot be written", workspace.Fail("--tile-maps", assembly), StringComparison.Ordinal);
         Directory.Delete(blocked);
         Assert.Equal(kept, File.ReadAllText(keys));

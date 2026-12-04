@@ -23,6 +23,7 @@ internal static class TileMapKeys
     private const string AttributeName = "CapsuleGeneratedTileMapAttribute";
 
     /// <summary>The keys the scene step last built every document with, or the engine's alone before it has.</summary>
+    /// <param name="outputDirectory">The output directory's full path, as every member here takes it.</param>
     internal static string[] Built(string outputDirectory)
     {
         string path = Path.Combine(outputDirectory, FileName);
@@ -38,7 +39,7 @@ internal static class TileMapKeys
     /// The keys the logic assembly at <paramref name="assemblyPath"/> records, or null when the documents were already
     /// built with them or the assembly cannot be read, with the run's <paramref name="exitCode"/>.
     /// </summary>
-    internal static string[]? Changed(string outputDirectory, string assemblyPath, TextWriter error, out int exitCode)
+    internal static string[]? Changed(string project, string outputDirectory, string assemblyPath, TextWriter error, out int exitCode)
     {
         exitCode = 0;
         try
@@ -50,7 +51,7 @@ internal static class TileMapKeys
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
         {
-            error.WriteLine($"{BuildRequests.Relative(assemblyPath)}: cannot be read for its tile-map keys: {ex.Message}");
+            error.WriteLine($"{BuildRequests.Relative(project, assemblyPath)}: cannot be read for its tile-map keys: {ex.Message}");
             exitCode = 1;
 
             return null;

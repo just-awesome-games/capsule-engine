@@ -18,7 +18,8 @@ namespace Capsule.Tests.Rendering;
 /// The light as a GPU draws it, read back from a captured frame. The suite does not assume a GPU, and on a machine
 /// with none every test here is skipped.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
+/// <remarks>It starts SDL's video subsystem, which is process-wide.</remarks>
+[Collection(SdlEventsCollection.Name)]
 public sealed class LightingFrameTests : IDisposable
 {
     private const int Width = 64;

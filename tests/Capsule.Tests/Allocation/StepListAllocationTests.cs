@@ -4,7 +4,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class StepListAllocationTests
 {
     // An entity that is written, leaves and rejoins its scene over and over between steps holds one entry

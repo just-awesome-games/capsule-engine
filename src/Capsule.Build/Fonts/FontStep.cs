@@ -21,7 +21,7 @@ internal static class FontStep
             Step,
             pass.Of(AssetType.Fonts),
             Derivation.Of,
-            (source, _) => BmFontParser.Parse(File.ReadAllBytes(source.Path)),
+            (source, _) => BmFontParser.Parse(File.ReadAllBytes(pass.Full(source.Path))),
             DerivationCacheJsonContext.Default.BmFontDescription))
         {
             // Resolved on every run, since the pages are not the font's.
@@ -48,7 +48,7 @@ internal static class FontStep
     private static Source Page(PipelinePass pass, Source font, string file)
     {
         string path = Path.Combine(Path.GetDirectoryName(font.Path)!, file).Replace('\\', '/');
-        string imported = BuildRequests.Relative(pass.Imported.Root);
+        string imported = BuildRequests.Relative(pass.Project, pass.Imported.Root);
         string below = Keys.Below(path.StartsWith(imported + "/", StringComparison.Ordinal) ? imported : pass.Requests.AssetRoot, path);
         string subject = $"names page \"{file}\"";
 

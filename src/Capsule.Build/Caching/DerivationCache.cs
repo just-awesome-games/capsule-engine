@@ -54,10 +54,11 @@ internal sealed class DerivationCache
         Hashes = hashes;
     }
 
-    /// <summary>Reads the cache under <paramref name="outputDirectory"/>. A missing file, or one this build cannot read, is an empty cache.</summary>
+    /// <summary>Reads the cache under <paramref name="outputDirectory"/>, a full path. A missing file, or one this build cannot read, is an empty cache.</summary>
+    /// <param name="project">The full path of the project directory, which every path the cache records is relative to.</param>
     /// <param name="started">When this run started, on the output volume's clock, UTC. It took no hash before then.</param>
     /// <param name="requests">Every file this run found.</param>
-    internal static DerivationCache Read(string outputDirectory, DateTime started, IEnumerable<Request> requests, CapsuleBuild configuration)
+    internal static DerivationCache Read(string project, string outputDirectory, DateTime started, IEnumerable<Request> requests, CapsuleBuild configuration)
     {
         string path = Path.Combine(outputDirectory, FileName);
         DerivationCacheJson? read = null;
@@ -82,7 +83,7 @@ internal sealed class DerivationCache
             }
         }
 
-        DerivationCache cache = new(path, started, configuration, new ContentHashes(files, read.Started, requests));
+        DerivationCache cache = new(path, started, configuration, new ContentHashes(files, read.Started, requests, project));
         foreach ((string step, Dictionary<string, DerivationJson>? entries) in read.Derivations)
         {
             Dictionary<string, DerivationJson> byName = new(Keys.PathComparer);

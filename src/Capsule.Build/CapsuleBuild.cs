@@ -45,6 +45,11 @@ public sealed class CapsuleBuild
     // How many derivations run at once. A test forces 1 to compare against the default.
     internal int Parallelism { get; set; } = Environment.ProcessorCount;
 
+    // The full path every relative path the run reads, writes or names resolves against, which a test
+    // injects. Null reads the working directory when the run starts, where the targets start the tool:
+    // the logic project's directory.
+    internal string? ProjectDirectory { get; set; }
+
     private CapsuleBuild(string[] args) => _args = args;
 
     /// <summary>Starts a build over the command line Capsule's build targets passed to the build project.</summary>
@@ -136,12 +141,13 @@ public sealed class CapsuleBuild
             return 2;
         }
 
+        string project = ProjectDirectory ?? Environment.CurrentDirectory;
         bool shipping = options is ["--shipping", ..];
         options = options[(shipping ? 1 : 0)..];
-        string? tileMaps = options is ["--tile-maps", string assembly, ..] ? Path.GetFullPath(assembly) : null;
+        string? tileMaps = options is ["--tile-maps", string assembly, ..] ? Path.GetFullPath(assembly, project) : null;
         options = options[(tileMaps is null ? 0 : 2)..];
         string? defect = null;
-        if (options is not ["--shader-tools", string shaderTools, .. var formats] || ShaderFormats(formats, out defect) is not { } further)
+        if (options is not ["--shader-tools", string shaderTools, .. var formats] || ShaderFormats(project, formats, out defect) is not { } further)
         {
             if (defect is not null)
             {
@@ -156,20 +162,23 @@ public sealed class CapsuleBuild
         // The run after a compile builds only when the new logic assembly changed which entry types are tile maps.
         if (tileMaps is not null)
         {
-            TileMaps = TileMapKeys.Changed(outputDirectory, tileMaps, error, out int exitCode);
+            TileMaps = TileMapKeys.Changed(project, Path.GetFullPath(outputDirectory, project), tileMaps, error, out int exitCode);
             if (TileMaps is null)
             {
                 return exitCode;
             }
         }
 
-        return AssetPipeline.Run(assets, new ShaderTools(shaderTools, further), shipping, outputDirectory, this, output, error);
+        // A full path stays spelled as passed. A process loads the shader libraries from one spelling.
+        ShaderTools tools = new(Path.IsPathFullyQualified(shaderTools) ? shaderTools : Path.GetFullPath(shaderTools, project), further);
+
+        return AssetPipeline.Run(project, assets, tools, shipping, outputDirectory, this, output, error);
     }
 
     // The further formats a platform module names, each as a --shader-format name=tool pair, or null
     // for anything else, with the defective pair's defect when one is. A name is lowercase letters and
     // digits, and none of the engine's own.
-    private static List<ShaderFormatTool>? ShaderFormats(ReadOnlySpan<string> options, out string? defect)
+    private static List<ShaderFormatTool>? ShaderFormats(string project, ReadOnlySpan<string> options, out string? defect)
     {
         defect = null;
         List<ShaderFormatTool> formats = [];
@@ -188,7 +197,7 @@ public sealed class CapsuleBuild
                 return null;
             }
 
-            formats.Add(new ShaderFormatTool(format, Path.GetFullPath(pair[(split + 1)..])));
+            formats.Add(new ShaderFormatTool(format, Path.GetFullPath(pair[(split + 1)..], project)));
         }
 
         return options.IsEmpty ? formats : null;

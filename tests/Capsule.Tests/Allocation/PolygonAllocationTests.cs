@@ -5,7 +5,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class PolygonAllocationTests
 {
     // A beam that opens from a line and spreads as it moves every step, drawn by an unlit entity over the light

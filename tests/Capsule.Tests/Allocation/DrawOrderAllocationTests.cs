@@ -5,7 +5,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class DrawOrderAllocationTests
 {
     // Each step, one pair leaves and the other arrives higher band first. Arrivals out of order are

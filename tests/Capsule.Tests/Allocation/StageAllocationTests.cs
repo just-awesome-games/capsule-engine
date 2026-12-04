@@ -9,7 +9,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class StageAllocationTests(ITestOutputHelper output)
 {
     private const int WarmupSteps = 240;
@@ -104,8 +103,8 @@ public sealed class StageAllocationTests(ITestOutputHelper output)
     [Fact]
     public void ARestart_ComposesTheStageAgainWithoutReadingItsDocumentFromDisk()
     {
-        // Beside the executable, where SceneComposer looks. SceneComposerTests writes here too.
-        // StageAllocationCollection disables parallelization. The delete below cannot race it.
+        // SceneComposer reads the stage document beside the executable. Other specs write their own documents
+        // there, and no other spec reads this one.
         string directory = Path.Combine(AppContext.BaseDirectory, "assets");
         string path = Path.Combine(directory, StageWorkload.DocumentName + ShippedSceneDocument.Extension);
         Directory.CreateDirectory(directory);

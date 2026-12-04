@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis;
 namespace Capsule.Tests.Allocation;
 
 // A restart composes the held document again. It should not cost what the document already paid for.
-[Collection(StageAllocationCollection.Name)]
 public sealed class RestartAllocationTests(ITestOutputHelper output)
 {
     private const int Wide = 256;

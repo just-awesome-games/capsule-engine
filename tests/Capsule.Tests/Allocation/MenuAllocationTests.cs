@@ -6,7 +6,6 @@ using Capsule.UI;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class MenuAllocationTests
 {
     // A menu is stepped every step it is open, pointer hit test and all. It is on the step budget like

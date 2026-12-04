@@ -4,7 +4,6 @@ namespace Capsule.Tests.Build;
 /// The sheets the build refuses to read, each failing the build with a message that names the file and
 /// the defect.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class SheetRefusalTests
 {
     [Theory]

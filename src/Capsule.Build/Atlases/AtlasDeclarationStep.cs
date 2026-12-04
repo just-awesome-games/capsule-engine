@@ -22,7 +22,7 @@ internal static class AtlasDeclarationStep
             AtlasConfigJson? config;
             try
             {
-                config = AssetConfigJsonContext.Read(file, AssetConfigJsonContext.Default.AtlasConfigJson, AtlasConfigJson.Shape);
+                config = AssetConfigJsonContext.Read(pass.Full(file.Path), AssetConfigJsonContext.Default.AtlasConfigJson, AtlasConfigJson.Shape);
                 if (config.MaxSize is { } maxSize && (maxSize > AtlasConfigJson.LargestMaxSize || !int.IsPow2(maxSize)))
                 {
                     throw new FormatException($"sets \"maxSize\" to {maxSize}. {AtlasConfigJson.Shape}");

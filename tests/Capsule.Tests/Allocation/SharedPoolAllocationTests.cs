@@ -8,7 +8,6 @@ namespace Capsule.Tests.Allocation;
 
 // A pool two scenes share holds entities the outgoing scene still runs while the incoming one preloads. The incoming
 // scene reserves their room all the same.
-[Collection(StageAllocationCollection.Name)]
 public sealed class SharedPoolAllocationTests
 {
     // More than a new collision world holds before it grows.

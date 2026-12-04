@@ -9,7 +9,6 @@ namespace Capsule.Tests.Build;
 /// What the build will and will not read out of a variant sheet: another texture's drawing of every
 /// frame of one base sheet, and nothing the base plays, raises or places.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class SheetVariantToolTests
 {
     // Player's other look: idle-0 drawn from p.png, walk-0 drawn as nothing.

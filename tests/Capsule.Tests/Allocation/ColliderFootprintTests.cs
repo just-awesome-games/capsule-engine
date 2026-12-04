@@ -5,7 +5,6 @@ using Capsule.Tests.Physics;
 namespace Capsule.Tests.Allocation;
 
 // What a collider costs to make, which a crowd of thousands pays once per member.
-[Collection(StageAllocationCollection.Name)]
 public sealed class ColliderFootprintTests(ITestOutputHelper output)
 {
     private const int Colliders = 64;

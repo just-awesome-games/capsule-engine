@@ -17,20 +17,22 @@ internal static partial class ShaderIncludes
 
     /// <summary>The source of the shader at <paramref name="path"/>, with every file it includes read in.</summary>
     /// <remarks>A shader that names no include is its own text, and runs no preprocessor.</remarks>
+    /// <param name="project">The full path of the project directory, which <paramref name="path"/> is relative to.</param>
+    /// <param name="path">The shader as the walk spells it.</param>
     /// <param name="text">The shader's own text.</param>
     /// <param name="reads">Records a file the shader includes, by its path as the walk spells it.</param>
     /// <param name="failures">Gains why the source could not be read, at the file and line of each cause.</param>
     /// <returns>The source, or null when <paramref name="failures"/> gained a failure.</returns>
-    internal static string? Preprocess(ShaderTools tools, string path, string text, BuildRequests requests, Action<string> reads, List<ShaderDiagnostic> failures)
+    internal static string? Preprocess(ShaderTools tools, string project, string path, string text, BuildRequests requests, Action<string> reads, List<ShaderDiagnostic> failures)
     {
         if (!Include().IsMatch(text))
         {
             return text;
         }
 
-        string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        string directory = Path.GetDirectoryName(Path.GetFullPath(path, project))!;
         (byte[]? preprocessed, string messages) = Dxc.Compile(tools, directory, Path.GetFileName(path), "-P");
-        failures.AddRange(ShaderCompiler.Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(diagnostic => diagnostic with { File = Walked(directory, diagnostic.File) }));
+        failures.AddRange(ShaderCompiler.Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(diagnostic => diagnostic with { File = Walked(project, directory, diagnostic.File) }));
         if (failures.Count > 0 || preprocessed is null)
         {
             return null;
@@ -53,7 +55,7 @@ internal static partial class ShaderIncludes
             }
 
             int number = int.Parse(directive.Groups["line"].Value, CultureInfo.InvariantCulture);
-            string file = Walked(directory, directive.Groups["file"].Value);
+            string file = Walked(project, directory, directive.Groups["file"].Value);
             if (number == 1 && !string.Equals(file, path, StringComparison.Ordinal) && checkedFiles.Add(file))
             {
                 if (Refusal(file, requests) is { } refusal)
@@ -101,8 +103,8 @@ internal static partial class ShaderIncludes
     }
 
     // A path the preprocessor wrote, relative to the shader's directory or absolute, as the walk spells it.
-    private static string Walked(string directory, string written) =>
-        BuildRequests.Relative(Path.GetFullPath(Path.Combine(directory, written.Replace("\\\\", "\\", StringComparison.Ordinal))));
+    private static string Walked(string project, string directory, string written) =>
+        BuildRequests.Relative(project, Path.GetFullPath(written.Replace("\\\\", "\\", StringComparison.Ordinal), directory));
 
     [GeneratedRegex(@"#\s*include\b")]
     private static partial Regex Include();

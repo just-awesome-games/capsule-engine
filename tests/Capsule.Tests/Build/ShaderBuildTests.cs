@@ -16,7 +16,6 @@ namespace Capsule.Tests.Build;
 /// A game's fragment reaches the game as a compiled shader per GPU format and a generated key, through
 /// the native shader tools every desktop host restores.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ShaderBuildTests
 {
     // A stone-statue look: the texel's luminance, mixed in by Amount and stained by a texture tiled at
@@ -71,7 +70,7 @@ public sealed class ShaderBuildTests
 
         string package = ToolWorkspace.ShaderTools.Package;
         workspace.Tools = new ShaderTools(sameName
-            ? Path.GetFullPath(Path.Combine("elsewhere", Path.GetFileName(Path.TrimEndingDirectorySeparator(package))))
+            ? workspace.Full(Path.Combine("elsewhere", Path.GetFileName(Path.TrimEndingDirectorySeparator(package))))
             : Path.Combine(Path.GetDirectoryName(package)!, "0.0.0"));
         workspace.Run();
 
@@ -109,7 +108,7 @@ public sealed class ShaderBuildTests
 
         Dictionary<string, ShaderContainer> shaders = ShaderCompiler.Formats.ToDictionary(
             static format => format,
-            static format => ShaderContainer.Read(File.ReadAllBytes($"{ToolWorkspace.Out}/assets/shaders/grained.{format}.shader"), format));
+            format => ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/shaders/grained.{format}.shader")), format));
         foreach (ShaderContainer shader in shaders.Values)
         {
             Assert.Equal((ShaderStage.Fragment, 3, 4), (shader.Stage, shader.Samplers, shader.UniformBuffers));
@@ -118,7 +117,7 @@ public sealed class ShaderBuildTests
                 shader.Parameters);
         }
 
-        string reflection = Tool("spirv-cross", Write("grained.spv", shaders[ShaderCompiler.Spirv].Code), "--reflect");
+        string reflection = Tool("spirv-cross", Write(workspace.Full("grained.spv"), shaders[ShaderCompiler.Spirv].Code), "--reflect");
         using JsonDocument spirv = JsonDocument.Parse(reflection);
         Assert.Equal(
             ["CapsuleLight 2:1", "CapsuleSampler_CapsuleLight 2:1", "CapsuleSampler_Grain 2:2", "CapsuleSampler_SpriteTexture 2:0", "Grain 2:2", "SpriteTexture 2:0", "type.$Globals 3:0", "type.CapsuleTextureRegions 3:3", "type.SceneGlobals 3:1"],
@@ -127,7 +126,7 @@ public sealed class ShaderBuildTests
                 .Select(static resource => $"{resource.GetProperty("name").GetString()} {resource.GetProperty("set").GetInt32()}:{resource.GetProperty("binding").GetInt32()}")
                 .Order(StringComparer.Ordinal));
 
-        string dxil = Tool("dxc", "-dumpbin", Write("grained.dxil", shaders[ShaderCompiler.Dxil].Code));
+        string dxil = Tool("dxc", "-dumpbin", Write(workspace.Full("grained.dxil"), shaders[ShaderCompiler.Dxil].Code));
         foreach (string register in (string[])["cb0,space3", "cb1,space3", "cb3,space3", "s0,space2", "s1,space2", "s2,space2", "t0,space2", "t1,space2", "t2,space2"])
         {
             Assert.Contains(register, dxil, StringComparison.Ordinal);
@@ -181,8 +180,8 @@ public sealed class ShaderBuildTests
         Assert.Contains("CapsuleLight [[texture(1)]]", Encoding.UTF8.GetString(Shipped("keeps", ShaderCompiler.Msl).Code), StringComparison.Ordinal);
         Assert.Contains("CapsuleLight [[texture(1)]]", Encoding.UTF8.GetString(Shipped("lights", ShaderCompiler.Msl).Code), StringComparison.Ordinal);
 
-        static ShaderContainer Shipped(string name, string format) =>
-            ShaderContainer.Read(File.ReadAllBytes($"{ToolWorkspace.Out}/assets/shaders/{name}.{format}.shader"), name);
+        ShaderContainer Shipped(string name, string format) =>
+            ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/shaders/{name}.{format}.shader")), name);
     }
 
     // Direct3D 12 links the two stages by register and refuses a pipeline whose registers differ. A fragment ignoring
@@ -196,12 +195,12 @@ public sealed class ShaderBuildTests
     [InlineData("float4 Fragment(SpritePixel pixel) { return pixel.Texel * frac(pixel.FromPivot.y); }")]
     public void AFragmentIgnoringItsInputs_StillLinksToTheVertexStage(string fragment)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        ShaderCompilation pixelStage = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, "fragment/fragment", fragment, "fragment.fx");
-        ShaderCompilation vertexStage = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, "vertex/vertex");
+        using TempWorkspace workspace = new("capsule-shader-");
+        ShaderCompilation pixelStage = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, workspace.PathTo("fragment/fragment"), fragment, "fragment.fx");
+        ShaderCompilation vertexStage = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, workspace.PathTo("vertex/vertex"));
 
-        string[] reads = Registers(Tool("dxc", "-dumpbin", Write("fragment.dxil", In(pixelStage, ShaderCompiler.Dxil))), "; Input signature:");
-        string[] writes = Registers(Tool("dxc", "-dumpbin", Write("vertex.dxil", In(vertexStage, ShaderCompiler.Dxil))), "; Output signature:");
+        string[] reads = Registers(Tool("dxc", "-dumpbin", Write(workspace.PathTo("fragment.dxil"), In(pixelStage, ShaderCompiler.Dxil))), "; Input signature:");
+        string[] writes = Registers(Tool("dxc", "-dumpbin", Write(workspace.PathTo("vertex.dxil"), In(vertexStage, ShaderCompiler.Dxil))), "; Output signature:");
         Assert.Equal(writes.Take(reads.Length), reads);
 
         Assert.Subset(UserLocations(In(vertexStage, ShaderCompiler.Msl)), UserLocations(In(pixelStage, ShaderCompiler.Msl)));
@@ -216,10 +215,10 @@ public sealed class ShaderBuildTests
     [Fact]
     public void TheVertexStage_ReadsTheRuntimesSpriteLayout()
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, "vertex/capsule-vertex");
+        using TempWorkspace workspace = new("capsule-shader-");
+        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, workspace.PathTo("vertex/capsule-vertex"));
         ShaderContainer spirv = Assert.Single(Assert.IsType<ShaderContainer[]>(vertex.Shaders), static shader => shader.Format == ShaderCompiler.Spirv);
-        using JsonDocument reflection = JsonDocument.Parse(Tool("spirv-cross", Write("vertex.spv", spirv.Code), "--reflect"));
+        using JsonDocument reflection = JsonDocument.Parse(Tool("spirv-cross", Write(workspace.PathTo("vertex.spv"), spirv.Code), "--reflect"));
         JsonElement[] types = [.. reflection.RootElement.GetProperty("types").EnumerateObject().Select(static type => type.Value)];
         JsonElement Type(string name) => types.Single(type => type.GetProperty("name").GetString() == name);
         static int[] Offsets(JsonElement type) => [.. type.GetProperty("members").EnumerateArray().Select(static member => member.GetProperty("offset").GetInt32())];
@@ -243,9 +242,9 @@ public sealed class ShaderBuildTests
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Shaders/grained.fx", Grained);
-        string tool = Path.GetFullPath(OperatingSystem.IsWindows()
+        string tool = OperatingSystem.IsWindows()
             ? workspace.Write("tool.cmd", "@echo off\r\nshift\r\nshift\r\nshift\r\nshift\r\nshift\r\ncopy /y %1 %5 >nul\r\n")
-            : workspace.Write("tool.sh", "#!/bin/sh\ncp \"$6\" \"${10}\"\n"));
+            : workspace.Write("tool.sh", "#!/bin/sh\ncp \"$6\" \"${10}\"\n");
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(tool, File.GetUnixFileMode(tool) | UnixFileMode.UserExecute);
@@ -257,12 +256,12 @@ public sealed class ShaderBuildTests
         Assert.Subset(
             new HashSet<string>(workspace.Shipped),
             new HashSet<string>(["shaders/grained.console.shader", "capsule/sprite.console.shader", "capsule/vertex.console.shader"]));
-        ShaderContainer grained = ShaderContainer.Read(File.ReadAllBytes($"{ToolWorkspace.Out}/assets/shaders/grained.console.shader"), "grained");
+        ShaderContainer grained = ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/shaders/grained.console.shader")), "grained");
         Assert.Contains("Texture2D<float4> Grain : register(t2, space2);", Encoding.UTF8.GetString(grained.Code), StringComparison.Ordinal);
-        Assert.Equal(ShaderStage.Vertex, ShaderContainer.Read(File.ReadAllBytes($"{ToolWorkspace.Out}/assets/capsule/vertex.console.shader"), "vertex").Stage);
+        Assert.Equal(ShaderStage.Vertex, ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/capsule/vertex.console.shader")), "vertex").Stage);
     }
 
-    // A shader tool's output, run on a file in the working directory. The tools' command-line forms read the
+    // A shader tool's output, run on a file at its full path. The tools' command-line forms read the
     // build's output independently of the libraries that wrote it. NuGet extracts them without the
     // executable bit.
     private static string Tool(string name, params string[] arguments)
@@ -300,11 +299,11 @@ public sealed class ShaderBuildTests
         })];
     }
 
-    private static string Write(string name, byte[] bytes)
+    private static string Write(string path, byte[] bytes)
     {
-        File.WriteAllBytes(name, bytes);
+        File.WriteAllBytes(path, bytes);
 
-        return name;
+        return path;
     }
 
     // Every format the engine compiles reads one texel by its place, asks a texture and the sprite's their
@@ -316,8 +315,8 @@ public sealed class ShaderBuildTests
     [InlineData("float4 Fragment(SpritePixel pixel) { return pixel.Texel * round(pixel.UV.x * 4.0); }")]
     public void AReadEveryFormatHas_Builds(string source)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        ShaderCompilation compiled = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, "read/read", source, "read.fx");
+        using TempWorkspace workspace = new("capsule-shader-");
+        ShaderCompilation compiled = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, workspace.PathTo("read/read"), source, "read.fx");
 
         Assert.Null(compiled.Failure);
         Assert.Equal(ShaderCompiler.Formats.Length, Assert.IsType<ShaderContainer[]>(compiled.Shaders).Length);
@@ -351,9 +350,9 @@ public sealed class ShaderBuildTests
     [Fact]
     public void TheEnginesSpriteShader_IsCommittedAsTheTemplateCompilesIt()
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        ShaderCompilation sprite = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, "sprite/capsule-sprite", ShaderTemplate.DefaultFragment, ShaderTemplate.DefaultFragmentFile);
-        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, "vertex/capsule-vertex");
+        using TempWorkspace workspace = new("capsule-shader-");
+        ShaderCompilation sprite = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, workspace.PathTo("sprite/capsule-sprite"), ShaderTemplate.DefaultFragment, ShaderTemplate.DefaultFragmentFile);
+        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, workspace.PathTo("vertex/capsule-vertex"));
         Dictionary<string, byte[]> compiled = new(StringComparer.Ordinal);
         foreach ((string stage, ShaderCompilation compilation) in (ReadOnlySpan<(string, ShaderCompilation)>)[("sprite", sprite), ("vertex", vertex)])
         {

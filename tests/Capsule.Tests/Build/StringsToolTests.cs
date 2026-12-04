@@ -16,7 +16,6 @@ namespace Capsule.Tests.Build;
 /// What the build reads out of string tables, how it holds each translation to the source language,
 /// and the <c>CapsuleStrings</c> a game compiles against once it has.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class StringsToolTests
 {
     // Each row: the files authored, the fallback the build project sets or null, and what the refusal holds.
@@ -250,5 +249,5 @@ public sealed class StringsToolTests
 
     // The generated table as the game runs it, beside the attribute CapsuleAssets declares for its members.
     private static Assembly Loaded(ToolWorkspace workspace) =>
-        ToolWorkspace.Loaded(workspace.Generated, File.ReadAllText(Path.Combine(ToolWorkspace.Out, StringsMembers.FileName)));
+        ToolWorkspace.Loaded(workspace.Generated, File.ReadAllText(Path.Combine(workspace.Root, ToolWorkspace.Out, StringsMembers.FileName)));
 }

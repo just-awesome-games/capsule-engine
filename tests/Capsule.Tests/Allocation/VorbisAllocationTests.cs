@@ -4,7 +4,6 @@ using Capsule.Runtime.Audio.Vorbis;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class VorbisAllocationTests
 {
     // A scratch of 0.25 s at the fixture's rate and channel count. A streamed voice's decode worker

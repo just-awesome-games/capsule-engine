@@ -124,7 +124,7 @@ internal static class TextureSettingsStep
         FolderConfigJson file;
         if (IsFolderFile(config))
         {
-            file = AssetConfigJsonContext.Read(config, AssetConfigJsonContext.FolderFile, FolderConfigJson.Shape);
+            file = AssetConfigJsonContext.Read(pass.Full(config.Path), AssetConfigJsonContext.FolderFile, FolderConfigJson.Shape);
         }
         else
         {
@@ -140,7 +140,7 @@ internal static class TextureSettingsStep
             }
 
             file = asset.Type == AssetType.Textures
-                ? new() { Texture = AssetConfigJsonContext.Read(config, AssetConfigJsonContext.Default.TextureConfigJson, TextureConfigJson.Shape) }
+                ? new() { Texture = AssetConfigJsonContext.Read(pass.Full(config.Path), AssetConfigJsonContext.Default.TextureConfigJson, TextureConfigJson.Shape) }
                 : throw new FormatException(
                     $"configures the {asset.Type.Suffix.ToLowerInvariant()} \"{named}\", and a {asset.Type.Suffix.ToLowerInvariant()} has no settings. {FolderConfigJson.Kinds} Delete this file.");
 

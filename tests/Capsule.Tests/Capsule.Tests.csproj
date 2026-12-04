@@ -11,6 +11,8 @@
     <!-- What Capsule's build defines for a development game build. The specs emit through the
          [Conditional] development calls the way a game does. -->
     <DefineConstants>$(DefineConstants);CAPSULE_DEVELOPMENT</DefineConstants>
+    <!-- The suite runs a test on every core, and each workstation collection pauses them all. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

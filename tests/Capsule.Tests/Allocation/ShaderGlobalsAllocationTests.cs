@@ -4,7 +4,6 @@ using Capsule.Runtime.Rendering;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ShaderGlobalsAllocationTests
 {
     // What a frame does with globals: the game sets and reads them each step, and each draw resolves them.

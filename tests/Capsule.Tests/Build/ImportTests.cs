@@ -7,7 +7,6 @@ namespace Capsule.Tests.Build;
 /// again only when an input changed, its outputs keyed as though authored, and its defects reported
 /// against it.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ImportTests
 {
     internal const string Scene = """{"entities": []}""";
@@ -35,7 +34,7 @@ public sealed class ImportTests
         using ToolWorkspace workspace = Including();
         workspace.Succeed();
 
-        File.Delete("Assets/Parts/shared.part");
+        File.Delete(workspace.Full("Assets/Parts/shared.part"));
         string errors = workspace.Fail();
 
         Assert.Equal($"Assets/Scenes/a.note: {NoteImporter.Missing}{Environment.NewLine}", errors);
@@ -90,26 +89,32 @@ public sealed class ImportTests
     }
 
     // An importer's own test runs it with no build. Every path it read or probed is an input, even one
-    // that was missing or whose read threw.
+    // that was missing or whose read threw. The build's context spells each relative to its project
+    // directory. The public one opens and spells each relative to the working directory, which this test reads and never sets.
     [Fact]
     public void AStandaloneContext_CapturesOutputsAndEveryPathItReadOrProbed()
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Scenes/a.note", NoteImporter.Include + "Assets/Scenes/gone.part");
-        workspace.Write("Assets/Scenes/d.note", NoteImporter.Optional + "Assets/Parts/absent.part");
-        AssetImportContext including = new("Assets/Scenes/a.note", "Assets");
-        AssetImportContext probing = new(Path.GetFullPath("Assets/Scenes/d.note"), "Assets") { TileSize = 16 };
+        string absent = FromWorkingDirectory(workspace.Full("Assets/Parts/absent.part"));
+        string probed = FromWorkingDirectory(workspace.Write("Assets/Scenes/d.note", NoteImporter.Optional + absent));
+        AssetImportContext including = new("Assets/Scenes/a.note", "Assets", workspace.Root);
+        AssetImportContext probing = new(probed, FromWorkingDirectory(workspace.Full("Assets"))) { TileSize = 16 };
 
         Assert.Throws<FormatException>(() => new NoteImporter().Import(including));
         new NoteImporter().Import(probing);
 
         Assert.Equal(["Assets/Scenes/a.note", "Assets/Scenes/gone.part"], including.Inputs);
-        Assert.Equal(["Assets/Scenes/d.note", "Assets/Parts/absent.part"], probing.Inputs);
+        Assert.Equal([probed, absent], probing.Inputs);
         (string assetPath, byte[] contents) = Assert.Single(probing.Outputs);
         Assert.Equal("Scenes/d.scene.json", assetPath);
         Assert.Equal(Scene, System.Text.Encoding.UTF8.GetString(contents));
-        Assert.False(Directory.Exists(ToolWorkspace.Out));
+        Assert.False(Directory.Exists(workspace.Full(ToolWorkspace.Out)));
     }
+
+    // The path relative to the working directory, as a standalone context opens it and spells its inputs.
+    private static string FromWorkingDirectory(string path) =>
+        Path.GetRelativePath(Environment.CurrentDirectory, path).Replace('\\', '/');
 
     // Two notes that each include a part, a third that includes none, a fourth that probes for a missing part, and a part nothing reads.
     private static ToolWorkspace Including()

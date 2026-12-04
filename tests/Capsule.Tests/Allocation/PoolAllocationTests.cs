@@ -8,7 +8,6 @@ namespace Capsule.Tests.Allocation;
 
 // A preloaded pool's entities attach, touch, leave and return without growing anything the scene holds. The
 // scene reserved their room when it collected its preloads.
-[Collection(StageAllocationCollection.Name)]
 public sealed class PoolAllocationTests
 {
     private const int Pooled = 12;

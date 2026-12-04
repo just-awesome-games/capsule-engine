@@ -5,7 +5,6 @@ using static Capsule.Tests.Build.AudioProbeFixtures;
 
 namespace Capsule.Tests.Build;
 
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AudioProbeWavTests
 {
     [Theory]
@@ -22,8 +21,8 @@ public sealed class AudioProbeWavTests
         int frames,
         double expected)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        AudioProbe.Measurement measured = Measure(".wav", Wav(channels, bits, rate, frames));
+        using TempWorkspace workspace = new("capsule-probe-");
+        AudioProbe.Measurement measured = Measure(workspace, ".wav", Wav(channels, bits, rate, frames));
 
         Assert.Equal(expected, measured.DurationSeconds, 9);
         Assert.Equal(AudioLoopRegion.None, measured.Loop);
@@ -33,16 +32,16 @@ public sealed class AudioProbeWavTests
     [Fact]
     public void AWavCarryingOtherChunks_IsMeasuredFromTheOnesThatMatter()
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        Assert.Equal(0.08, Measure(".wav", Wav(1, 16, 22050, 1764, padded: true)).DurationSeconds, 9);
+        using TempWorkspace workspace = new("capsule-probe-");
+        Assert.Equal(0.08, Measure(workspace, ".wav", Wav(1, 16, 22050, 1764, padded: true)).DurationSeconds, 9);
     }
 
     // A sampler chunk's loop end is the last sample sounded. The region ends one past it.
     [Fact]
     public void AWavsLoopRegion_IsTheFirstSampleLoopOfItsSamplerChunk()
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
-        AudioLoopRegion region = Measure(".wav", Wav(1, 16, 22050, 1764, loop: (441, 881))).Loop;
+        using TempWorkspace workspace = new("capsule-probe-");
+        AudioLoopRegion region = Measure(workspace, ".wav", Wav(1, 16, 22050, 1764, loop: (441, 881))).Loop;
 
         Assert.Equal(441 / 22050.0, region.StartSeconds, 12);
         Assert.Equal(882 / 22050.0, region.EndSeconds, 12);
@@ -56,16 +55,16 @@ public sealed class AudioProbeWavTests
     [InlineData(2, "Re-encode it as 16-bit PCM.")]
     public void AnExtensibleWav_IsReadByItsSubFormat(int subFormat, string? refused)
     {
-        using SceneDocumentFixtures.Workspace workspace = new();
+        using TempWorkspace workspace = new("capsule-probe-");
         byte[] file = Wav(2, subFormat == 3 ? 32 : 16, 22050, 1764, formatTag: subFormat, extensible: true);
 
         if (refused is null)
         {
-            Assert.Equal(0.08, Measure(".wav", file).DurationSeconds, 9);
+            Assert.Equal(0.08, Measure(workspace, ".wav", file).DurationSeconds, 9);
         }
         else
         {
-            Assert.EndsWith(refused, Assert.Throws<FormatException>(() => Measure(".wav", file)).Message, StringComparison.Ordinal);
+            Assert.EndsWith(refused, Assert.Throws<FormatException>(() => Measure(workspace, ".wav", file)).Message, StringComparison.Ordinal);
         }
     }
 }

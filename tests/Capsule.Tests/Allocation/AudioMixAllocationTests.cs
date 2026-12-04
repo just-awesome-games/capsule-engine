@@ -5,7 +5,6 @@ using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class AudioMixAllocationTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);

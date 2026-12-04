@@ -12,7 +12,6 @@ namespace Capsule.Tests.Audio;
 /// A WAVE of integer samples ships as FLAC, and the host decodes the shipped file to the samples it
 /// holds for the source WAVE, bit for bit. A malformed shipped file is refused naming its defect.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ShippedFlacTests
 {
     private const int Rate = 22050;
@@ -43,7 +42,7 @@ public sealed class ShippedFlacTests
         workspace.Write("Assets/Audio/clip.wav", source);
 
         workspace.Succeed();
-        PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(Path.GetFullPath(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
+        PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
 
         Assert.Equal(["audio/clip.flac"], workspace.Shipped);
         AssertSameSamples(PcmAudio.FromWav(source, "audio/clip"), decoded);
@@ -63,7 +62,7 @@ public sealed class ShippedFlacTests
         Assert.Equal(["audio/hum.wav"], workspace.Shipped);
         Assert.Contains("AudioClip HumSound => new global::Capsule.Audio.AudioClip(\"audio/hum\", \".wav\", ", workspace.Generated, StringComparison.Ordinal);
         Assert.Contains("D, default, floatSamples: true);", workspace.Generated, StringComparison.Ordinal);
-        AssertSameSamples(PcmAudio.FromWav(source, "audio/hum"), AudioFiles.ReadResident(new ContentPlatform(Path.GetFullPath(ToolWorkspace.Out)), clip));
+        AssertSameSamples(PcmAudio.FromWav(source, "audio/hum"), AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), clip));
     }
 
     // Every refusal names the clip, the defect and the fix, and none reads past the file.

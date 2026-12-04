@@ -47,7 +47,7 @@ internal static class IconStep
             source => new Derivation(source.Path, [source.Path], $"sides={string.Join(',', Sides)}; window={WindowSide}", typeof(IconStep).Assembly),
             (source, files) =>
             {
-                Derive(source.Path, files);
+                Derive(pass.Full(source.Path), files);
 
                 return true;
             },

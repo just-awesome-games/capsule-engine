@@ -2,7 +2,6 @@ using Capsule.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class CrowdAllocationTests
 {
     [Fact]

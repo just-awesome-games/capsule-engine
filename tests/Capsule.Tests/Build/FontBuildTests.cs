@@ -6,7 +6,6 @@ namespace Capsule.Tests.Build;
 
 // What the build will and will not read out of a BMFont source, and what a game compiles against
 // once it has: the whole font is literal data by the time the game runs.
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class FontBuildTests
 {
     private const string Info = "info face=\"Test\" size=12 bold=0 padding=0,0,0,0 spacing=1,1 outline=0";

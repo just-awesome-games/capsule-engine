@@ -51,7 +51,7 @@ internal static class ImportStep
                 [.. native.Concat(imported)
                     .Where(request => AssetType.Strings.Extension(request.Path) is not null
                         && !Keys.IsUnder(pass.DevelopmentOnly, Keys.Below(request.Root ?? pass.Requests.AssetRoot, request.Path)))
-                    .Select(static request => request.Path)]));
+                    .Select(request => pass.Full(request.Path))]));
             imported.AddRange(Imported(pass, [.. fonts.Select(font => (font, (IAssetImporter)baker))]));
         }
 
@@ -63,7 +63,7 @@ internal static class ImportStep
     // Imports each claim, or reuses its last import, and requests every output in its place.
     private static List<Request> Imported(PipelinePass pass, List<(Request Source, IAssetImporter Importer)> claimed)
     {
-        string requestedRoot = BuildRequests.Relative(pass.Imported.Root);
+        string requestedRoot = BuildRequests.Relative(pass.Project, pass.Imported.Root);
         List<Request> imported = [];
         foreach ((_, Dictionary<string, FileRecordJson> outputs) in pass.Each(
             Step,
@@ -80,7 +80,7 @@ internal static class ImportStep
             foreach ((string assetPath, FileRecordJson output) in outputs)
             {
                 imported.Add(new Request(
-                    BuildRequests.Relative(Path.Combine(pass.Imported.Root, assetPath)),
+                    BuildRequests.Relative(pass.Project, Path.Combine(pass.Imported.Root, assetPath)),
                     output.Length,
                     output.Written,
                     requestedRoot,
@@ -95,7 +95,7 @@ internal static class ImportStep
     // import hands these on, and nothing reads its outputs again to hash them.
     private static Dictionary<string, FileRecordJson> Import(PipelinePass pass, Request source, IAssetImporter importer, DerivedFiles files)
     {
-        AssetImportContext context = new(source.Path, pass.Requests.AssetRoot) { TileSize = pass.Configuration.TileSize };
+        AssetImportContext context = new(source.Path, pass.Requests.AssetRoot, pass.Project) { TileSize = pass.Configuration.TileSize };
         importer.Import(context);
         foreach (string input in context.Inputs)
         {

@@ -17,6 +17,8 @@ internal sealed class ContentHashes
 
     private readonly DateTime _started;
 
+    private readonly string _project;
+
     private readonly Dictionary<string, Request> _walked = new(Keys.PathComparer);
 
     private readonly ConcurrentDictionary<string, FileRecordJson> _hashed = new(Keys.PathComparer);
@@ -24,10 +26,12 @@ internal sealed class ContentHashes
     /// <param name="previous">The last run's records by path.</param>
     /// <param name="started">When the last run started, on the output volume's clock, UTC.</param>
     /// <param name="walked">Every file this run found, with the length and write time it found.</param>
-    internal ContentHashes(IReadOnlyDictionary<string, FileRecordJson> previous, DateTime started, IEnumerable<Request> walked)
+    /// <param name="project">The full path of the project directory, which every path is relative to.</param>
+    internal ContentHashes(IReadOnlyDictionary<string, FileRecordJson> previous, DateTime started, IEnumerable<Request> walked, string project)
     {
         _previous = previous;
         _started = started;
+        _project = project;
         foreach (Request request in walked)
         {
             _walked[request.Path] = request;
@@ -49,7 +53,7 @@ internal sealed class ContentHashes
 
     /// <summary>The hash <see cref="Of"/> reads, or null when no file is at <paramref name="path"/>.</summary>
     internal string? OfPresent(string path) =>
-        _hashed.ContainsKey(path) || _walked.ContainsKey(path) || File.Exists(path) ? Of(path) : null;
+        _hashed.ContainsKey(path) || _walked.ContainsKey(path) || File.Exists(Full(path)) ? Of(path) : null;
 
     /// <summary>The lower-case hex SHA-256 of the file at <paramref name="path"/>.</summary>
     internal string Of(string path)
@@ -61,7 +65,7 @@ internal sealed class ContentHashes
 
         if (!_walked.TryGetValue(path, out Request found))
         {
-            FileInfo file = new(path);
+            FileInfo file = new(Full(path));
             found = new Request(path, file.Length, file.LastWriteTimeUtc);
         }
 
@@ -70,11 +74,14 @@ internal sealed class ContentHashes
         FileRecordJson record = _previous.TryGetValue(path, out FileRecordJson? previous)
             && previous.Length == found.Length && previous.Written == found.Written && found.Written < _started
                 ? previous
-                : new FileRecordJson { Length = found.Length, Written = found.Written, Sha256 = found.Sha256 ?? Hash(path) };
+                : new FileRecordJson { Length = found.Length, Written = found.Written, Sha256 = found.Sha256 ?? Hash(Full(path)) };
 
         // Two derivations reading one file may both hash it. Both hashes are the same.
         return _hashed.GetOrAdd(path, record).Sha256!;
     }
+
+    // Every path is keyed relative to the project directory, and opened at its full path.
+    private string Full(string path) => Path.GetFullPath(path, _project);
 
     private static string Hash(string path)
     {

@@ -16,7 +16,7 @@ namespace Capsule.Build;
 /// <remarks>
 /// Reading one before that step ran throws.
 /// </remarks>
-internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configuration, TextWriter output, TextWriter error)
+internal sealed class PipelinePass(string project, string outputDirectory, CapsuleBuild configuration, TextWriter output, TextWriter error)
 {
     // What the Each item or Overlap lane running on this thread has reported, replayed in order once
     // every item or lane has run. Inside one, Fail, Warn and Progress write here and Failures counts only
@@ -48,18 +48,22 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
 
     private int _failures;
 
+    /// <summary>The full path of the directory every relative path the run reads, writes or names resolves against.</summary>
+    internal string Project { get; } = project;
+
+    /// <summary>The output directory as the command line names it, relative to <see cref="Project"/> or absolute.</summary>
     internal string OutputDirectory { get; } = outputDirectory;
 
     internal CapsuleBuild Configuration { get; } = configuration;
 
     /// <summary>Everything the game ships, laid out under <c>assets/</c>.</summary>
-    internal OutputFiles Shipped { get; } = new(Path.Combine(outputDirectory, "assets"));
+    internal OutputFiles Shipped { get; } = new(Path.GetFullPath(Path.Combine(outputDirectory, "assets"), project));
 
     /// <summary>Every file the importers wrote, laid out under <c>imported/</c> as though authored below the asset root.</summary>
-    internal OutputFiles Imported { get; } = new(Path.Combine(outputDirectory, "imported"));
+    internal OutputFiles Imported { get; } = new(Path.GetFullPath(Path.Combine(outputDirectory, "imported"), project));
 
     /// <summary>The application icon pair derived from the asset root's <c>Icon.png</c>, under <c>icon/</c>.</summary>
-    internal OutputFiles Icon { get; } = new(Path.Combine(outputDirectory, "icon"));
+    internal OutputFiles Icon { get; } = new(Path.GetFullPath(Path.Combine(outputDirectory, "icon"), project));
 
     /// <summary>The generated <c>CapsuleAssets</c> class every step declares its members on.</summary>
     internal CapsuleAssetsFile Assets { get; } = new();
@@ -139,6 +143,9 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
             ? several.InnerExceptions.All(IsReportable)
             : exception is FormatException or SceneDocumentFormatException or DecoderFallbackException or IOException or UnauthorizedAccessException;
 
+    /// <summary>The full path of <paramref name="path"/>, relative to <see cref="Project"/> or absolute, which every file access opens.</summary>
+    internal string Full(string path) => Path.GetFullPath(path, Project);
+
     /// <summary>Every source of <paramref name="type"/>, in request order.</summary>
     internal IEnumerable<Source> Of(AssetType type) => Keyed.Where(source => source.Type == type);
 
@@ -217,7 +224,7 @@ internal sealed class PipelinePass(string outputDirectory, CapsuleBuild configur
                     return new Derived<TFacts>(derivation, kept, entry, Files: null);
                 }
 
-                files = new DerivedFiles(written, derivation.Name);
+                files = new DerivedFiles(written, derivation.Name, Project);
                 TFacts value = derive(item, files);
                 if (Failures == 0)
                 {

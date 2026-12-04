@@ -7,7 +7,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class KeyedLabelAllocationTests
 {
     // Every step switches the language, the pseudo-language among them, and each draw resolves the texts again

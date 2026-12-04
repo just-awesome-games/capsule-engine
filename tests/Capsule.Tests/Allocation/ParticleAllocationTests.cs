@@ -8,7 +8,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ParticleAllocationTests
 {
     // A full pool that ages, frees, recycles and spawns every tick, drawn with its lights through the scene's own

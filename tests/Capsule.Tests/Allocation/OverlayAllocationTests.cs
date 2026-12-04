@@ -10,7 +10,6 @@ using Capsule.Tests.DevTools;
 namespace Capsule.Tests.Allocation;
 
 // An idle overlay frame allocates nothing. The page is rebuilt only after a host act.
-[Collection(StageAllocationCollection.Name)]
 public sealed class OverlayAllocationTests
 {
     // Every measured stretch of held frames: the frames that take the first-use costs, then those counted.

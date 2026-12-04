@@ -2,7 +2,6 @@ using System.Numerics;
 using Capsule.Assets;
 using Capsule.Runtime.Scenes;
 using Capsule.Scenes;
-using Capsule.Tests.Allocation;
 using static Capsule.Tests.Runtime.SceneHostFixtures;
 using static Capsule.Tests.Scenes.SceneFixtures;
 
@@ -10,7 +9,6 @@ namespace Capsule.Tests.Runtime;
 
 // A prefetch builds its scene once and holds it. The boundary naming the same scene with an equal payload starts
 // that instance, and anything else abandons it.
-[Collection(StageAllocationCollection.Name)]
 public sealed class PrefetchedSceneTests
 {
     // The constructor and the collection run once. The scene opens with the request's payload instance, which

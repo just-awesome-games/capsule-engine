@@ -50,9 +50,9 @@ internal sealed partial class AssetConfigJsonContext : JsonSerializerContext
         }),
     }.GetTypeInfo(typeof(FolderConfigJson));
 
-    /// <summary>Reads <paramref name="file"/> as one <typeparamref name="T"/> of the config formats.</summary>
+    /// <summary>Reads the file at <paramref name="path"/>, a full path, as one <typeparamref name="T"/> of the config formats.</summary>
     /// <param name="shape">What the file holds and every setting it may set, for a refusal.</param>
     /// <exception cref="FormatException">The JSON is malformed, or a kind, setting or value is not one this build knows.</exception>
-    internal static T Read<T>(Source file, JsonTypeInfo<T> type, string shape) =>
-        StrictJson.Read(file.Path, type, Members, NullFix, shape);
+    internal static T Read<T>(string path, JsonTypeInfo<T> type, string shape) =>
+        StrictJson.Read(path, type, Members, NullFix, shape);
 }

@@ -4,7 +4,6 @@ using Capsule.Tiles;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class TileRuleAllocationTests
 {
     // A wall dug out and filled back a cell at a time, each paint repicking the walls around it, once every block of

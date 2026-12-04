@@ -5,7 +5,9 @@ using Capsule.Runtime;
 namespace Capsule.Tests.Runtime;
 
 // The CSV is a documented contract: a commented boot trace, then a header, then a row per frame.
-// Nothing here needs a window or a device.
+// Nothing here needs a window or a device. A row's process bytes read the process's estimate. A thread ending
+// elsewhere can hold that estimate back by its unused allocation. These specs run alone.
+[Collection(ProcessAllocationCollection.Name)]
 public sealed class FrameDiagnosticsTests
 {
     internal const string Header = "tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes,textureBytes";

@@ -21,7 +21,7 @@ internal static class SceneStep
         CompressionLevel level = pass.Requests.Shipping ? CompressionLevel.SmallestSize : CompressionLevel.Fastest;
 
         // A TileMap class added or removed changes the keys, and every document builds again once.
-        string[] tileMaps = pass.Configuration.TileMaps ?? TileMapKeys.Built(pass.OutputDirectory);
+        string[] tileMaps = pass.Configuration.TileMaps ?? TileMapKeys.Built(pass.Full(pass.OutputDirectory));
         string settings = $"gzip={level};tiles={CompiledTiles.Version};tile-maps={string.Join(',', tileMaps)}";
         foreach ((Source document, string[] attributes) in pass.Each(
             Step,
@@ -30,7 +30,7 @@ internal static class SceneStep
             (source, files) =>
             {
                 // Reading it as text drops any byte order mark an editor added.
-                SceneDocument document = SceneDocument.Parse(File.ReadAllText(source.Path));
+                SceneDocument document = SceneDocument.Parse(File.ReadAllText(pass.Full(source.Path)));
                 files.Write(source.Key + ShippedSceneDocument.Extension, path => ShippedSceneDocument.Write(CompiledTiles.Compile(document, tileMaps), path, level));
 
                 return SceneMembers.Attributes(document, source.Key);

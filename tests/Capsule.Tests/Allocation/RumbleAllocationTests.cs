@@ -2,7 +2,6 @@ using Capsule.Input;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class RumbleAllocationTests
 {
     // A step that plays, holds, retunes and stops pulses and the host's read of the level after it:

@@ -7,7 +7,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class SpriteAllocationTests
 {
     // A looping attack at a fractional speed: events raised and polled, and a box that enters, exits

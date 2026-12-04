@@ -96,9 +96,10 @@ public sealed class TileRuleTests
             }
 
             TileMap whole = Placed(tiles, Size);
+            int[] layers = Layers(map);
             Assert.Equal(Slots(whole), after);
-            Assert.Equal(Layers(whole), Layers(map));
-            Assert.All(Enumerable.Range(0, after.Length), cell => Assert.Equal(map.TileAt(cell % Size, cell / Size).Layer is not null, Layers(map)[cell] != 0));
+            Assert.Equal(Layers(whole), layers);
+            Assert.All(Enumerable.Range(0, after.Length), cell => Assert.Equal(map.TileAt(cell % Size, cell / Size).Layer is not null, layers[cell] != 0));
         }
     }
 

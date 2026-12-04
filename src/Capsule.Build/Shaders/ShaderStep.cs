@@ -62,9 +62,9 @@ internal static class ShaderStep
     // its errors and warnings here, and the pass leaves it out.
     private static ShaderFacts Compile(PipelinePass pass, ShaderTools tools, Source source, DerivedFiles files)
     {
-        string basePath = Path.Combine(pass.OutputDirectory, IntermediateDirectory, source.Key, Path.GetFileName(source.Key));
+        string basePath = pass.Full(Path.Combine(pass.OutputDirectory, IntermediateDirectory, source.Key, Path.GetFileName(source.Key)));
         List<ShaderDiagnostic> refused = [];
-        string? fragment = ShaderIncludes.Preprocess(tools, source.Path, File.ReadAllText(source.Path), pass.Requests, path => files.Reads(path), refused);
+        string? fragment = ShaderIncludes.Preprocess(tools, pass.Project, source.Path, File.ReadAllText(pass.Full(source.Path)), pass.Requests, path => files.Reads(path), refused);
         if (fragment is null)
         {
             foreach (ShaderDiagnostic diagnostic in refused)
@@ -109,7 +109,7 @@ internal static class ShaderStep
     // that format reads in place of its embedded ones.
     private static void CompileEngineStages(PipelinePass pass, ShaderTools tools, DerivedFiles files)
     {
-        string directory = Path.Combine(pass.OutputDirectory, IntermediateDirectory, EngineStages);
+        string directory = pass.Full(Path.Combine(pass.OutputDirectory, IntermediateDirectory, EngineStages));
         ShaderCompilation sprite = ShaderCompiler.CompileFragment(tools, Path.Combine(directory, "sprite", "sprite"), ShaderTemplate.DefaultFragment, ShaderTemplate.DefaultFragmentFile);
         ShaderCompilation vertex = ShaderCompiler.CompileVertex(tools, Path.Combine(directory, "vertex", "vertex"));
         if (sprite.Shaders is not { } fragments || vertex.Shaders is not { } vertices)

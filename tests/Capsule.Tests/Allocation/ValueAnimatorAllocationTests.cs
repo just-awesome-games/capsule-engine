@@ -5,7 +5,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ValueAnimatorAllocationTests(ITestOutputHelper output)
 {
     // A struct with no IEquatable<T> is boxed by any generic equality check. Playing one on a loop that

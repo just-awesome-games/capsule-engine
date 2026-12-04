@@ -18,5 +18,14 @@ internal sealed class TempWorkspace(string name) : IDisposable
         return full;
     }
 
+    // Writes text as UTF-8 to the file at relativePath inside this workspace, and returns its full path.
+    internal string Write(string relativePath, string text)
+    {
+        string full = PathTo(relativePath);
+        File.WriteAllText(full, text);
+
+        return full;
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 }

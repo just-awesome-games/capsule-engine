@@ -9,7 +9,6 @@ namespace Capsule.Tests.Build;
 
 // What a <name>.font.json bakes from its faces: the characters, metrics, kerning and pages of the bitmap
 // font a game compiles against, and when a text edit bakes it again.
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class FontBakeTests
 {
     // A smooth monospaced face.
@@ -76,7 +75,7 @@ public sealed class FontBakeTests
     {
         using ToolWorkspace workspace = Workspace($$"""{ "face": "mono.ttf", "size": 12, "antialias": {{(antialias ? "true" : "false")}} }""", "A");
         workspace.Succeed();
-        ImageResult page = ImageResult.FromMemory(File.ReadAllBytes(ToolWorkspace.Imported + "Fonts/body.png"), ColorComponents.Grey);
+        ImageResult page = ImageResult.FromMemory(File.ReadAllBytes(workspace.Full(ToolWorkspace.Imported + "Fonts/body.png")), ColorComponents.Grey);
 
         Assert.Equal(antialias, page.Data.Any(static texel => texel is > 0 and < 255));
         Assert.Contains(page.Data, static texel => texel == 255);

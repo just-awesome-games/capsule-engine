@@ -10,7 +10,6 @@ namespace Capsule.Tests.Build;
 /// one kind of source never hides a defect in another, and what ships is exactly what this run
 /// derived or reused.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AssetPipelineTests
 {
     // Each defective source, authored or imported, is reported once by name, and every source without a
@@ -81,12 +80,12 @@ public sealed class AssetPipelineTests
         workspace.Write("Assets/Scenes/old.note", ImportTests.Scene);
         workspace.Succeed();
 
-        File.Delete("Assets/Textures/gone.png");
-        File.Move("Assets/Scenes/old.note", "Assets/Scenes/new.note");
+        File.Delete(workspace.Full("Assets/Textures/gone.png"));
+        File.Move(workspace.Full("Assets/Scenes/old.note"), workspace.Full("Assets/Scenes/new.note"));
         workspace.Succeed();
 
         Assert.Equal(["scenes/new.scene.json.gz", "textures/hero.png"], workspace.Shipped);
-        Assert.False(File.Exists(ToolWorkspace.Imported + "Scenes/old.scene.json"));
+        Assert.False(File.Exists(workspace.Full(ToolWorkspace.Imported + "Scenes/old.scene.json")));
         Assert.DoesNotContain("Gone", workspace.Generated, StringComparison.Ordinal);
         Assert.DoesNotContain("Old", workspace.Generated, StringComparison.Ordinal);
     }
@@ -121,12 +120,12 @@ public sealed class AssetPipelineTests
         workspace.Write("Assets/Scenes/room.scene.json", """{"entities": []}""");
         workspace.Succeed();
         string[] outputs = ["CapsuleAssets.g.cs", "assets/textures/hero.png", "assets/scenes/room.scene.json.gz"];
-        DateTime[] written = [.. outputs.Select(static output => File.GetLastWriteTimeUtc(Path.Combine(ToolWorkspace.Out, output)))];
+        DateTime[] written = [.. outputs.Select(output => File.GetLastWriteTimeUtc(Path.Combine(workspace.Root, ToolWorkspace.Out, output)))];
 
         workspace.Write("Assets/Scenes/room.scene.json", """{"entities": []}""");
         workspace.Succeed();
 
-        Assert.Equal(written, outputs.Select(static output => File.GetLastWriteTimeUtc(Path.Combine(ToolWorkspace.Out, output))));
+        Assert.Equal(written, outputs.Select(output => File.GetLastWriteTimeUtc(Path.Combine(workspace.Root, ToolWorkspace.Out, output))));
     }
 
     // Two runs over one output directory never interleave, as an IDE's build and a command-line build
@@ -136,7 +135,7 @@ public sealed class AssetPipelineTests
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Textures/hero.png", string.Empty);
-        Directory.CreateDirectory(ToolWorkspace.Out);
+        Directory.CreateDirectory(workspace.Full(ToolWorkspace.Out));
         TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
         workspace.Watch = line =>
         {
@@ -147,7 +146,7 @@ public sealed class AssetPipelineTests
         };
         Task<int> run;
 
-        using (new FileStream(Path.Combine(ToolWorkspace.Out, AssetPipeline.LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        using (new FileStream(Path.Combine(workspace.Root, ToolWorkspace.Out, AssetPipeline.LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             run = Task.Run(() => workspace.Run());
             await Task.WhenAny(waiting.Task, run).WaitAsync(TimeSpan.FromSeconds(30));
@@ -247,7 +246,7 @@ public sealed class AssetPipelineTests
         using StringWriter error = new();
         CapsuleBuild build = CapsuleBuild.Configure([]);
         build.Parallelism = parallelism;
-        PipelinePass pass = new("out", build, output, error);
+        PipelinePass pass = new(AppContext.BaseDirectory, "out", build, output, error);
         using ManualResetEventSlim secondReported = new();
 
         Assert.Throws<IOException>(() => pass.Overlap(
@@ -287,9 +286,10 @@ public sealed class AssetPipelineTests
     // content. The times in the cache file are left out.
     private static (string Errors, string Output, string[] Files) Cold(ToolWorkspace workspace, int parallelism)
     {
-        if (Directory.Exists(ToolWorkspace.Out))
+        string written = workspace.Full(ToolWorkspace.Out);
+        if (Directory.Exists(written))
         {
-            Directory.Delete(ToolWorkspace.Out, recursive: true);
+            Directory.Delete(written, recursive: true);
         }
 
         workspace.Configure = build =>
@@ -302,15 +302,15 @@ public sealed class AssetPipelineTests
 
         string[] files =
         [
-            .. Directory.EnumerateFiles(ToolWorkspace.Out, "*", SearchOption.AllDirectories)
+            .. Directory.EnumerateFiles(written, "*", SearchOption.AllDirectories)
                 .Where(static path => Path.GetFileName(path) != AssetPipeline.LockFile)
-                .Select(static path =>
+                .Select(path =>
                 {
                     string content = Path.GetFileName(path) == DerivationCache.FileName
                         ? Regex.Replace(File.ReadAllText(path), "\"(started|written)\":\"[^\"]*\"", string.Empty)
                         : Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
-                    return Path.GetRelativePath(ToolWorkspace.Out, path).Replace('\\', '/') + " " + content;
+                    return Path.GetRelativePath(written, path).Replace('\\', '/') + " " + content;
                 })
                 .Order(StringComparer.Ordinal),
         ];

@@ -52,12 +52,11 @@ internal static partial class ShaderCompiler
     /// <summary>Compiles a game's fragment, wrapped in the engine's template, to every format, lit and unlit.</summary>
     /// <remarks>A fragment that reads the picture compiles once, since the picture it reads is already lit.</remarks>
     /// <param name="tools">The downloaded tools, and the further formats.</param>
-    /// <param name="basePath">Where the intermediate files are written and deleted, as a path without extension in a directory of its own.</param>
+    /// <param name="basePath">Where the intermediate files are written and deleted, as a full path without extension in a directory of its own.</param>
     /// <param name="fragment">The game's fragment.</param>
     /// <param name="fragmentPath">What an error inside the fragment is reported against.</param>
     internal static ShaderCompilation CompileFragment(ShaderTools tools, string basePath, string fragment, string fragmentPath)
     {
-        basePath = Path.GetFullPath(basePath);
         List<ShaderDiagnostic> diagnostics = [];
         try
         {
@@ -167,10 +166,9 @@ internal static partial class ShaderCompiler
 
     /// <summary>Compiles the engine's vertex stage to every format.</summary>
     /// <param name="tools">The downloaded tools, and the further formats.</param>
-    /// <param name="basePath">Where the intermediate files are written and deleted, as a path without extension in a directory of its own.</param>
+    /// <param name="basePath">Where the intermediate files are written and deleted, as a full path without extension in a directory of its own.</param>
     internal static ShaderCompilation CompileVertex(ShaderTools tools, string basePath)
     {
-        basePath = Path.GetFullPath(basePath);
         List<ShaderDiagnostic> diagnostics = [];
         try
         {

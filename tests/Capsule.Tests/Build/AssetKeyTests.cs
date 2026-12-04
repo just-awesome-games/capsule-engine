@@ -7,7 +7,6 @@ namespace Capsule.Tests.Build;
 /// segment, and it ships at that path. The engine dictates neither how a game organizes what it
 /// authors nor how it spells it: one asset has one key, one member and one shipped path.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class AssetKeyTests
 {
     [Theory]

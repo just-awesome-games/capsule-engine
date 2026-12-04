@@ -7,7 +7,6 @@ namespace Capsule.Tests.Build;
 /// What the build will and will not read out of a value clip, and what a game compiles against once it
 /// has: every key is literal data by the time the game runs, and no clip ships.
 /// </summary>
-[Collection(SceneWorkspaceCollection.Name)]
 public sealed class ClipToolTests
 {
     // A stepping clip by default, and a linear one only where the file asks. Both compile into one

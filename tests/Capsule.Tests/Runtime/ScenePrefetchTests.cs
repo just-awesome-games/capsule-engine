@@ -2,14 +2,13 @@ using Capsule.Assets;
 using Capsule.Diagnostics;
 using Capsule.Runtime.Scenes;
 using Capsule.Scenes;
-using Capsule.Tests.Allocation;
 using static Capsule.Tests.Runtime.SceneHostFixtures;
 using static Capsule.Tests.Scenes.SceneFixtures;
 
 namespace Capsule.Tests.Runtime;
 
-// A prefetch decodes on the thread pool, which the heap-measuring specs must not see.
-[Collection(StageAllocationCollection.Name)]
+// A decode failure's spec installs the log sink, one process-wide slot.
+[Collection(LogSinkCollection.Name)]
 public sealed class ScenePrefetchTests
 {
     private static readonly TextureHandle First = new("first", ".png");

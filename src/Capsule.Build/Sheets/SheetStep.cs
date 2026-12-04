@@ -18,7 +18,7 @@ internal static class SheetStep
             Step,
             pass.Of(AssetType.Sheets),
             Derivation.Of,
-            (source, _) => SheetFile.Read(source.Path),
+            (source, _) => SheetFile.Read(pass.Full(source.Path)),
             DerivationCacheJsonContext.Default.Sheet);
         Dictionary<string, Sheet> byKey = read.ToDictionary(static sheet => sheet.Source.Key, static sheet => sheet.Document, StringComparer.Ordinal);
 
@@ -35,7 +35,7 @@ internal static class SheetStep
             }
 
             Sheet shipped = document with { TextureExtension = texture.Extension };
-            if (OutsideTexture(shipped, texture) is { } outside)
+            if (OutsideTexture(shipped, pass.Full(texture.Path)) is { } outside)
             {
                 pass.Fail(sheet.Path, outside);
                 continue;
@@ -71,9 +71,9 @@ internal static class SheetStep
     // The frame that reaches past the texture's edge, or null when every frame lies inside it. Checked on
     // every run, since the texture is not the sheet's. A texture with no PNG header is its own defect,
     // and no sheet is refused for it.
-    private static string? OutsideTexture(Sheet sheet, Source texture)
+    private static string? OutsideTexture(Sheet sheet, string texture)
     {
-        if (TexturePixels.Size(texture.Path) is not { } size)
+        if (TexturePixels.Size(texture) is not { } size)
         {
             return null;
         }

@@ -7,12 +7,13 @@ namespace Capsule.Tests.Build;
 
 internal static class AudioProbeFixtures
 {
-    // Writes file as a clip ending in extension in the current workspace, and measures it.
-    internal static AudioProbe.Measurement Measure(string extension, byte[] file)
+    // Writes file as a clip ending in extension in the workspace, and measures it.
+    internal static AudioProbe.Measurement Measure(TempWorkspace workspace, string extension, byte[] file)
     {
-        File.WriteAllBytes("clip" + extension, file);
+        string path = workspace.PathTo("clip" + extension);
+        File.WriteAllBytes(path, file);
 
-        return AudioProbe.Measure("clip" + extension);
+        return AudioProbe.Measure(path);
     }
 
     internal static byte[] Malformed(string defect)

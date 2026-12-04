@@ -7,7 +7,6 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Allocation;
 
-[Collection(StageAllocationCollection.Name)]
 public sealed class ReparentAllocationTests
 {
     private const int Period = 60;
