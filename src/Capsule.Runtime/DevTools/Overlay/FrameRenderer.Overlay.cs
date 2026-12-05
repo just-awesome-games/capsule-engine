@@ -10,7 +10,7 @@ internal sealed partial class FrameRenderer
     // list and an upload of its own. Its world list comes first, placed where the last game frame's world landed so it annotates that frame's
     // sprites, then its screen layer at an integer scale of the window's pixels, into the swapchain texture
     // after any capture's download. The host's own camera is not used here, and the world list is culled
-    // against nothing and placed between the game frame's two ends at its alpha.
+    // against nothing and placed as the game frame placed it at its alpha.
     internal void DrawOverlay(FrameView view, int scale)
     {
         if (_commands is not { } commands || _window is not { } window)
@@ -48,7 +48,7 @@ internal sealed partial class FrameRenderer
     // surface's placement, and the viewport is narrowed to that region so nothing lands on the bars.
     // With the viewport's origin at the region's corner, the transform maps the world's top-left to
     // the origin and units to window pixels. A sprite snaps to the window's pixels from the game frame's
-    // ends, and a line to the game surface's.
+    // camera, and a line to the game surface's.
     private void DrawOverlayWorld(FrameView view, in WorldPlacement world, int width, int height)
     {
         Letterbox fit = world.Fit;
@@ -65,13 +65,13 @@ internal sealed partial class FrameRenderer
         _sprites.SetViewport(left, top, right - left, bottom - top);
 
         float pixelsPerUnit = world.PixelsPerUnit;
-        _sprites.SetTransform(WorldToSurface(world.Ends.Corner, pixelsPerUnit));
+        _sprites.SetTransform(WorldToSurface(world.Frame.Corner, pixelsPerUnit));
         _sprites.SetSampling(TextureSampling.Point);
 
-        GridPlacement game = world.Ends.Base;
-        Pass pass = WorldPass(world.Ends, fit.Scale);
+        GridPlacement game = world.Frame.Base;
+        Pass pass = WorldPass(world.Frame, fit.Scale);
         pass.Scale = pixelsPerUnit;
-        pass.Sprites = game with { Grids = game.Grids * present.Scale, Shift = game.Shift * present.Scale, Grid = pixelsPerUnit };
+        pass.Sprites = game with { Scale = pixelsPerUnit, Grid = pixelsPerUnit };
 
         DrawIntents(view.Sprites, view.Polygons, view.PolygonPoints, view.TileRuns, view.Lines, default, default, default, default, ref pass);
     }

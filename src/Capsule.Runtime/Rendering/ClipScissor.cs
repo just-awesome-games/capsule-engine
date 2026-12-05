@@ -32,6 +32,14 @@ internal static class ClipScissor
             Rect current = levels[i].Current;
             Vector2 low = grid.Place(previous.Position, current.Position);
             Vector2 high = grid.Place(new Vector2(previous.Right, previous.Bottom), new Vector2(current.Right, current.Bottom));
+            if (grid.Grid > 0f && previous.Size == current.Size)
+            {
+                // As the vertex stage draws a quad: a size of whole pixels from its left edge, not its own rounding.
+                Vector2 span = current.Size * grid.Grid;
+                high = new Vector2(
+                    span.X == MathF.Floor(span.X) ? low.X + current.Size.X : high.X,
+                    span.Y == MathF.Floor(span.Y) ? low.Y + current.Size.Y : high.Y);
+            }
             shown = Rect.Intersection(shown, Rect.FromCorners(low, high));
         }
 

@@ -46,21 +46,22 @@ public sealed class PixelGridTests
         Assert.Equal(new Vector2(984f * 3f, 984f * 3f), far - near);
     }
 
-    // The corner sweeps a whole pixel. Each pair holds a point a fraction of a pixel off the grid, and the
-    // last sits far out, where a float holds a position least finely.
+    // The corner sweeps a whole pixel. Each pair is a whole number of pixels apart, a fraction of a pixel off the
+    // grid, and the last sits far out, where a float holds a position least finely. The frame's corner lands on the
+    // whole pixel nearest the corner.
     [Theory]
-    [InlineData(16f, 16.5f, 1f)]
-    [InlineData(16.3f, 40f, 1f)]
-    [InlineData(7000.25f, 7100.75f, 3f)]
-    public void WorldPoints_KeepTheirPixelDistanceWhereverTheCornerSits(float near, float far, float scale)
+    [InlineData(16f, 17f, 1f)]
+    [InlineData(16.3f, 40.3f, 1f)]
+    [InlineData(7000.25f, 7100.25f, 3f)]
+    public void WorldPoints_AWholeNumberOfPixelsApart_KeepTheirDistanceWhereverTheCornerSits(float near, float far, float scale)
     {
         float? apart = null;
 
         for (int step = 0; step < 97; step++)
         {
             Vector2 corner = new(-3f + (step / 97f));
-            (Vector2 frame, Vector2 anchor) = PixelGrid.Corners(corner, scale);
-            float distance = PixelGrid.Pixels(anchor, new Vector2(far), scale).X - PixelGrid.Pixels(anchor, new Vector2(near), scale).X;
+            Vector2 frame = PixelGrid.OnGrid(corner, scale);
+            float distance = PixelGrid.Pixels(corner, new Vector2(far), scale).X - PixelGrid.Pixels(corner, new Vector2(near), scale).X;
 
             Assert.Equal(MathF.Round(frame.X * scale), frame.X * scale, 0.001);
             Assert.InRange(MathF.Abs(frame.X - corner.X) * scale, 0f, 0.54f);
@@ -69,7 +70,7 @@ public sealed class PixelGridTests
     }
 
     // The followed point is a few float steps off its whole distance from the corner, as a view lerped apart
-    // from its subject is, and the sweep puts the corner exactly on the edge between two pixels.
+    // from its subject is, while the corner sweeps across pixel edges.
     [Theory]
     [InlineData(100f, 1f)]
     [InlineData(4090f, 1f)]
@@ -84,9 +85,7 @@ public sealed class PixelGridTests
             for (int noise = -2; noise <= 2; noise++)
             {
                 float followed = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(corner + Apart) + noise);
-                (_, Vector2 anchor) = PixelGrid.Corners(new Vector2(corner), scale);
-
-                Assert.Equal(Apart * scale, PixelGrid.Pixels(anchor, new Vector2(followed), scale).X);
+                Assert.Equal(Apart * scale, PixelGrid.Pixels(new Vector2(corner), new Vector2(followed), scale).X);
             }
         }
     }

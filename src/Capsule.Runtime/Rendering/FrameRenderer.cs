@@ -182,7 +182,7 @@ internal sealed partial class FrameRenderer : IDisposable
     //
     // alpha: Fraction of a fixed step not yet simulated, clamped to [0, 1]. Each sprite, and the
     // camera looking at it, is drawn that far from its previous position towards its current one. A
-    // pixel-perfect frame snaps both ends and carries the whole pixels that far, as WorldEnds describes.
+    // pixel-perfect frame rounds each to whole pixels from there once, as WorldFrame describes.
     //
     // capturePath: Where the frame is saved as a PNG once Submit has run it, or null for none. The
     // image is the canvas where a render resolution is configured, whose extent is independent of the
@@ -255,13 +255,13 @@ internal sealed partial class FrameRenderer : IDisposable
 
         if (_canvas is null)
         {
-            WorldEnds ends = WorldEnds.Resolve(view, alpha, null, outputWidth, outputHeight, factor: 1, in world, layout.Span, layout.World);
+            WorldFrame frame = WorldFrame.Resolve(view, alpha, in world, layout.Span, layout.World);
             if (view.LitWorld && windowPass is not null)
             {
-                DrawLight(view, world, in ends, layout.World, outputWidth, outputHeight);
+                DrawLight(view, world, in frame, layout.World, outputWidth, outputHeight);
             }
 
-            DrawWorld(view, alpha, windowPass, world, layout.Span, in ends, layout.World, outputWidth, outputHeight, ScreenPlacement.Identity, layout.OnSurface, surfaceFactor: 1);
+            DrawWorld(view, alpha, windowPass, world, layout.Span, in frame, layout.World, outputWidth, outputHeight, ScreenPlacement.Identity, layout.OnSurface, surfaceFactor: 1);
             if (windowPass is not null)
             {
                 DrawScreen(view, alpha, windowPass, layout.OnSurface, outputWidth, outputHeight, surfaceFactor: 1);
@@ -282,14 +282,14 @@ internal sealed partial class FrameRenderer : IDisposable
             SampledTexture target = Sized(ref _target, drawn.Surface.Width, drawn.Surface.Height);
             int width = target.Texture.Width;
             int height = target.Texture.Height;
-            WorldEnds ends = WorldEnds.Resolve(view, alpha, _canvas, outputWidth, outputHeight, factor, in world, layout.Span, drawn.World);
+            WorldFrame frame = WorldFrame.Resolve(view, alpha, in world, layout.Span, drawn.World);
 
             if (view.LitWorld)
             {
-                DrawLight(view, world, in ends, drawn.World, width, height);
+                DrawLight(view, world, in frame, drawn.World, width, height);
             }
 
-            DrawWorld(view, alpha, target.Texture, world, layout.Span, in ends, drawn.World, width, height, drawn.Present, drawn.OnSurface, factor);
+            DrawWorld(view, alpha, target.Texture, world, layout.Span, in frame, drawn.World, width, height, drawn.Present, drawn.OnSurface, factor);
 
             // Drawn over the world's bars. The viewport is the full surface again and the canvas sits
             // centred in it on whole pixels. Nothing lands on a grid the world did not use.
@@ -379,7 +379,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
     // Draws every light into the frame's light, cleared to the scene's ambient colour. Mirrors DrawWorld's
     // preamble, on the light instead of the world's surface.
-    private void DrawLight(FrameView view, in Rect world, in WorldEnds ends, in Letterbox fit, int surfaceWidth, int surfaceHeight)
+    private void DrawLight(FrameView view, in Rect world, in WorldFrame frame, in Letterbox fit, int surfaceWidth, int surfaceHeight)
     {
         if (surfaceWidth <= 0 || surfaceHeight <= 0)
         {
@@ -396,12 +396,12 @@ internal sealed partial class FrameRenderer : IDisposable
 
         _sprites.SetViewport(fit.X, fit.Y, fit.Width, fit.Height);
 
-        Pass pass = WorldPass(in ends, fit.Scale);
+        Pass pass = WorldPass(in frame, fit.Scale);
 
         // Every quad here is additive, drawn with the pass's premultiplied blend: an additive intent packs
         // alpha zero, and under One/OneMinusSourceAlpha that is exactly One/One. An additive blend would
         // scale the source by its alpha.
-        _sprites.SetTransform(WorldToSurface(ends.Corner, fit.Scale));
+        _sprites.SetTransform(WorldToSurface(frame.Corner, fit.Scale));
         _sprites.SetSampling(DrawSampling(view.PixelPerfect));
 
         DrawLights(view.Lights, view.PlacementRuns, ref pass);
@@ -510,7 +510,7 @@ internal sealed partial class FrameRenderer : IDisposable
         GpuTexture? target,
         in Rect world,
         Vector2 span,
-        in WorldEnds ends,
+        in WorldFrame frame,
         in Letterbox fit,
         int surfaceWidth,
         int surfaceHeight,
@@ -539,13 +539,12 @@ internal sealed partial class FrameRenderer : IDisposable
         }
 
         // The camera moves on the same clock as what it looks at. Snapping it to the step's end would
-        // slide the world back once per step. A pixel-perfect frame snaps the camera and everything it
-        // draws at both ends of the step, and carries the whole pixels between them, as WorldEnds
-        // describes. The simulation keeps its fractional positions.
+        // slide the world back once per step. A pixel-perfect frame rounds everything it draws once against
+        // the camera at alpha, as WorldFrame describes. The simulation keeps its fractional positions.
         bool snap = view.PixelPerfect;
         if (present.Scale > 0f)
         {
-            _world = new WorldPlacement(ends, fit, present, ScrollLayout.Parallax(ends.Corner, span, view.Camera.ScrollCenter));
+            _world = new WorldPlacement(frame, fit, present);
         }
 
         if (target is null)
@@ -554,12 +553,12 @@ internal sealed partial class FrameRenderer : IDisposable
         }
 
         _sprites.SetViewport(fit.X, fit.Y, fit.Width, fit.Height);
-        Pass pass = WorldPass(in ends, fit.Scale);
+        Pass pass = WorldPass(in frame, fit.Scale);
         pass.Surface = target;
 
         // A canvas run lands where the screen layer would on this surface, through the narrowed viewport
         // the world draws in, on the grid the canvas had at a factor of 1.
-        pass.WorldTransform = WorldToSurface(ends.Corner, fit.Scale);
+        pass.WorldTransform = WorldToSurface(frame.Corner, fit.Scale);
         pass.CanvasTransform = SpriteDrawList.Multiply(CanvasToSurface(canvas), Matrix4x4.CreateTranslation(-fit.X, -fit.Y, 0f));
         pass.Canvas = GridPlacement.Canvas(canvas.Scale / surfaceFactor, snap, alpha);
         pass.Placement = canvas;
@@ -575,7 +574,7 @@ internal sealed partial class FrameRenderer : IDisposable
         _sprites.SetLight(pass.Light, lit: !view.UnlitWorld);
 
         // Drawn through the narrowed world viewport. Presentation bars stay black.
-        _sprites.AddWhole(_white, ends.Corner, Vector2.Zero, span, rotation: 0f, view.ClearColor);
+        _sprites.AddWhole(_white, frame.Corner, Vector2.Zero, span, rotation: 0f, view.ClearColor);
 
         DrawIntents(view.Sprites, view.Polygons, view.PolygonPoints, view.TileRuns, view.Lines, view.PlacementRuns, view.MaterialRuns, view.ClipRuns, view.ClipLevels, ref pass);
     }
@@ -665,7 +664,7 @@ internal sealed partial class FrameRenderer : IDisposable
             {
                 if (pass.Reading)
                 {
-                    _sprites.Widen(polygons[polygon].Bounds, ReadShift(in pass.Sprites));
+                    _sprites.Widen(polygons[polygon].Bounds, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
                 }
 
                 if (polygons[polygon].HoldsTiles)
@@ -710,7 +709,7 @@ internal sealed partial class FrameRenderer : IDisposable
                 {
                     if (sprites[index].TryGetSweptBounds(out Rect swept))
                     {
-                        _sprites.Widen(in swept, ReadShift(in pass.Sprites));
+                        _sprites.Widen(in swept, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
                     }
 
                     DrawSprite(in sprites[index], ref pass);
@@ -781,7 +780,7 @@ internal sealed partial class FrameRenderer : IDisposable
         {
             pass.OnCanvas = run.Canvas;
             _sprites.SetTransform(run.Canvas ? pass.CanvasTransform : pass.WorldTransform);
-            pass.Scale = run.Canvas ? pass.Canvas.Grids.X : pass.WorldScale;
+            pass.Scale = run.Canvas ? pass.Canvas.Scale : pass.WorldScale;
             pass.Sprites = pass.Lines = run.Canvas ? pass.Canvas : pass.World.Base;
 
             // A read's offset is in its sprite's units, and a run can cross from the world to a screen root.
@@ -797,7 +796,7 @@ internal sealed partial class FrameRenderer : IDisposable
         }
     }
 
-    // Moves the pass onto the world layer at factor and offset, its corners at each end of the step.
+    // Moves the pass onto the world layer at factor and offset.
     private static void ScrollTo(ref Pass pass, Vector2 factor, Vector2 offset)
     {
         pass.Sprites = pass.World.Layer(in pass.Sprites, factor, offset);
@@ -806,13 +805,12 @@ internal sealed partial class FrameRenderer : IDisposable
 
     // How far a world rect is moved onto the frame where the pass draws it, within the pixel snapping adds,
     // which a read's reach covers.
-    private static Vector2 ReadShift(in GridPlacement sprites) =>
-        sprites.FrameCorner - StepInterpolation.Interpolate(sprites.PreviousLayerCorner, sprites.LayerCorner, sprites.Alpha);
+    private static Vector2 ReadShift(in GridPlacement sprites) => sprites.FrameCorner - sprites.LayerCorner;
 
     // Cuts the quads drawn next to the run's clip, each level moved by alpha between its two ends, intersected, and
-    // placed on the surface. On a frame that snaps, each level's edges snap at both ends and move between them as a
-    // sprite does. A clip that leaves nothing of the surface still takes its quads, and draws none of them, which
-    // keeps what a frame stores the same at any fraction of a step.
+    // placed on the surface. On a frame that snaps, each level's edges snap as a sprite moving with them does. A clip
+    // that leaves nothing of the surface still takes its quads, and draws none of them, which keeps what a frame
+    // stores the same at any fraction of a step.
     private void ApplyClip(in ClipRun run, ReadOnlySpan<ClipRegion> clipLevels, in Pass pass)
     {
         if (run.Levels == 0)
@@ -911,9 +909,9 @@ internal sealed partial class FrameRenderer : IDisposable
         internal int SurfaceWidth;
         internal int SurfaceHeight;
 
-        // On a world pass: the world's ends, its scale and transform, the canvas's transform for a screen root
+        // On a world pass: the world's frame, its scale and transform, the canvas's transform for a screen root
         // sorted with the world, and whether the current run is that root's.
-        internal WorldEnds World;
+        internal WorldFrame World;
         internal float WorldScale;
         internal Matrix4x4 WorldTransform;
         internal Matrix4x4 CanvasTransform;
@@ -932,13 +930,13 @@ internal sealed partial class FrameRenderer : IDisposable
         internal SampledTexture? Light;
     }
 
-    // A pass over a world surface at scale pixels per unit, placed from ends.
-    private static Pass WorldPass(in WorldEnds ends, float scale) => new()
+    // A pass over a world surface at scale pixels per unit, placed from frame.
+    private static Pass WorldPass(in WorldFrame frame, float scale) => new()
     {
         Scale = scale,
-        Sprites = ends.Base,
-        Lines = ends.Base,
-        World = ends,
+        Sprites = frame.Base,
+        Lines = frame.Base,
+        World = frame,
         WorldScale = scale,
     };
 

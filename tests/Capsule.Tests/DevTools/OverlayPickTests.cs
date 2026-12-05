@@ -98,7 +98,7 @@ public sealed class OverlayPickTests
     }
 
     private static Vector2 Window(in WorldPlacement world, Vector2 point) =>
-        world.Present.Origin + (new Vector2(world.Fit.X, world.Fit.Y) * world.Present.Scale) + ((point - world.Ends.Corner) * world.PixelsPerUnit);
+        world.Present.Origin + (new Vector2(world.Fit.X, world.Fit.Y) * world.Present.Scale) + ((point - world.Frame.Corner) * world.PixelsPerUnit);
 
     // A wide back rect, and over its centre a smaller one drawn by the child of an entity that draws nothing.
     private sealed class Pile : Scene

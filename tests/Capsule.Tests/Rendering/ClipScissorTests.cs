@@ -66,8 +66,7 @@ public sealed class ClipScissorTests
         Assert.Equal(rightX, leftX + leftWidth);
     }
 
-    // On a pixel-perfect frame a clip's edge and a sprite on the same pixels at both ends of the step change
-    // pixel on the same frame. The panel's content does not slide under its clip. A surface drawn enlarged snaps
+    // On a pixel-perfect frame a clip's edge and a sprite moving with it change pixel on the same frame. The panel's content does not slide under its clip. A surface drawn enlarged snaps
     // its sprites on the grid of a factor of 1, and its clips with them.
     [Theory]
     [InlineData(1)]
@@ -76,18 +75,34 @@ public sealed class ClipScissorTests
     {
         ScreenPlacement placement = new(Vector2.Zero, factor);
         ClipRegion[] levels = [new(Rect.FromEdges(10.2f, 0f, 50f, 10f), Rect.FromEdges(17.4f, 0f, 57f, 10f))];
-        Vector2 previous = new(10.4f, 0f);
-        Vector2 current = new(17.3f, 0f);
+        Vector2 previous = new(10.2f, 0f);
+        Vector2 current = new(17.4f, 0f);
 
         for (int step = 0; step <= 240; step++)
         {
             float alpha = step / 240f;
-            GridPlacement screen = new(Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.One, 1f, alpha);
+            GridPlacement screen = new(Vector2.Zero, Vector2.Zero, 1f, 1f, alpha);
             GridPlacement clip = GridPlacement.Canvas(placement.Scale / factor, snap: true, alpha);
             ClipScissor.TryShow(levels, in clip, in placement, 200, 100, out int left, out _, out _, out _);
 
             Assert.Equal(screen.Place(previous, current).X * placement.Scale, left);
         }
+    }
+
+    // A clip a whole number of pixels wide ends where a quad that size moving with it does, the left edge plus the
+    // size, at a fraction that puts the right edge on its own rounding edge.
+    [Fact]
+    public void OnAPixelPerfectFrame_AWholeSizeClipEndsWhereItsQuadDoes()
+    {
+        ScreenPlacement placement = new(new Vector2(8f, 0f), 1f);
+        ClipRegion[] levels = [new(Rect.FromEdges(-4f, 0f, 0f, 4f), Rect.FromEdges(-3f, 0f, 1f, 4f))];
+        GridPlacement clip = GridPlacement.Canvas(1f, snap: true, 0.53124994f);
+        Vector2 left = clip.Place(new Vector2(-4f, 0f), new Vector2(-3f, 0f));
+
+        ClipScissor.TryShow(levels, in clip, in placement, 100, 100, out int x, out _, out int width, out _);
+
+        Assert.Equal((int)(left.X + 8f), x);
+        Assert.Equal(4, width);
     }
 
     // A clip of one level that holds still through the step, placed unsnapped.

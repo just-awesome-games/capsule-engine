@@ -184,11 +184,12 @@ internal sealed class SpriteDrawList : IDisposable
     }
 
     // Grows the current read's copy over a world rect, moved by shift onto the frame and placed through the
-    // transform, plus the reach of a read past its sprite. Only the pixels a read can reach are copied.
-    internal void Widen(in Rect rect, Vector2 shift)
+    // transform, plus the reach of a read past its sprite, and a pixel where snapped moves it. Only the pixels a
+    // read can reach are copied.
+    internal void Widen(in Rect rect, Vector2 shift, bool snapped)
     {
         ref Area copied = ref _passes[_passCount - 1].Copied;
-        float reach = ReadReach * _state.ReadScale;
+        float reach = (ReadReach * _state.ReadScale) + (snapped ? 1f : 0f);
         Vector2 low = Vector2.Transform(new Vector2(rect.Left, rect.Top) + shift, _state.Transform);
         Vector2 high = Vector2.Transform(new Vector2(rect.Right, rect.Bottom) + shift, _state.Transform);
         Area viewport = _state.Viewport;
@@ -577,15 +578,15 @@ internal sealed class SpriteDrawList : IDisposable
                 projected = Multiply(transform, Projection(state.Viewport));
             }
 
+            (Vector2 origin, Vector2 bias) = state.Placement.Grid > 0f ? PixelGrid.Rounding(state.Placement.LayerCorner, state.Placement.Grid) : default;
             SpriteUniforms uniforms = new()
             {
                 Transform = projected,
                 TexelSize = new Vector2(1f / texture.Width, 1f / texture.Height),
-                PreviousLayerCorner = state.Placement.PreviousLayerCorner,
                 LayerCorner = state.Placement.LayerCorner,
                 FrameCorner = state.Placement.FrameCorner,
-                Shift = state.Placement.Shift,
-                Grids = state.Placement.Grids,
+                Origin = origin,
+                Bias = bias,
                 Alpha = state.Placement.Alpha,
                 Grid = state.Placement.Grid,
                 Coverage = texture.Format == GpuTextureFormat.R8Unorm ? 1f : 0f,

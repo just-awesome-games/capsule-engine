@@ -287,7 +287,7 @@ internal sealed class DebugOverlay : IDisposable
         {
             overWorld = true;
             _pointerWorld = placement.ToWorld(window);
-            _pointerParallax = placement.Parallax;
+            _pointerParallax = placement.Frame.Parallax;
         }
 
         _freeCamera.Read(_input, window, overWorld, world, holding);

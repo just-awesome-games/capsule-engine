@@ -6,14 +6,13 @@
 //
 // CapsuleSprite and CapsuleVertexUniforms are the runtime's SpriteInstance and SpriteUniforms, member for
 // member, in SDL's binding layout: the sprites in storage buffer slot 0, the uniforms in uniform buffer 0.
-// The stage snaps in float, which every GPU format has. Where CapsuleGrid is set the frame snaps, as the
-// runtime's GridPlacement describes: each end of the step is snapped from its own layer corner at its own grid,
-// and the two ends' whole pixels are carried between by the frame's fraction. Otherwise a point is interpolated
-// and placed from CapsuleLayerCorner. Its outputs are the pixel stage's inputs in
-// location order: tint, flash, texture coordinate with where the pixel falls on the light after it, coverage,
-// quad, offset from the pivot. The tint, the flash and the coverage are the same at every corner and are not
-// interpolated, which a GPU would pay for on every pixel it shades. The build compiles this file to the
-// vertex.<format>.shader files beside it.
+// The stage snaps in float, which every GPU format has. A point is interpolated by the frame's fraction and
+// placed from CapsuleLayerCorner, and where CapsuleGrid is set the frame snaps, as the runtime's GridPlacement
+// describes: the point's offset from the layer's unsnapped corner is rounded once to whole pixels. Its outputs
+// are the pixel stage's inputs in location order: tint, flash, texture coordinate with where the pixel falls on
+// the light after it, coverage, quad, offset from the pivot. The tint, the flash and the coverage are the same at
+// every corner and are not interpolated, which a GPU would pay for on every pixel it shades. The build compiles
+// this file to the vertex.<format>.shader files beside it.
 
 struct CapsuleSprite
 {
@@ -36,17 +35,16 @@ StructuredBuffer<CapsuleSprite> CapsuleSprites : register(t0, space0);
 cbuffer CapsuleVertexUniforms : register(b0, space1)
 {
     row_major float4x4 MatrixTransform;
+    float4 CapsuleLightPlace;
     float2 CapsuleTexelSize;
-    float2 CapsulePreviousLayerCorner;
     float2 CapsuleLayerCorner;
     float2 CapsuleFrameCorner;
-    float2 CapsuleShift;
-    float2 CapsuleGrids;
+    float2 CapsuleOrigin;
+    float2 CapsuleBias;
     float CapsuleAlpha;
     float CapsuleGrid;
     float CapsuleCoverage;
     uint CapsuleFirstSprite;
-    float4 CapsuleLightPlace;
 };
 
 struct CapsuleVertexOutput
@@ -87,56 +85,35 @@ float2 CapsuleLightUV(float4 position)
     return (position.xy * CapsuleLightPlace.xy) + CapsuleLightPlace.zw;
 }
 
-// The whole surface pixel value lands on, counted from origin. A midpoint rounds down by a margin
-// wider than float noise.
-float CapsulePixel(float origin, float value, float scale)
+// The whole surface pixel value lands on, counted from the layer's corner, as the runtime's PixelGrid.Pixels
+// rounds it: value at the grid, less the corner's whole pixels, plus the bias its place within a pixel makes.
+float2 CapsulePixel(float2 value)
 {
-    precise float offset = ((value - origin) * scale) + 0.5;
-    return floor(offset - (1.0 / 32.0));
+    precise float2 offset = (value * CapsuleGrid) - CapsuleOrigin;
+    return floor(offset + CapsuleBias);
 }
 
-float2 CapsulePixel(float2 origin, float2 value, float scale)
-{
-    return float2(CapsulePixel(origin.x, value.x, scale), CapsulePixel(origin.y, value.y, scale));
-}
-
-// Whole pixels at the frame's fraction of the way from one end of the step to the other. The travel alone is
-// rounded, by CapsulePixel's midpoint rule. Points whose ends lie the same pixels apart change pixel on the same
-// frame, and a point whose ends agree holds them.
-float2 CapsuleBetweenPixels(float2 previous, float2 current)
-{
-    precise float2 offset = ((current - previous) * CapsuleAlpha) + 0.5;
-    return previous + floor(offset - (1.0 / 32.0));
-}
-
-// The whole pixels from the frame's corner a point given at both ends of the step is drawn at.
-float2 CapsuleSnapped(float2 previous, float2 current)
-{
-    float2 from = CapsulePixel(CapsulePreviousLayerCorner, previous, CapsuleGrids.x);
-    float2 to = CapsulePixel(CapsuleLayerCorner, current, CapsuleGrids.y) + CapsuleShift;
-    return CapsuleBetweenPixels(from, to);
-}
-
-// One end's edges of a quad at a whole number of quarter turns, in whole pixels from the frame's corner: the low
+// The edges of a quad at a whole number of quarter turns, in whole pixels from the frame's corner: the low
 // corner, then the high. near and far are the corners' offsets from the pivot, and sized the drawn size on the
 // surface's axes. A size of whole pixels is drawn that size. Its far edge is a sum a float can hold less finely
 // than the near edge, and the sum's own pixel can fall one off. Any other size ends on its far edge's pixel,
 // where the next quad begins.
-float4 CapsuleEdges(float2 layerCorner, float grid, float2 position, float2 near, float2 far, float2 sized, bool unturned)
+float4 CapsuleEdges(float2 position, float2 near, float2 far, float2 sized, bool unturned)
 {
     precise float2 low = position + near;
     precise float2 high = unturned ? low + sized : position + far;
-    float2 left = CapsulePixel(layerCorner, low, grid);
-    float2 right = CapsulePixel(layerCorner, high, grid);
-    float2 span = sized * grid;
+    float2 left = CapsulePixel(low);
+    float2 right = CapsulePixel(high);
+    float2 span = sized * CapsuleGrid;
     return float4(left, float2(frac(span.x) == 0.0 ? left.x + span.x : right.x, frac(span.y) == 0.0 ? left.y + span.y : right.y));
 }
 
-// A point at the frame's fraction of the way across the step, exactly either end where it did not move.
+// A point at the frame's fraction of the way across the step, exactly either end at either end and where it did
+// not move, as the runtime's StepInterpolation takes it.
 float2 CapsuleBetween(float2 previous, float2 current)
 {
     precise float2 between = previous + ((current - previous) * CapsuleAlpha);
-    return all(previous == current) ? current : between;
+    return all(previous == current) || CapsuleAlpha >= 1.0 ? current : CapsuleAlpha <= 0.0 ? previous : between;
 }
 
 // One vertex of a polygon's triangle, numbered within its six. The corners are interpolated, then the
@@ -152,7 +129,7 @@ CapsuleVertexOutput CapsuleTriangleVertex(CapsuleSprite sprite, uint index)
         : index == 2 ? CapsuleBetween(sprite.Size, float2(asfloat(sprite.Region), asfloat(sprite.Extent)))
         : first;
     precise float2 placed = CapsuleGrid > 0.0
-        ? CapsuleFrameCorner + (CapsuleSnapped(sprite.PreviousPosition, sprite.Position) / CapsuleGrid)
+        ? CapsuleFrameCorner + (CapsulePixel(first) / CapsuleGrid)
         : CapsuleFrameCorner + (first - CapsuleLayerCorner);
     precise float2 offset = corner - first;
 
@@ -169,8 +146,8 @@ CapsuleVertexOutput CapsuleTriangleVertex(CapsuleSprite sprite, uint index)
 
 // One sprite's six vertices, numbered from SV_VertexID: the sprite interpolated by the frame's
 // fraction, moved from its layer's corner onto the frame's, and placed, or where the grid is set,
-// snapped at both ends of the step and carried between them. A quad snapped at a whole number of
-// quarter turns has every edge on the grid.
+// rounded to whole pixels from there. A quad snapped at a whole number of quarter turns has every edge on the
+// grid.
 // A whole texture stands where it is. The diagonal runs top right to bottom left.
 CapsuleVertexOutput CapsuleVertex(uint vertexId : SV_VertexID)
 {
@@ -207,10 +184,7 @@ CapsuleVertexOutput CapsuleVertex(uint vertexId : SV_VertexID)
     }
     else
     {
-        if (any(sprite.PreviousPosition != sprite.Position))
-        {
-            position = sprite.PreviousPosition + ((sprite.Position - sprite.PreviousPosition) * CapsuleAlpha);
-        }
+        position = CapsuleBetween(sprite.PreviousPosition, sprite.Position);
 
         precise float rotation = sprite.Rotation;
         if (sprite.PreviousRotation != sprite.Rotation)
@@ -231,18 +205,16 @@ CapsuleVertexOutput CapsuleVertex(uint vertexId : SV_VertexID)
 
         if (CapsuleGrid > 0.0 && (rotation == 0.0 || abs(quarters - nearest) <= 1e-4))
         {
-            // Every edge on the grid, at the exact quarter turn the frame draws, at both ends of the step. The
-            // edges are carried between the ends, not the size, which changes with the grid.
+            // Every edge on the grid, at the exact quarter turn the frame draws.
             int turns = rotation == 0.0 ? 0 : ((int(nearest) % 4) + 4) % 4;
             precise float2 a = -(origin * scale);
             precise float2 b = sprite.Size - (origin * scale);
             precise float2 near = turns == 0 ? a : turns == 1 ? float2(-b.y, a.x) : turns == 2 ? -b : float2(a.y, -b.x);
             precise float2 far = turns == 0 ? b : turns == 1 ? float2(-a.y, b.x) : turns == 2 ? -a : float2(b.y, -a.x);
             float2 sized = (turns & 1) == 0 ? sprite.Size : sprite.Size.yx;
-            float4 from = CapsuleEdges(CapsulePreviousLayerCorner, CapsuleGrids.x, sprite.PreviousPosition, near, far, sized, rotation == 0.0);
-            float4 to = CapsuleEdges(CapsuleLayerCorner, CapsuleGrids.y, sprite.Position, near, far, sized, rotation == 0.0) + CapsuleShift.xyxy;
-            float2 left = CapsuleBetweenPixels(from.xy, to.xy);
-            float2 extent = CapsuleBetweenPixels(from.zw, to.zw) - left;
+            float4 edges = CapsuleEdges(position, near, far, sized, rotation == 0.0);
+            float2 left = edges.xy;
+            float2 extent = edges.zw - left;
             precise float2 snappedLow = CapsuleFrameCorner + (left / CapsuleGrid);
             precise float2 snappedHigh = snappedLow + (extent / CapsuleGrid);
             float2 pixels = (turns & 1) == 0 ? extent : extent.yx;
@@ -259,7 +231,7 @@ CapsuleVertexOutput CapsuleVertex(uint vertexId : SV_VertexID)
         else
         {
             position = CapsuleGrid > 0.0
-                ? CapsuleFrameCorner + (CapsuleSnapped(sprite.PreviousPosition, sprite.Position) / CapsuleGrid)
+                ? CapsuleFrameCorner + (CapsulePixel(position) / CapsuleGrid)
                 : CapsuleFrameCorner + (position - CapsuleLayerCorner);
             if (rotation != 0.0)
             {

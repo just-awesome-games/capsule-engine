@@ -149,7 +149,7 @@ public sealed class EngineDebugDrawTests
 
         Assert.Equal(0.5f, rig.Scheduler.InterpolationAlpha);
         LineIntent line = view.Lines[0];
-        GridPlacement unsnapped = new(Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero, 0f, rig.Scheduler.InterpolationAlpha);
+        GridPlacement unsnapped = new(Vector2.Zero, Vector2.Zero, 0f, 0f, rig.Scheduler.InterpolationAlpha);
         Assert.Equal(motion, line.Motion);
         Assert.Equal(scene.Box.Collider.Bounds.Min - (motion * 0.5f), unsnapped.Place(line.A - line.Motion, line.A));
     }

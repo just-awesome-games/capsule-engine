@@ -46,10 +46,11 @@ A window is rarely a whole multiple of the surface, and by default the surface f
 `Display.IntegerScaling` shows it at the largest whole-number scale that fits instead, centred with bars. It is a
 player's choice: a settings screen sets it on `Run.Display`, and `WithIntegerScaling` starts it on.
 
-A pixel-perfect frame snaps the view and every sprite to whole surface pixels at both ends of each fixed step. A frame
-drawn between two steps moves each of them that fraction of its whole-pixel travel. Things on the same pixels at both
-ends of a step move as one at any frame rate, and a sprite on the same pixel of the view at both ends holds it, as a
-subject followed at a whole-pixel `FollowOffset` does. A frame drawn at a step's end shows that step snapped.
+A pixel-perfect frame draws every sprite on whole surface pixels. Each frame places a sprite where it sits at that
+frame's fraction of the step and rounds its offset from its layer's unsnapped corner once. It lands within about half a
+pixel of its true place at any frame rate. A sprite holding a fixed offset in surface pixels from the camera holds its
+pixel, and one moving one way across the view never steps back. Things on the world's pixel grid a whole number of pixels apart, such as tiles, move as one. Attach a sprite's
+parts at whole-pixel offsets: parts at fractional offsets can part by a pixel as the camera moves. A frame drawn at a step's end shows that step, as a capture does.
 
 How a texture is filtered is the texture's own setting, linear unless its config says otherwise. The same
 game samples every texture by the nearest texel from its root `Assets/.config.json`

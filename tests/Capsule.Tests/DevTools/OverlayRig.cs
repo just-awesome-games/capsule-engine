@@ -148,8 +148,8 @@ internal sealed class OverlayRig : IDisposable
         Rect world = camera.Place(1f, layout.Span);
         Vector2 topLeft = new(world.Left, world.Top);
         Vector2 parallax = ScrollLayout.Parallax(topLeft, layout.Span, camera.ScrollCenter);
-        GridPlacement placement = new(topLeft, topLeft, topLeft, Vector2.Zero, new Vector2(layout.World.Scale), Grid: 0f, Alpha: 1f);
-        World = new WorldPlacement(new WorldEnds(topLeft, placement, parallax, parallax), layout.World, ScreenPlacement.Identity, parallax);
+        GridPlacement placement = new(topLeft, topLeft, layout.World.Scale, Grid: 0f, Alpha: 1f);
+        World = new WorldPlacement(new WorldFrame(topLeft, placement, parallax), layout.World, ScreenPlacement.Identity);
     }
 
     public void Dispose()

@@ -59,25 +59,25 @@ internal struct SpriteInstance
 }
 
 // The sprite vertex stage's uniforms, its CapsuleVertexUniforms member for member: the transform to
-// clip space, the bound texture's texel, the GridPlacement the quads are placed by, whether the texture is
-// single-channel, the draw's first sprite in the storage buffer, and the scale and offset from clip space to
-// the light's texture coordinates.
+// clip space, the scale and offset from clip space to the light's texture coordinates, the bound texture's
+// texel, the GridPlacement the quads are placed by, whether the texture is single-channel, and the draw's first
+// sprite in the storage buffer. Each four-wide member starts on 16 bytes, as the uniform buffer lays it out.
 [StructLayout(LayoutKind.Sequential)]
 internal struct SpriteUniforms
 {
     public Matrix4x4 Transform;
 
-    public Vector2 TexelSize;
+    public Vector4 LightPlace;
 
-    public Vector2 PreviousLayerCorner;
+    public Vector2 TexelSize;
 
     public Vector2 LayerCorner;
 
     public Vector2 FrameCorner;
 
-    public Vector2 Shift;
+    public Vector2 Origin;
 
-    public Vector2 Grids;
+    public Vector2 Bias;
 
     public float Alpha;
 
@@ -86,6 +86,4 @@ internal struct SpriteUniforms
     public float Coverage;
 
     public uint FirstSprite;
-
-    public Vector4 LightPlace;
 }

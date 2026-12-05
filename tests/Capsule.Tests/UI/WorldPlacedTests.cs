@@ -35,8 +35,8 @@ public sealed class WorldPlacedTests
         SpriteIntent drawn = Assert.Single(view.Sprites.ToArray());
 
         // The view's corner moves a fraction of a pixel's worth of units across the step.
-        Vector2 from = PixelGrid.Corners(new Vector2(0.37f, 0.11f), scale).Anchor;
-        Vector2 to = PixelGrid.Corners(new Vector2(1.71f, 0.58f), scale).Anchor;
+        Vector2 from = new(0.37f, 0.11f);
+        Vector2 to = new(1.71f, 0.58f);
         for (float alpha = 0f; alpha <= 1f; alpha += 0.125f)
         {
             Vector2 point = Between(target.PreviousWorld.Position, target.WorldPosition, alpha);
@@ -45,7 +45,7 @@ public sealed class WorldPlacedTests
         }
 
         Vector2 Between(Vector2 previous, Vector2 current, float alpha) =>
-            PixelGrid.Between(PixelGrid.Pixels(from, previous, scale), PixelGrid.Pixels(to, current, scale), alpha);
+            PixelGrid.Pixels(StepInterpolation.Interpolate(from, to, alpha), StepInterpolation.Interpolate(previous, current, alpha), scale);
     }
 
     // On the screen layer the canvas snaps every renderer, and the layout keeps its fractions.
