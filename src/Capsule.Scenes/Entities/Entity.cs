@@ -54,7 +54,7 @@ public partial class Entity
     private ushort _steppers;
     private ushort _lateSteppers;
 
-    // What the scene's step bookkeeping holds for the entity, packed together.
+    // What the scene's bookkeeping holds for the entity, packed together.
     private StepMarks _stepMarks;
     private bool _started;
 
@@ -1103,6 +1103,9 @@ public partial class Entity
         LateListed = 64,
         LateQueued = 128,
         LateAhead = 256,
+
+        // Whether the running preload collection has reached the entity.
+        Collected = 512,
     }
 
     [Flags]

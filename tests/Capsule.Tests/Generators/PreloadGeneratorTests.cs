@@ -57,6 +57,166 @@ public sealed class PreloadGeneratorTests
         Assert.Equal([Hum], Entries(source)["global::Game.Avatar"]);
     }
 
+    // A name a member declares hides the tree's class of that name inside the member, as C# lookup has it. Each local
+    // or parameter named Audio below holds an echo, whose HumSound is no read.
+    [Theory]
+    [InlineData("", "Echo Audio = new(); Use(Audio.HumSound);")]
+    [InlineData("Echo Audio", "Use(Audio.HumSound);")]
+    [InlineData("", "System.Func<Echo, AudioClip> read = Audio => Audio.HumSound; Use(read(new()));")]
+    [InlineData("", "if (Make() is Echo Audio) { Use(Audio.HumSound); }")]
+    public void ANameAMemberDeclares_HidesTheTreesClassOfThatName(string parameter, string statements)
+    {
+        string source = $$"""
+            using static Capsule.Generated.CapsuleAssets;
+
+            {{CapsuleAssetsStandIn.Source}}
+
+            namespace Game
+            {
+                using Capsule.Audio;
+                using Capsule.Scenes;
+
+                public sealed class Echo
+                {
+                    public AudioClip HumSound => new("audio/echo", ".wav", 1d);
+                }
+
+                public sealed class Avatar(EntitySpawn spawn) : Entity(spawn)
+                {
+                    private static void Use(AudioClip clip)
+                    {
+                    }
+
+                    private static Echo Make() => new();
+
+                    private void Sound({{parameter}})
+                    {
+                        {{statements}}
+                        Use(CapsuleAssets.Audio.ChimeSound);
+                    }
+                }
+            }
+            """;
+
+        Assert.Equal([Chime], Entries(source)["global::Game.Avatar"]);
+    }
+
+    // A name in each of these places is looked up as a member, a parameter, a label or a type, never as the
+    // imported sound, and records nothing.
+    [Theory]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "_ = new Echo { HumSound = null };")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "_ = new Tone(null) with { HumSound = null };")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "Echo.Play(HumSound: null);")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "_ = new { HumSound = 1 };")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "_ = Make()?.HumSound;")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "_ = Make() is { HumSound: null };")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets;", "_ = Make() is { Audio.HumSound: null };")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "goto HumSound; HumSound:")]
+    [InlineData("using static Capsule.Generated.CapsuleAssets.Audio;", "[HumSound] void Local() { } Local();")]
+    public void ANameLookedUpAnotherWay_RecordsNothing(string usings, string statements)
+    {
+        string source = $$"""
+            {{usings}}
+
+            {{CapsuleAssetsStandIn.Source}}
+
+            namespace Game
+            {
+                using Capsule.Audio;
+                using Capsule.Scenes;
+
+                public sealed class Echo
+                {
+                    public Echo? Audio { get; set; }
+
+                    public AudioClip? HumSound { get; set; }
+
+                    public static void Play(AudioClip? HumSound)
+                    {
+                    }
+                }
+
+                public sealed record Tone(AudioClip? HumSound);
+
+                [System.AttributeUsage(System.AttributeTargets.Method)]
+                public sealed class HumSoundAttribute : System.Attribute;
+
+                public sealed class Avatar(EntitySpawn spawn) : Entity(spawn)
+                {
+                    private static void Use(AudioClip clip)
+                    {
+                    }
+
+                    private static Echo Make() => new();
+
+                    private void Sound()
+                    {
+                        {{statements}}
+                        Use(CapsuleAssets.Audio.ChimeSound);
+                    }
+                }
+            }
+            """;
+
+        Assert.Equal([Chime], Entries(source)["global::Game.Avatar"]);
+    }
+
+    // One method's local named Audio hides nothing in another method, which reads the tree's Audio.
+    [Fact]
+    public void ANameOneMemberDeclares_HidesNothingInAnother()
+    {
+        string source = $$"""
+            using static Capsule.Generated.CapsuleAssets;
+
+            {{CapsuleAssetsStandIn.Source}}
+
+            namespace Game
+            {
+                using Capsule.Audio;
+                using Capsule.Scenes;
+
+                public sealed class Avatar(EntitySpawn spawn) : Entity(spawn)
+                {
+                    private static int Count()
+                    {
+                        int Audio = 1;
+                        return Audio;
+                    }
+
+                    private AudioClip Sound => Audio.HumSound;
+                }
+            }
+            """;
+
+        Assert.Equal([Hum], Entries(source)["global::Game.Avatar"]);
+    }
+
+    // A class declared without braces reads in its base constructor's arguments, through a using its namespace
+    // declares.
+    [Fact]
+    public void AClassWithoutBraces_RecordsTheReadsOfItsBaseArguments()
+    {
+        string source = $$"""
+            {{CapsuleAssetsStandIn.Source}}
+
+            namespace Game
+            {
+                using Capsule.Assets;
+                using Capsule.Scenes;
+                using Pictures = CapsuleAssets.Textures;
+
+                public abstract class Lamp(EntitySpawn spawn, TextureHandle glow) : Entity(spawn)
+                {
+                    public TextureHandle Glow => glow;
+                }
+
+                public sealed class Torch(EntitySpawn spawn) : Lamp(spawn, Pictures.SouthTexture);
+            }
+            """;
+
+        Assert.Equal([South], Entries(source)["global::Game.Torch"]);
+    }
+
     [Fact]
     public void AReadInsideNameOf_RecordsNothing()
     {

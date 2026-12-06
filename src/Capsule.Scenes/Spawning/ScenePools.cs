@@ -8,6 +8,11 @@ namespace Capsule.Scenes;
 // A scene's shared entity pools and the preload collection that sizes them from what its hooks declare.
 internal sealed class ScenePools
 {
+    // The collection running on this thread. A hook can collect a scene inside it, and that collection holds
+    // the Collected marks until it ends and hands them back.
+    [ThreadStatic]
+    private static ScenePools? Running;
+
     private readonly Scene _scene;
 
     // The shared entity pools by entity type, and in the order built. Collecting a pool can declare
@@ -19,9 +24,10 @@ internal sealed class ScenePools
     // pool never shrinks, and holds the most any one collection declared.
     private readonly Dictionary<Type, PoolDeclarations> _declared = [];
 
-    // Every entity the running collection has reached. An entity reached twice, live in the scene and
-    // held by the pool that forwards it, declares once.
-    private readonly HashSet<Entity> _collected = [];
+    // Every entity the running collection has reached, each marked Collected until it ends. An entity reached
+    // twice, live in the scene and held by the pool that forwards it, declares once. A mark, not a set: an
+    // object's first hash code is serialized across the process, and a scene start reaches every pooled entity.
+    private readonly List<Entity> _collected = [];
 
     // For each shared pool, the pools whose entities declared it in the running collection.
     private readonly Dictionary<IEntityPool, HashSet<IEntityPool>> _grownBy = [];
@@ -29,6 +35,10 @@ internal sealed class ScenePools
     // The shared pool whose entity is declaring now, or null when the scene or an entity outside every
     // shared pool declares. Something a pooled entity forwards declares as that entity.
     private IEntityPool? _declaringPool;
+
+    // How many of this scene's collections are running on the thread. One that re-enters the scene keeps the
+    // reach of the one running, and a hook that collects its own scene finds itself already reached.
+    private int _collecting;
 
     // Whether a preload collection has run. The scene runs one as it starts when no host did.
     internal bool PreloadsCollected { get; private set; }
@@ -82,8 +92,19 @@ internal sealed class ScenePools
         }
     }
 
-    // Whether this is the running collection's first reach of entity.
-    internal bool FirstCollected(Entity entity) => _collected.Add(entity);
+    // Whether this is the running collection's first reach of entity. The mark names no scene, because only
+    // the collection running on the thread holds marks.
+    internal bool FirstCollected(Entity entity)
+    {
+        if (entity.Marked(Entity.StepMarks.Collected))
+        {
+            return false;
+        }
+
+        entity.Mark(Entity.StepMarks.Collected, true);
+        _collected.Add(entity);
+        return true;
+    }
 
     // Names the shared pool whose entity declares next, or keeps the current one for an entity outside
     // every shared pool. Returns the one it replaces for RestoreDeclaringPool.
@@ -105,7 +126,16 @@ internal sealed class ScenePools
             PreloadsCollected = true;
         }
 
-        assets.GatheringScene = _scene;
+        assets.BeginGathering(_scene);
+        ScenePools? outer = Running;
+        outer?.MarkCollected(false);
+        if (_collecting > 0)
+        {
+            MarkCollected(true);
+        }
+
+        _collecting++;
+        Running = this;
         try
         {
             assets.AddClassAssets(_scene);
@@ -143,14 +173,26 @@ internal sealed class ScenePools
         }
         finally
         {
-            assets.GatheringScene = null;
+            assets.EndGathering();
             _declared.Clear();
+            MarkCollected(false);
             _collected.Clear();
             _grownBy.Clear();
             _declaringPool = null;
+            _collecting--;
+            Running = outer;
+            outer?.MarkCollected(true);
         }
 
         return assets;
+    }
+
+    private void MarkCollected(bool on)
+    {
+        foreach (Entity entity in _collected)
+        {
+            entity.Mark(Entity.StepMarks.Collected, on);
+        }
     }
 
     // Whether pool is target or grew from target through the declarations recorded so far. The recursion

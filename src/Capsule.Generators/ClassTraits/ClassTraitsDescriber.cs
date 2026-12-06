@@ -16,11 +16,9 @@ internal static class ClassTraitsDescriber
     internal static bool MayHaveTraits(SyntaxNode node) =>
         node is ClassDeclarationSyntax { BaseList: not null } or ClassDeclarationSyntax { Identifier.ValueText: "Entity" };
 
-    internal static ClassTraitsModel? Describe(GeneratorSyntaxContext context, CancellationToken cancellation)
+    internal static ClassTraitsModel? Describe(INamedTypeSymbol type, Compilation compilation)
     {
-        Compilation compilation = context.SemanticModel.Compilation;
-        if (context.SemanticModel.GetDeclaredSymbol(context.Node, cancellation) is not INamedTypeSymbol type
-            || type.IsAbstract
+        if (type.IsAbstract
             || type.IsStatic
             || Root(type, compilation) is not { } root
             || Named(type) is not { } named)

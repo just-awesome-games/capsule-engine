@@ -137,7 +137,7 @@ internal static class EntityDescriber
                 : compilation.GetSemanticModel(syntax.SyntaxTree);
             foreach (ArgumentSyntax argument in arguments.Arguments)
             {
-                if (SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(argument.Expression).Type, spawnType))
+                if (SymbolEqualityComparer.Default.Equals(TypeOf(argument.Expression, constructor, model), spawnType))
                 {
                     return true;
                 }
@@ -146,6 +146,26 @@ internal static class EntityDescriber
 
         at = location;
         return false;
+    }
+
+    // A name in the initializer that one of the constructor's parameters takes is that parameter, and a with
+    // expression has its receiver's type. Both are read without binding. Binding an argument binds the whole
+    // constructor and runs its nullable analysis.
+    private static ITypeSymbol? TypeOf(ExpressionSyntax argument, IMethodSymbol constructor, SemanticModel model)
+    {
+        ExpressionSyntax passed = argument is WithExpressionSyntax rewritten ? rewritten.Expression : argument;
+        if (passed is IdentifierNameSyntax name)
+        {
+            foreach (IParameterSymbol parameter in constructor.Parameters)
+            {
+                if (parameter.Name == name.Identifier.ValueText)
+                {
+                    return parameter.Type;
+                }
+            }
+        }
+
+        return model.GetTypeInfo(argument).Type;
     }
 
     private static EntityModel Model(

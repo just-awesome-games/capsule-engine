@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
@@ -10,6 +12,9 @@ internal static partial class PropertySchema
     // Every class the compilation declares in source, which a member's subclasses are found among.
     private static readonly ConditionalWeakTable<Compilation, List<INamedTypeSymbol>> SourceClasses = new();
 
+    // Each class's subclasses, found once per compilation for every member that holds the class.
+    private static readonly ConditionalWeakTable<Compilation, ConcurrentDictionary<INamedTypeSymbol, ImmutableArray<INamedTypeSymbol>>> FoundSubclasses = new();
+
     // Describes the class and every subclass a type key can name, each once. The placeholder ends a cycle of
     // classes holding one another.
     private static void DescribeObject(INamedTypeSymbol type, Compilation compilation, Dictionary<string, ObjectModel> objects)
@@ -21,7 +26,7 @@ internal static partial class PropertySchema
         }
 
         objects[name] = default;
-        List<INamedTypeSymbol> subclasses = Subclasses(type, compilation);
+        ImmutableArray<INamedTypeSymbol> subclasses = Subclasses(type, compilation);
         objects[name] = new ObjectModel(
             name,
             type.ToDisplayString(),
@@ -40,20 +45,27 @@ internal static partial class PropertySchema
     }
 
     // Every class the game declares deriving from type that generated code can name, deepest first.
-    private static List<INamedTypeSymbol> Subclasses(INamedTypeSymbol type, Compilation compilation) =>
+    private static ImmutableArray<INamedTypeSymbol> Subclasses(INamedTypeSymbol type, Compilation compilation) =>
+        FoundSubclasses
+            .GetValue(compilation, static _ => new(SymbolEqualityComparer.Default))
+            .GetOrAdd(type, declared => FindSubclasses(declared, compilation));
+
+    private static ImmutableArray<INamedTypeSymbol> FindSubclasses(INamedTypeSymbol type, Compilation compilation) =>
         [.. SourceClasses.GetValue(compilation, static declaring => [.. Declared(declaring.Assembly.GlobalNamespace)])
             .Where(candidate => !candidate.IsGenericType && Named(candidate, compilation) && SymbolShape.Inherits(candidate, type))
             .OrderByDescending(candidate => SymbolShape.Depth(candidate, type))
             .ThenBy(static candidate => SymbolShape.QualifiedName(candidate), StringComparer.Ordinal)];
 
+    // A type is walked by its nested types alone. Its other members would each be built only to be passed over.
     private static IEnumerable<INamedTypeSymbol> Declared(INamespaceOrTypeSymbol container) =>
-        container.GetMembers().SelectMany(static member => member switch
-        {
-            INamespaceSymbol space => Declared(space),
-            INamedTypeSymbol { TypeKind: TypeKind.Class } type => Declared(type).Prepend(type),
-            INamedTypeSymbol type => Declared(type),
-            _ => [],
-        });
+        (container is INamespaceSymbol space ? space.GetMembers() : container.GetTypeMembers().CastArray<INamespaceOrTypeSymbol>())
+            .SelectMany(static member => member switch
+            {
+                INamespaceSymbol space => Declared(space),
+                INamedTypeSymbol { TypeKind: TypeKind.Class } type => Declared(type).Prepend(type),
+                INamedTypeSymbol type => Declared(type),
+                _ => [],
+            });
 
     // Only code can satisfy C#'s required. A class carrying it is filled in place and never constructed.
     private static ObjectConstruction Construction(INamedTypeSymbol type, Compilation compilation)

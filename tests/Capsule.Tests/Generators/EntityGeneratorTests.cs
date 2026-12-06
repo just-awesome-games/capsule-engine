@@ -72,15 +72,19 @@ public sealed class EntityGeneratorTests
 
     // The spawn carries the authored band and factor. A claiming constructor that does not hand it to a
     // base constructor drops them, and the build reports that constructor.
-    [Fact]
-    public void ASpawnConstructorThatDropsItsSpawn_FailsTheBuild()
+    [Theory]
+    [InlineData("spawn.Position")]
+    [InlineData("Origin")]
+    public void ASpawnConstructorThatDropsItsSpawn_FailsTheBuild(string argument)
     {
         string source = $$"""
             {{GeneratorHarness.Preamble}}
 
             public sealed class Player : Entity
             {
-                public Player(EntitySpawn spawn) : base(spawn.Position) { }
+                private static readonly Vector2 Origin = Vector2.Zero;
+
+                public Player(EntitySpawn spawn) : base({{argument}}) { }
             }
             """;
 
@@ -102,6 +106,7 @@ public sealed class EntityGeneratorTests
     [InlineData("public sealed class Player : Entity { public Player(EntitySpawn spawn) : base(spawn) { } }")]
     [InlineData("public sealed class Player : Entity { public Player(EntitySpawn spawn) : base(spawn with { Position = spawn.Position + Vector2.One }) { } }")]
     [InlineData("public sealed class Player : Entity { public Player(EntitySpawn spawn) : this(spawn, 3) { } private Player(EntitySpawn spawn, int hp) : base(spawn) { } }")]
+    [InlineData("public sealed class Player : Entity { public Player(EntitySpawn spawn) : base(Moved(spawn)) { } private static EntitySpawn Moved(EntitySpawn spawn) => spawn; }")]
     [InlineData("public abstract class Actor : Entity { protected Actor(EntitySpawn spawn) : base(spawn) { } } public sealed class Player : Actor { public Player(EntitySpawn spawn) : base(spawn) { } }")]
     public void ASpawnConstructorThatHandsItsSpawnOn_Claims(string source)
     {

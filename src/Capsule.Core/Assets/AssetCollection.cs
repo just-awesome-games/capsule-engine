@@ -22,6 +22,11 @@ public sealed class AssetCollection
     // unloaded assembly's entries go with it.
     private static readonly ConditionalWeakTable<Type, Action<AssetCollection>> ClassAssets = new();
 
+    // The classes whose code's assets the running gathering has added. A class's record never changes, and a
+    // second object of the class adds nothing. Held only while the scene gathers, as GatheringScene is, because a
+    // kept collection must hold no class alive.
+    private readonly HashSet<Type> _classes = [];
+
     private readonly List<TextureHandle> _textures = [];
     private readonly HashSet<TextureHandle> _textureSet = [];
     private readonly List<AudioClip> _clips = [];
@@ -36,7 +41,7 @@ public sealed class AssetCollection
     // The scene gathering this collection, which builds the shared entity pools declared into it. Typed as
     // object because scenes live above this assembly. Set only while the scene collects, because a host
     // keeps a scene's preloads past the scene's life.
-    internal object? GatheringScene { get; set; }
+    internal object? GatheringScene { get; private set; }
 
     /// <summary>
     /// Adds one texture unless it was already declared. A default handle is ignored, and so are the
@@ -171,10 +176,25 @@ public sealed class AssetCollection
         }
     }
 
-    // Adds what the code of the owner's class and each of its bases names. A collection runs this before each
-    // object's own hook.
+    // Starts a scene's gathering into this collection.
+    internal void BeginGathering(object scene) => GatheringScene = scene;
+
+    // Ends the gathering, and forgets the scene and the classes it added.
+    internal void EndGathering()
+    {
+        GatheringScene = null;
+        _classes.Clear();
+    }
+
+    // Adds what the code of the owner's class and each of its bases names, once per class while a scene gathers.
+    // A collection runs this before each object's own hook.
     internal void AddClassAssets(object owner)
     {
+        if (GatheringScene is not null && !_classes.Add(owner.GetType()))
+        {
+            return;
+        }
+
         for (Type? type = owner.GetType(); type is not null; type = type.BaseType)
         {
             Type key = type.IsConstructedGenericType ? type.GetGenericTypeDefinition() : type;

@@ -78,6 +78,56 @@ public sealed class ScenePoolTests : IDisposable
         Assert.Equal(2, scene.Pool<CycleB>().Capacity);
     }
 
+    // The first read fails after reaching the spark, and the second reaches both entities.
+    [Fact]
+    public void AFailedCollection_LeavesTheNextOneReachingEveryEntity()
+    {
+        Scene scene = new();
+        scene.Add(new Spark());
+        scene.Add(new FailsOnce());
+
+        Assert.Throws<InvalidOperationException>(() => scene.CollectPreloads());
+        AssetCollection preloads = scene.CollectPreloads();
+
+        Assert.True(preloads.Contains(SparkTexture));
+        Assert.True(preloads.Contains(ShotTexture));
+    }
+
+    // A hook between two reaches of one pooled shot collects another scene that forwards the same pool. That
+    // scene's shot declares its sparks, and the running collection still counts its own shot once.
+    [Fact]
+    public void ACollectionInsideAHook_ReachesWhatTheRunningOneReached_WhichStillDeclaresOnce()
+    {
+        EntityPool<SparkingShot> shots = new(() => new SparkingShot(), capacity: 1);
+        Scene inner = new();
+        inner.Add(new Forwarder(shots));
+        Scene outer = new();
+        outer.Add(new Forwarder(shots));
+        outer.Add(new Collector(inner));
+        outer.Add(new Forwarder(shots));
+
+        outer.CollectPreloads();
+
+        Assert.Equal(3, inner.Pool<Spark>().Capacity);
+        Assert.Equal(3, outer.Pool<Spark>().Capacity);
+    }
+
+    // One scene's collection re-enters it through the other scene's hook, and the lone scene's through its own.
+    // Each re-entry finds the collector the running collection reached, and the read ends.
+    [Fact]
+    public void ACollectionReenteringARunningScene_SkipsWhatThatSceneReached()
+    {
+        Scene first = new();
+        Scene second = new();
+        Scene lone = new();
+        first.Add(new Collector(second));
+        second.Add(new Collector(first));
+        lone.Add(new Collector(lone));
+
+        first.CollectPreloads();
+        lone.CollectPreloads();
+    }
+
     // Declares B before A. A grows B after the collection first walked B.
     private sealed class ChainScene : Scene
     {
@@ -118,6 +168,32 @@ public sealed class ScenePoolTests : IDisposable
     private sealed class Gun(int capacity) : Entity(Vector2.Zero)
     {
         protected internal override void CollectAssets(AssetCollection assets) => assets.Pool<Shot>(capacity);
+    }
+
+    private sealed class FailsOnce() : Entity(Vector2.Zero)
+    {
+        private bool _failed;
+
+        protected internal override void CollectAssets(AssetCollection assets)
+        {
+            if (!_failed)
+            {
+                _failed = true;
+                throw new InvalidOperationException("The first collection fails here.");
+            }
+
+            assets.Add(ShotTexture);
+        }
+    }
+
+    private sealed class Forwarder(EntityPool<SparkingShot> shots) : Entity(Vector2.Zero)
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => shots.CollectAssets(assets);
+    }
+
+    private sealed class Collector(Scene other) : Entity(Vector2.Zero)
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => other.CollectPreloads();
     }
 
     // Holds its own pool of shots that each burst into sparks from the scene's pool.

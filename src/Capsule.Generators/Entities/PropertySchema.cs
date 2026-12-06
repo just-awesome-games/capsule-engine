@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
 namespace Capsule.Generators;
@@ -15,6 +17,9 @@ internal static partial class PropertySchema
         Scene,
         Object,
     }
+
+    // Each class's members as FaultOf finds them, found once per compilation for all the [Authorable] members it declares.
+    private static readonly ConditionalWeakTable<Compilation, ConcurrentDictionary<INamedTypeSymbol, EquatableArray<PropertyModel>>> Checked = new();
 
     /// <summary>Whether a member of <paramref name="type"/> names another entry: an entity class or any interface.</summary>
     internal static bool IsReference(ITypeSymbol type, Compilation compilation) =>
@@ -97,7 +102,10 @@ internal static partial class PropertySchema
     internal static AuthorableFault? FaultOf(ISymbol member, Compilation compilation)
     {
         DeclaredAt at = DeclaredAt.From(member.Locations.FirstOrDefault() ?? Location.None);
-        PropertyModel model = Of(member.ContainingType, compilation).Items.FirstOrDefault(property => property.At == at);
+        PropertyModel model = Checked
+            .GetValue(compilation, static _ => new(SymbolEqualityComparer.Default))
+            .GetOrAdd(member.ContainingType, type => Of(type, compilation))
+            .Items.FirstOrDefault(property => property.At == at);
         string name = $"{member.ContainingType.ToDisplayString()}.{member.Name}";
 
         return model.Refusal is not null || model.Clash is not null

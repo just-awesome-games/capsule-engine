@@ -34,7 +34,9 @@ public sealed class RegistryGenerator : IIncrementalGenerator
             .Select(static (configured, _) => configured.IsLogicAssembly ? TypeNaming.RegistryProviderName(configured.AssemblyName) : null);
         IncrementalValueProvider<string> rootNamespace = RootNamespace(context);
 
-        // What the game declares. Syntax-backed models come from one pass over every type declaration.
+        // What the game declares. Syntax-backed models come from one pass over every type declaration: what each scene,
+        // entity and component class reads from CapsuleAssets in its own code, what the engine reads from each entity and
+        // component class in every project whatever its role, and each positional record's [Authorable] properties.
         IncrementalValuesProvider<RegistryCandidate> candidates = context.SyntaxProvider
             .CreateSyntaxProvider(static (node, _) => MayBeRegistered(node), static (syntax, cancellation) => Describe(syntax, cancellation))
             .Where(static candidate => !candidate.IsEmpty);
@@ -53,20 +55,10 @@ public sealed class RegistryGenerator : IIncrementalGenerator
         IncrementalValueProvider<EquatableArray<SceneDocumentModel>> documents = Collected(Marked(
             context, MetadataNames.SceneDocumentKeyAttribute, static marked => SceneDescriber.DescribeDocument(marked)));
 
-        // What each scene, entity and component class reads from CapsuleAssets in its own code. Its own pass, because
-        // a partial part with no base list or attribute reads too.
-        IncrementalValueProvider<PreloadPlan> preloadPlan = Collected(context.SyntaxProvider
-                .CreateSyntaxProvider(static (node, _) => PreloadDescriber.MayRead(node), PreloadDescriber.Describe)
-                .Where(static model => model is not null)
-                .Select(static (model, _) => model!.Value))
+        IncrementalValueProvider<PreloadPlan> preloadPlan = Collected(candidates, static candidate => candidate.Preload)
             .Select(static (models, _) => PreloadResolver.Resolve(models))
             .WithTrackingName("PreloadPlan");
-
-        // What the engine reads from each entity and component class, in every project whatever its role.
-        IncrementalValueProvider<EquatableArray<ClassTraitsModel>> classTraits = Collected(context.SyntaxProvider
-                .CreateSyntaxProvider(static (node, _) => ClassTraitsDescriber.MayHaveTraits(node), ClassTraitsDescriber.Describe)
-                .Where(static model => model is not null)
-                .Select(static (model, _) => model!.Value))
+        IncrementalValueProvider<EquatableArray<ClassTraitsModel>> classTraits = Collected(candidates, static candidate => candidate.Traits)
             .WithTrackingName("ClassTraits");
         IncrementalValueProvider<string> assemblyName = project.Select(static (configured, _) => configured.AssemblyName);
 
@@ -78,10 +70,8 @@ public sealed class RegistryGenerator : IIncrementalGenerator
                 static (marked, _) => AuthorableCheck.Describe(marked))
             .Where(static fault => fault is not null)
             .Select(static (fault, _) => fault!.Value);
-        IncrementalValuesProvider<AuthorableFault> recordAuthorableFaults = context.SyntaxProvider
-            .CreateSyntaxProvider(static (node, _) => AuthorableCheck.MayMarkRecordProperty(node), AuthorableCheck.DescribeRecordParameter)
-            .Where(static fault => fault is not null)
-            .Select(static (fault, _) => fault!.Value);
+        IncrementalValuesProvider<AuthorableFault> recordAuthorableFaults = candidates
+            .SelectMany(static (candidate, _) => candidate.RecordFaults.Items);
         IncrementalValueProvider<EquatableArray<string>> writableAuthorableFields = Collected(context.SyntaxProvider
             .ForAttributeWithMetadataName(
                 MetadataNames.AuthorableAttribute,
@@ -134,12 +124,19 @@ public sealed class RegistryGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(project, RoleCheck.Report);
     }
 
-    // Syntax only. This runs on every type declaration at every keystroke, and a semantic lookup
-    // here would be paid each time. One pass describes every domain for the same reason: a pass per
-    // domain would pay this filter and the symbol binding once for each.
+    // Syntax only. This runs on every node at every keystroke, and a semantic lookup here would be paid
+    // each time. One pass describes every domain for the same reason: a pass per domain would walk
+    // every tree and bind the declaration once for each.
     private static bool MayBeRegistered(SyntaxNode node) =>
         node is TypeDeclarationSyntax declaration
-        && (declaration.BaseList is not null || declaration.AttributeLists.Count > 0);
+        && (Registers(declaration)
+            || PreloadDescriber.MayRead(declaration)
+            || ClassTraitsDescriber.MayHaveTraits(declaration)
+            || AuthorableCheck.MayMarkRecordProperty(declaration));
+
+    // Whether the declaration may be an entity, a scene, an input driver or a scene payload.
+    private static bool Registers(TypeDeclarationSyntax declaration) =>
+        declaration.BaseList is not null || declaration.AttributeLists.Count > 0;
 
     private static RegistryCandidate Describe(GeneratorSyntaxContext context, CancellationToken cancellation)
     {
@@ -149,13 +146,21 @@ public sealed class RegistryGenerator : IIncrementalGenerator
             return default;
         }
 
-        Compilation compilation = context.SemanticModel.Compilation;
+        SemanticModel semantic = context.SemanticModel;
+        Compilation compilation = semantic.Compilation;
+        bool registers = Registers(declaration);
 
+        // Each domain reads only the declarations its own filter passes.
         return new RegistryCandidate(
-            EntityDescriber.Describe(type, declaration, context.SemanticModel),
-            SceneDescriber.Describe(type, declaration, compilation),
-            NamedClassDescriber.Describe(type, declaration, compilation, NamedRegistry.InputDrivers),
-            NamedClassDescriber.Describe(type, declaration, compilation, NamedRegistry.ScenePayloads));
+            registers ? EntityDescriber.Describe(type, declaration, semantic) : null,
+            registers ? SceneDescriber.Describe(type, declaration, compilation) : null,
+            registers ? NamedClassDescriber.Describe(type, declaration, compilation, NamedRegistry.InputDrivers) : null,
+            registers ? NamedClassDescriber.Describe(type, declaration, compilation, NamedRegistry.ScenePayloads) : null,
+            PreloadDescriber.MayRead(declaration)
+                ? PreloadDescriber.Describe(type, (ClassDeclarationSyntax)declaration, semantic, cancellation)
+                : null,
+            ClassTraitsDescriber.MayHaveTraits(declaration) ? ClassTraitsDescriber.Describe(type, compilation) : null,
+            AuthorableCheck.DescribeRecord(declaration, type, compilation));
     }
 
     // Keys are measured against the declared root namespace, or the assembly name when the project
