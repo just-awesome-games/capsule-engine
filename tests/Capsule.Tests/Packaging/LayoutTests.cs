@@ -15,7 +15,7 @@ public sealed class LayoutTests
 
         foreach (string path in new[] { "src", "samples", "tests" }.SelectMany(folder => ProseTests.Files(Path.Combine(root, folder))))
         {
-            if (!path.EndsWith(".cs", StringComparison.Ordinal) || ProseTests.Vendored(path, root))
+            if (!path.EndsWith(".cs", StringComparison.Ordinal))
             {
                 continue;
             }

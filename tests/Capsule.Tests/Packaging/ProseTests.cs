@@ -31,7 +31,7 @@ public sealed partial class ProseTests
 
     [Fact]
     public void NoAuthoredLine_CarriesAnEmDashOrAConsequenceChain() =>
-        Scan(Folders, Pages, (path, _) => DashesAndChains(path), $"Capsule's prose takes no em-dash and no \"X{Chain} Y\" consequence chain. Rewrite each of these lines as plain sentences");
+        Scan(Folders, Pages, DashesAndChains, $"Capsule's prose takes no em-dash and no \"X{Chain} Y\" consequence chain. Rewrite each of these lines as plain sentences");
 
     // Prose is a comment outside a code example, or a page's line outside code.
     [Fact]
@@ -42,23 +42,23 @@ public sealed partial class ProseTests
     // either, and belongs in remarks or returns.
     [Fact]
     public void NoSummary_RunsPastTwoSentences() =>
-        Scan(["src", "samples", "tests"], [], (path, _) => LongSummaries(path), "These summaries run past two sentences, which AGENTS.md allows only for a unit, owner or lifetime fact. Keep one sentence and move the rest to remarks or returns");
+        Scan(["src", "samples", "tests"], [], LongSummaries, "These summaries run past two sentences, which AGENTS.md allows only for a unit, owner or lifetime fact. Keep one sentence and move the rest to remarks or returns");
 
     // A tool that writes an escape's character instead of its spelling leaves a control character, which
     // compiles and turns the file binary to search tools, which then skip it whole.
     [Fact]
     public void NoAuthoredLine_CarriesAControlCharacter() =>
-        Scan(Folders, Pages, (path, _) => ControlCharacters(path), "These lines carry a control character, which makes search tools skip the file. Spell the character as its escape");
+        Scan(Folders, Pages, ControlCharacters, "These lines carry a control character, which makes search tools skip the file. Spell the character as its escape");
 
     // Fails naming every line flagged across the folders' files and the root pages.
-    private static void Scan(string[] folders, string[] pages, Func<string, string, IEnumerable<int>> flagged, string rule)
+    private static void Scan(string[] folders, string[] pages, Func<string, IEnumerable<int>> flagged, string rule)
     {
         string root = RepositoryRoot();
         string[] broken =
         [
             .. folders.SelectMany(folder => Files(Path.Combine(root, folder)))
                 .Concat(pages.Select(page => Path.Combine(root, page)))
-                .SelectMany(path => flagged(path, root).Select(number => $"{Path.GetRelativePath(root, path)}:{number}")),
+                .SelectMany(path => flagged(path).Select(number => $"{Path.GetRelativePath(root, path)}:{number}")),
         ];
 
         Assert.True(broken.Length == 0, $"{rule}:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
@@ -99,10 +99,10 @@ public sealed partial class ProseTests
         }
     }
 
-    private static IEnumerable<int> JoinedClauses(string path, string root)
+    private static IEnumerable<int> JoinedClauses(string path)
     {
         bool markdown = path.EndsWith(".md", StringComparison.Ordinal);
-        if (!markdown && (!path.EndsWith(".cs", StringComparison.Ordinal) || Vendored(path, root)))
+        if (!markdown && !path.EndsWith(".cs", StringComparison.Ordinal))
         {
             yield break;
         }
@@ -203,21 +203,6 @@ public sealed partial class ProseTests
     // A sentence's end followed by the next sentence's start, a capital or a tag.
     [GeneratedRegex(@"[.!?]\s+(?=[A-Z<(])")]
     private static partial Regex SentenceEnd();
-
-    // Code kept as its upstream wrote it sits under an .editorconfig declaring generated_code.
-    internal static bool Vendored(string path, string root)
-    {
-        for (string? folder = Path.GetDirectoryName(path); folder is not null && folder.Length > root.Length; folder = Path.GetDirectoryName(folder))
-        {
-            string config = Path.Combine(folder, ".editorconfig");
-            if (File.Exists(config) && File.ReadAllText(config).Contains("generated_code = true", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // A Skipped folder is pruned at any depth below the scanned one.
     internal static IEnumerable<string> Files(string folder) =>

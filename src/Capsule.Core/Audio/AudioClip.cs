@@ -19,7 +19,7 @@ namespace Capsule.Audio;
 /// The source's extension, leading dot included, either <c>.wav</c> or <c>.ogg</c>. The host decodes a
 /// <c>.wav</c> clip, or a <c>.ogg</c> clip of 3 seconds or less, whole when it loads and holds it
 /// resident for every scene that uses it. It decodes a longer <c>.ogg</c> clip on its background worker
-/// as it plays.
+/// as it plays, from the file the scene loaded when the scene preloads the clip.
 /// </param>
 /// <param name="DurationSeconds">
 /// Seconds the clip runs at unit pitch, measured at build time. Playback state is derived from it and
@@ -40,8 +40,8 @@ public readonly record struct AudioClip(
     // The extension a .wav source of integer samples ships under.
     internal const string Flac = ".flac";
 
-    // The longest .ogg held resident. A one-shot effect is shorter and would pay a decoder's setup on
-    // every play. Music and ambience run longer and play rarely.
+    // The longest .ogg held resident. A one-shot effect is shorter and plays from memory at once, where a
+    // streamed voice waits for the worker's first samples. Music and ambience run longer and play rarely.
     internal const double ResidentVorbisSeconds = 3.0;
 
     // Whether the source is a float WAV, the one form that ships as authored though it is a .wav.

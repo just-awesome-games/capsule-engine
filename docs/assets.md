@@ -68,6 +68,11 @@ A `.wav` of 8-, 16-, 24- or 32-bit integer samples ships as FLAC, `Audio/click.w
 clip loads. A `.wav` of float samples, which FLAC cannot carry, ships as authored. The clip keeps its
 `.wav` name in code and in scene documents.
 
+An `.ogg` ships as authored. The build decodes it whole with the decoder the host runs, checking every
+page's checksum, and its duration is the samples it decodes to. A file the host would refuse fails the
+build: more than one logical stream, more than two channels, a lost or damaged page, or floor type 0,
+which no encoder has written since 2002.
+
 ## Fonts
 
 A font is baked at one size from a TrueType or OpenType face, named by a `<name>.font.json`:

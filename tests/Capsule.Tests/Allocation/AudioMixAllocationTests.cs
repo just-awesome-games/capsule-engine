@@ -93,7 +93,7 @@ public sealed class AudioMixAllocationTests
         AudioRing<MixCommand> commands = new(AudioPlayer.CommandCapacity);
         AudioRing<VoiceEnded> ended = new(AudioPlayer.EndedCapacity);
         using AudioStreamer streamer = new();
-        using SoundStore store = new(static clip => new PcmAudio(new short[8000], 1, 8000), _ => source);
+        using SoundStore store = new(static clip => new PcmAudio(new short[8000], 1, 8000), _ => new StreamedClip(_ => source));
         AudioPlayer player = new(store, streamer, commands, ended);
         VoiceMixer mixer = new(commands, ended);
         float[] block = new float[VoiceMixer.BlockFrames * VoiceMixer.Channels];
@@ -101,6 +101,7 @@ public sealed class AudioMixAllocationTests
 
         AssetCollection preloads = new();
         preloads.Add(Step);
+        preloads.Add(music);
         store.ChangeScene(preloads);
 
         AudioCommand[] resident =

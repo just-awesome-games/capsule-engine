@@ -1,6 +1,6 @@
 using Capsule.Audio;
 using Capsule.Runtime.Audio;
-using Capsule.Runtime.Audio.Vorbis;
+using Capsule.Tests.Audio;
 
 namespace Capsule.Tests.Allocation;
 
@@ -10,61 +10,48 @@ public sealed class VorbisAllocationTests
     // reads up to its ring's third of a second in one pass.
     private const double BufferSeconds = 0.25;
 
-    // At least twelve seconds measured, past three full loop wraps.
-    private const double MeasuredSeconds = 12.0;
+    // Twelve seconds a play, through eleven wraps of its one-second region.
+    private const int Buffers = 48;
 
-    // The decoder allocates nothing per packet, per page or per loop wrap once warm. The reader
-    // discovers each Ogg page on its first visit, and the page after the first wrap is a first visit
-    // to its known-page cache. The warm-up is two full passes plus a buffer, which covers both. A clip
-    // of five pages stays in the known-page cache, and one of 31 cycles every cache slot through pages
-    // of uneven size. The frame count is each fixture's length, which the reader does not expose.
+    // A clip loaded the way a scene loads it holds a decoder ready. Its first play opens that decoder,
+    // reads through loop wraps that each seek back to the region's start, seeks once more and returns
+    // it, allocating nothing. A clip of five pages and one of 31 pages of uneven size behave alike. A
+    // play of another clip first settles the runtime's compiled code.
     [Theory]
-    [InlineData("loop.ogg", 176_400)]
-    [InlineData("many-pages.ogg", 88_200)]
-    public void AVoicePlayingALoopingClip_AllocatesNothingOncePastWarmup(string fixture, int frameCount)
+    [InlineData("loop.ogg")]
+    [InlineData("many-pages.ogg")]
+    public void TheFirstPlayOfAClipLoadedWithItsScene_AllocatesNothing(string fixture)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "Audio/Fixtures", fixture);
-
-        using VorbisReader reader = new(File.OpenRead(path));
-        VorbisPcmSource source = new(reader);
-
-        int samplesPerBuffer = source.Channels * (int)(source.SampleRate * BufferSeconds);
-        float[] scratch = new float[samplesPerBuffer];
-
+        VorbisClip warm = VorbisFixtures.Load(VorbisFixtures.Read(fixture));
         LoopedPcmReader loop = new();
-        loop.Arm(source, AudioLoopRegion.None, loop: true, startFrame: 0);
+        float[] scratch = new float[warm.Channels * (int)(warm.SampleRate * BufferSeconds)];
+        Play(warm.Open(), warm.Frames, loop, scratch);
+        Play(warm.Open(), warm.Frames, loop, scratch);
 
-        long framesPerSecond = source.SampleRate;
-        long warmupFrames = (2L * frameCount) + samplesPerBuffer / source.Channels;
-        long measuredFrames = (long)(framesPerSecond * MeasuredSeconds);
-
-        ReadFrames(loop, scratch, source.Channels, frameCount, warmupFrames);
-
+        AudioClip clip = new(fixture, ".ogg", warm.Frames / (double)warm.SampleRate);
+        StreamedClip loaded = AudioFiles.LoadStreamed(new VorbisFixtures.FixturePlatform(fixture), clip);
         long before = StepMeasurement.Start();
-
-        int wraps = ReadFrames(loop, scratch, source.Channels, frameCount, measuredFrames);
+        int last = Play(loaded.Open(clip), warm.Frames, loop, scratch);
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.True(wraps >= 3);
+        Assert.Equal(warm.Channels, last);
     }
 
-    // Reads at least frames frames (rounded up to whatever the last buffer fills), returning how many
-    // times the source of frameCount frames wrapped back to its start.
-    private static int ReadFrames(LoopedPcmReader loop, float[] scratch, int channels, int frameCount, long frames)
+    // Returns what the read after the last seek returned, the one frame left. The loop never ends, and
+    // an assertion inside the measured play would be what allocates.
+    private static int Play(IPcmSource source, long frames, LoopedPcmReader loop, float[] scratch)
     {
-        long framesRead = 0;
-        int wraps = 0;
-
-        while (framesRead < frames)
+        using (source)
         {
-            int written = loop.Read(scratch);
-            Assert.True(written > 0);
+            loop.Arm(source, new AudioLoopRegion(0.5, 1.5), loop: true, startFrame: source.SampleRate / 10);
+            for (int i = 0; i < Buffers; i++)
+            {
+                loop.Read(scratch);
+            }
 
-            long before = framesRead;
-            framesRead += written / channels;
-            wraps += (int)(framesRead / frameCount) - (int)(before / frameCount);
+            source.SeekTo(frames - 1);
+
+            return source.Read(scratch);
         }
-
-        return wraps;
     }
 }

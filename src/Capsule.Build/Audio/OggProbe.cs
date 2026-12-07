@@ -1,166 +1,76 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using Capsule.Audio;
 using static Capsule.Build.Audio.AudioProbe;
 
 namespace Capsule.Build.Audio;
 
-/// <summary>Measures an Ogg Vorbis source: its length from the last granule position and its loop from the comment header's tags.</summary>
+/// <summary>Measures an Ogg Vorbis source by decoding it whole, and reads its loop from the comment header's tags.</summary>
 internal static class OggProbe
 {
-    // The fixed bytes of a page header, before its segment table.
-    private const int PageHeader = 27;
-
-    // The most segments a page holds, and the length of a segment that continues its packet.
-    private const int Continued = 255;
-
-    // Ogg: a 27-byte page header, a segment table, then the segments' payload. The rate comes from
-    // the Vorbis identification header the first page opens with, the frame count from the last
-    // page's granule position, and the loop tags from the comment header behind it. Page CRCs are
-    // not verified. The container is an encoder's output on the build host.
+    // The decoder the host runs loads the file with every page checksum and granule position checked,
+    // then decodes every packet. A file the host would refuse, or play with a gap, fails the build
+    // instead of its first play.
     internal static Measurement Measure(FileStream stream)
     {
-        Span<byte> segments = stackalloc byte[Continued];
+        byte[] file = new byte[stream.Length];
+        stream.ReadExactly(file);
 
-        uint serial = 0;
-        uint rate = 0;
-        long frames = -1;
-
-        // Where the comment header begins. The spec puts the identification packet alone on the
-        // first page. The next page of the same stream opens the comment header. -1 until seen.
-        long comments = -1;
-        long header = stream.Position;
-
-        while (TryReadPage(stream, segments, out Page page))
+        VorbisClip clip;
+        try
         {
-            long body = stream.Position;
-
-            if (body + page.Payload > stream.Length)
-            {
-                throw new FormatException("ends inside an Ogg page. The file is truncated. Export it again.");
-            }
-
-            // The rate is zero until the first page opens the stream, and never zero after it.
-            if (rate == 0)
-            {
-                serial = page.Serial;
-                rate = IdentificationRate(stream, page.Payload);
-            }
-            else if (page.Serial == serial && comments < 0)
-            {
-                comments = header;
-            }
-
-            // A granule of -1 says no packet finished on this page. A foreign serial belongs to
-            // another logical stream multiplexed into the same file.
-            if (page.Serial == serial && page.Granule >= 0)
-            {
-                frames = page.Granule;
-            }
-
-            stream.Seek(body + page.Payload, SeekOrigin.Begin);
-            header = stream.Position;
+            clip = VorbisClip.Load(file, file.Length, verify: true);
+            DecodeWhole(clip);
+        }
+        catch (InvalidDataException failure)
+        {
+            throw new FormatException(failure.Message, failure);
         }
 
-        if (rate == 0)
-        {
-            throw new FormatException("holds no Ogg page. Export it as Ogg Vorbis.");
-        }
+        (long? start, long? length, long? end) = LoopTags(clip.Comments);
 
-        if (frames < 0)
-        {
-            throw new FormatException("carries no Ogg granule position, and its length cannot be measured. Export it again.");
-        }
-
-        (long? start, long? length, long? end) = comments < 0 ? default : LoopTags(stream, serial, comments);
-
-        // LOOPSTART with LOOPLENGTH is the common pair. LOOPSTART with LOOPEND is the same
-        // authoring spelt the other way, and LOOPSTART alone loops the rest of the file.
+        // LOOPSTART with LOOPLENGTH is the common pair. LOOPSTART with LOOPEND is the same authoring
+        // spelt the other way, and LOOPSTART alone loops the rest of the file.
         long? region = start is null ? null
             : length is { } run ? start + run
-            : end ?? frames;
+            : end ?? clip.Frames;
 
-        return new Measurement(frames / (double)rate, Region(start, region, frames, rate));
+        uint rate = (uint)clip.SampleRate;
+
+        return new Measurement(clip.Frames / (double)rate, Region(start, region, clip.Frames, rate));
     }
 
-    // Reads one page's header and segment table and leaves the stream at its payload. False only at
-    // a clean end of file.
-    private static bool TryReadPage(Stream stream, Span<byte> segments, out Page page)
+    private static void DecodeWhole(VorbisClip clip)
     {
-        Span<byte> header = stackalloc byte[PageHeader];
-        if (!TryRead(stream, header))
+        using VorbisDecoder decoder = clip.Open();
+        float[] block = new float[clip.LongBlock * clip.Channels];
+        long decoded = 0;
+        for (int read; (read = decoder.Read(block)) > 0;)
         {
-            page = default;
-            return false;
+            decoded += read;
         }
 
-        if (!header[..4].SequenceEqual("OggS"u8))
+        if (decoded != clip.Frames * clip.Channels)
         {
-            throw new FormatException("is no Ogg stream, or carries a page Capsule could not find the start of. Export it as Ogg Vorbis.");
+            throw new InvalidDataException($"decodes {decoded / clip.Channels} of its {clip.Frames} frames. Export it again.");
         }
-
-        if (header[4] != 0)
-        {
-            throw new FormatException($"carries an Ogg page of version {Number(header[4])}. Only version 0 is defined. Export it as Ogg Vorbis.");
-        }
-
-        int count = header[26];
-        AudioProbe.Read(stream, segments[..count]);
-
-        int payload = 0;
-        for (int i = 0; i < count; i++)
-        {
-            payload += segments[i];
-        }
-
-        page = new Page(
-            BinaryPrimitives.ReadInt64LittleEndian(header[6..14]),
-            BinaryPrimitives.ReadUInt32LittleEndian(header[14..18]),
-            count,
-            payload);
-
-        return true;
     }
 
-    // Reads the loop tags out of the Vorbis comment header, walking the packet across however many
-    // pages carry it. Each comment's length is read, and a value too long to be a loop tag is
-    // stepped over in the file. A large METADATA_BLOCK_PICTURE neither hides a tag behind it nor is
-    // held in memory. A packet the file does not finish is refused as a malformed container.
-    private static (long? Start, long? Length, long? End) LoopTags(FileStream stream, uint serial, long page)
+    // The comment header: its type and signature, a length-prefixed vendor string, a comment count,
+    // then one length-prefixed "NAME=value" per comment.
+    private static (long? Start, long? Length, long? End) LoopTags(ReadOnlySpan<byte> header)
     {
         long? start = null;
         long? length = null;
         long? end = null;
 
-        OggPacket packet = new(stream, serial, page);
+        ReadOnlySpan<byte> rest = header[7..];
+        Take(ref rest, Length(ref rest));
 
-        Span<byte> opening = stackalloc byte[7];
-        packet.Read(opening);
-
-        if (opening[0] != 3 || !opening[1..].SequenceEqual("vorbis"u8))
+        for (uint count = Length(ref rest); count > 0; count--)
         {
-            throw new FormatException(
-                "follows its Vorbis identification header with no comment header. Capsule reads Ogg Vorbis. Export it as Ogg Vorbis.");
-        }
-
-        packet.Skip(packet.ReadLength());
-
-        uint count = packet.ReadLength();
-
-        // A loop tag is a name, '=' and a decimal sample count, which this buffer holds with room to
-        // spare. A longer comment is stepped over from its prefix alone. A value that does not fit
-        // here is not a whole number of samples.
-        Span<byte> held = stackalloc byte[96];
-
-        for (uint i = 0; i < count; i++)
-        {
-            uint size = packet.ReadLength();
-            int read = (int)Math.Min(size, (uint)held.Length);
-
-            Span<byte> comment = held[..read];
-            packet.Read(comment);
-            packet.Skip(size - (uint)read);
-
+            ReadOnlySpan<byte> comment = Take(ref rest, Length(ref rest));
             int separator = comment.IndexOf((byte)'=');
             if (separator < 0)
             {
@@ -188,6 +98,21 @@ internal static class OggProbe
         return (start, length, end);
     }
 
+    private static uint Length(ref ReadOnlySpan<byte> rest) => BinaryPrimitives.ReadUInt32LittleEndian(Take(ref rest, sizeof(uint)));
+
+    private static ReadOnlySpan<byte> Take(ref ReadOnlySpan<byte> rest, uint bytes)
+    {
+        if (bytes > (uint)rest.Length)
+        {
+            throw new FormatException("ends its Vorbis comment header before the comments it declares. The packet is truncated. Export it again.");
+        }
+
+        ReadOnlySpan<byte> taken = rest[..(int)bytes];
+        rest = rest[(int)bytes..];
+
+        return taken;
+    }
+
     private static long Samples(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {
         string text = Encoding.UTF8.GetString(value);
@@ -199,133 +124,5 @@ internal static class OggProbe
         }
 
         return samples;
-    }
-
-    private static uint IdentificationRate(FileStream stream, int payload)
-    {
-        Span<byte> identification = stackalloc byte[16];
-
-        if (payload < identification.Length)
-        {
-            throw new FormatException("opens with a page too short to hold a Vorbis identification header. Export it as Ogg Vorbis.");
-        }
-
-        AudioProbe.Read(stream, identification);
-
-        if (identification[0] != 1 || !identification[1..7].SequenceEqual("vorbis"u8))
-        {
-            throw new FormatException("opens with no Vorbis identification header. Capsule reads Ogg Vorbis. Export it as Ogg Vorbis.");
-        }
-
-        RequireMonoOrStereo(identification[11]);
-
-        uint rate = BinaryPrimitives.ReadUInt32LittleEndian(identification[12..]);
-        if (rate == 0)
-        {
-            throw new FormatException("declares a Vorbis sample rate of zero. Export it again at the rate it plays at.");
-        }
-
-        return rate;
-    }
-
-    private readonly record struct Page(long Granule, uint Serial, int Segments, int Payload);
-
-    // One Ogg packet read in order across however many pages carry it. A value inside it can be
-    // stepped over in the file instead of buffered. Holds one page's segment table and nothing else,
-    // whatever the packet's length. A page of a foreign serial belongs to another logical stream
-    // multiplexed into the file and is skipped, and the packet continues past it.
-    private sealed class OggPacket(FileStream stream, uint serial, long page)
-    {
-        private readonly byte[] _segments = new byte[Continued];
-
-        // Where the packet's next page begins.
-        private long _page = page;
-
-        private int _count;
-        private int _index;
-        private int _remaining;
-        private bool _closing;
-
-        internal void Read(Span<byte> buffer)
-        {
-            while (!buffer.IsEmpty)
-            {
-                int run = Math.Min(buffer.Length, Enter());
-                AudioProbe.Read(stream, buffer[..run]);
-                buffer = buffer[run..];
-                _remaining -= run;
-            }
-        }
-
-        internal void Skip(uint bytes)
-        {
-            while (bytes > 0)
-            {
-                int run = (int)Math.Min(bytes, (uint)Enter());
-                stream.Seek(run, SeekOrigin.Current);
-                bytes -= (uint)run;
-                _remaining -= run;
-            }
-        }
-
-        internal uint ReadLength()
-        {
-            Span<byte> length = stackalloc byte[sizeof(uint)];
-            Read(length);
-
-            return BinaryPrimitives.ReadUInt32LittleEndian(length);
-        }
-
-        // Bytes of the packet readable at the stream's position, entering the next segment and the
-        // next page as the current one runs out. A closed packet ends what may be read even when the
-        // page holds further segments, because those belong to the next packet. A segment shorter
-        // than the maximum closes it.
-        private int Enter()
-        {
-            while (_remaining == 0)
-            {
-                if (_closing)
-                {
-                    throw new FormatException(
-                        "ends its Vorbis comment header before the comments it declares. The packet is truncated. Export it again.");
-                }
-
-                if (_index == _count)
-                {
-                    OpenPage();
-
-                    continue;
-                }
-
-                _remaining = _segments[_index++];
-                _closing = _remaining < Continued;
-            }
-
-            return _remaining;
-        }
-
-        private void OpenPage()
-        {
-            while (true)
-            {
-                stream.Seek(_page, SeekOrigin.Begin);
-
-                if (!TryReadPage(stream, _segments, out Page header))
-                {
-                    throw new FormatException(
-                        "ends before the page continuing its Vorbis comment header. The file is truncated. Export it again.");
-                }
-
-                _page = stream.Position + header.Payload;
-
-                if (header.Serial == serial)
-                {
-                    _count = header.Segments;
-                    _index = 0;
-
-                    return;
-                }
-            }
-        }
     }
 }

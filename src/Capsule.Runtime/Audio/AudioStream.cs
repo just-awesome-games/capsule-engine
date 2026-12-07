@@ -143,11 +143,12 @@ internal sealed class AudioStream
 
     // Called on the worker once this stream is retiring, and on the streamer's teardown after the
     // worker has been joined. The reader is emptied and not dropped. A stream in the pool holds no
-    // file handle.
+    // file handle, and no opener that would keep its clip's file loaded.
     internal void CloseSource()
     {
         _source?.Dispose();
         _source = null;
+        _open = null!;
         _reader.Clear();
     }
 

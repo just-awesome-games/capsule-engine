@@ -166,7 +166,9 @@ every load.
 
 A short sound effect is a `.wav`. It ships as lossless FLAC ([`assets.md`](assets.md#audio)), is decoded
 when it loads, and is held resident for every scene that uses it. Music and long ambience are `.ogg`,
-opened and decoded on a background worker as they play. A streamed voice waits silently for its first
-samples, which keeps the file's decoder setup off the frame that starts it. An `.ogg` of 3 seconds or
-less is held resident like a `.wav` and pays no decoder setup per play. A looping voice whose clip
-carries a loop region repeats the region gaplessly in either format.
+decoded on a background worker as they play. A scene that declares one in its preloads loads its file
+with the scene, and every play decodes from that one copy. One the scene did not declare loads its file
+on the worker at each play, and the log says so once per scene. A streamed voice waits silently for its
+first samples, which keeps the file off the frame that starts it. An `.ogg` of 3 seconds or less is held
+resident like a `.wav`, decoded whole when it loads. A looping voice whose clip carries a loop region
+repeats the region gaplessly in either format, and a seek lands on its exact sample.

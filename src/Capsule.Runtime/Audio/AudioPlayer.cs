@@ -148,7 +148,7 @@ internal sealed class AudioPlayer
 
         if (clip.IsStreamed)
         {
-            AudioStream stream = _streams.Play(_sounds.OpenStream, clip, command.Loop, command.StartSeconds);
+            AudioStream stream = _streams.Play(_sounds.Opener(clip), clip, command.Loop, command.StartSeconds);
 
             // The worker seeks the decoder to the start. The frame only tells the mixer to fade in.
             return play with { Stream = stream, StartFrame = command.StartSeconds > 0.0 ? 1 : 0 };

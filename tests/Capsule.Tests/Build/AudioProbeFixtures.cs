@@ -21,15 +21,11 @@ internal static class AudioProbeFixtures
         switch (defect)
         {
             case "unfinished-comment-header":
-                byte[] whole = Ogg(
-                    48000,
-                    [0, 24000],
-                    Comments(["PADDING=" + new string('x', 300), "LOOPSTART=6000"]),
-                    255);
+                byte[] whole = Ogg(48000, 24000, Comments(["PADDING=" + new string('x', 300), "LOOPSTART=6000"]), 255);
 
                 // Cut before the comment header's second page. The file ends on a page whose
                 // lacing says the packet runs on.
-                return whole[..Pages(whole)[2]];
+                return whole[..VorbisFixtures.PageOffsets(whole)[2]];
 
             case "comment-overrunning-its-packet":
                 return OggPairedOnAPage(48000, 24000, Overrunning("LOOPSTART=6000"));
@@ -38,19 +34,21 @@ internal static class AudioProbeFixtures
                 return Wav(1, 16, 22050, 1764, loop: (441, 2000));
 
             case "loop-tag-not-a-sample-count":
-                return Ogg(48000, [0, 24000], Comments(["LOOPSTART=one bar"]));
+                return Ogg(48000, 24000, Comments(["LOOPSTART=one bar"]));
 
             case "no-vorbis-header":
                 // The packet type, at the head of the first page's payload: 1 is the identification header.
-                byte[] unidentified = Ogg(48000, [24000]);
+                byte[] unidentified = Ogg(48000, 24000);
                 unidentified[28] = 5;
+                VorbisFixtures.Seal(unidentified.AsSpan(0, VorbisFixtures.PageOffsets(unidentified)[1]));
 
                 return unidentified;
 
             case "ogg-six-channels":
                 // The channel count, eleven bytes into the identification header.
-                byte[] surround = Ogg(48000, [0, 24000]);
+                byte[] surround = Ogg(48000, 24000);
                 surround[28 + 11] = 6;
+                VorbisFixtures.Seal(surround.AsSpan(0, VorbisFixtures.PageOffsets(surround)[1]));
 
                 return surround;
 
@@ -85,69 +83,60 @@ internal static class AudioProbeFixtures
         bool extensible = false) =>
         WavFixtures.Wav(rate, bits, channels, new byte[frames * channels * (bits / 8)], formatTag, padded, loop, extensible);
 
-    // One identification page, then one page per granule after the first, the second carrying the
-    // comment header. commentPage laces that header across as many pages as it needs, which is what
-    // an encoder writes for a header too long for one page. Every page but the last then ends on a
-    // maximum-length lacing value. commentPage is a multiple of 255.
-    internal static byte[] Ogg(int rate, long[] granules, byte[]? comments = null, int commentPage = 0)
+    // A silent Ogg Vorbis stream of frames at rate whose comment header is comments, on pages of its
+    // own, then the setup header on its own page. commentPage laces the comment header across as many
+    // pages as it needs, which is what an encoder writes for a header too long for one page. Every page
+    // but its last then ends on a maximum-length lacing value. commentPage is a multiple of 255.
+    internal static byte[] Ogg(int rate, long frames, byte[]? comments = null, int commentPage = 0)
     {
-        using MemoryStream file = new();
-        using BinaryWriter writer = new(file);
+        comments ??= Comments([]);
+        int run = commentPage == 0 ? comments.Length : commentPage;
+        List<byte> file = [.. VorbisFixtures.Page(1, 0, 0x02, 0, VorbisFixtures.Identification(rate))];
 
-        Page(writer, granules[0], 0, Identification(rate));
-
-        uint sequence = 1;
-        for (int i = 1; i < granules.Length; i++)
+        int sequence = 1;
+        for (int offset = 0; offset == 0 || offset < comments.Length; offset += run)
         {
-            byte[] payload = i == 1 ? comments ?? Comments([]) : new byte[64];
-
-            if (i != 1 || commentPage == 0)
-            {
-                Page(writer, granules[i], sequence++, payload);
-
-                continue;
-            }
-
-            for (int offset = 0; offset < payload.Length; offset += commentPage)
-            {
-                int run = Math.Min(commentPage, payload.Length - offset);
-                Page(writer, granules[i], sequence++, payload[offset..(offset + run)], offset + run < payload.Length);
-            }
+            byte[] piece = comments[offset..Math.Min(offset + run, comments.Length)];
+            bool closes = offset + run >= comments.Length;
+            byte[] lacing = [.. Enumerable.Repeat((byte)255, piece.Length / 255), .. closes ? [(byte)(piece.Length % 255)] : Array.Empty<byte>()];
+            file.AddRange(Laced(sequence++, offset == 0 ? (byte)0 : (byte)0x01, lacing, piece));
         }
 
-        writer.Flush();
+        file.AddRange(VorbisFixtures.Page(1, sequence++, 0, 0, VorbisFixtures.Setup()));
+        file.AddRange(Silence(sequence, frames));
 
-        return file.ToArray();
+        return [.. file];
     }
 
     // The identification page, then one page lacing the comment header and the setup header behind
     // it: what an encoder writes whenever both fit in a page together.
-    internal static byte[] OggPairedOnAPage(int rate, long frames, byte[] comments)
+    internal static byte[] OggPairedOnAPage(int rate, long frames, byte[] comments) =>
+        [.. VorbisFixtures.Page(1, 0, 0x02, 0, VorbisFixtures.Identification(rate)), .. VorbisFixtures.Page(1, 1, 0, 0, comments, VorbisFixtures.Setup()), .. Silence(2, frames)];
+
+    // Enough silent 256-frame packets to reach frames, each adding 128, on pages of 200 whose granule
+    // positions agree with their packets. The last page's granule cuts the stream at frames.
+    private static List<byte> Silence(int sequence, long frames)
     {
-        byte[] setup = new byte[64];
-        setup[0] = 5;
-        "vorbis"u8.CopyTo(setup.AsSpan(1));
+        byte[] silent = VorbisFixtures.AudioPacket(mode: 0);
+        long packets = ((frames + 127) / 128) + 1;
+        List<byte> pages = [];
+        for (long first = 0; first < packets; first += 200)
+        {
+            long last = Math.Min(first + 200, packets) - 1;
+            bool final = last == packets - 1;
+            pages.AddRange(VorbisFixtures.Page(1, sequence++, final ? (byte)0x04 : (byte)0, final ? frames : last * 128, [.. Enumerable.Repeat(silent, (int)(last - first + 1))]));
+        }
 
-        using MemoryStream file = new();
-        using BinaryWriter writer = new(file);
-
-        Page(writer, 0, 0, Identification(rate));
-        Page(writer, frames, 1, comments, setup);
-
-        writer.Flush();
-
-        return file.ToArray();
+        return pages;
     }
 
-    private static byte[] Identification(int rate)
+    // A page of the given lacing and body, with its checksum set.
+    private static byte[] Laced(int sequence, byte flags, byte[] lacing, byte[] body)
     {
-        byte[] identification = new byte[30];
-        identification[0] = 1;
-        "vorbis"u8.CopyTo(identification.AsSpan(1));
-        identification[11] = 1;
-        BinaryPrimitives.WriteInt32LittleEndian(identification.AsSpan(12), rate);
+        byte[] page = [.. "OggS"u8, 0, flags, .. BitConverter.GetBytes(0L), .. BitConverter.GetBytes(1), .. BitConverter.GetBytes(sequence), 0, 0, 0, 0, (byte)lacing.Length, .. lacing, .. body];
+        VorbisFixtures.Seal(page);
 
-        return identification;
+        return page;
     }
 
     // A comment header holding one tag whose length prefix claims 64 bytes more than the packet
@@ -159,23 +148,6 @@ internal static class AudioProbeFixtures
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(length), Encoding.UTF8.GetByteCount(tag) + 64);
 
         return header;
-    }
-
-    // Where each page of a file begins. The payloads these fixtures carry hold no capture pattern of
-    // their own. The pattern is only ever a page.
-    internal static List<int> Pages(byte[] file)
-    {
-        List<int> starts = [];
-
-        for (int offset = 0; offset + 4 <= file.Length; offset++)
-        {
-            if (file.AsSpan(offset).StartsWith("OggS"u8))
-            {
-                starts.Add(offset);
-            }
-        }
-
-        return starts;
     }
 
     // The Vorbis comment header: its packet type, the vendor string, then one length-prefixed
@@ -203,62 +175,5 @@ internal static class AudioProbeFixtures
         writer.Flush();
 
         return header.ToArray();
-    }
-
-    // continued says the packet runs on into the next page, which makes this one's lacing table
-    // nothing but maximum-length values: a shorter one would close the packet here.
-    internal static void Page(BinaryWriter writer, long granule, uint sequence, byte[] payload, bool continued = false)
-    {
-        writer.Write("OggS"u8);
-        writer.Write((byte)0);
-        writer.Write((byte)(sequence == 0 ? 2 : 0));
-        writer.Write(granule);
-        writer.Write(0x0C0FFEE1u);
-        writer.Write(sequence);
-        writer.Write(0u);
-
-        int whole = payload.Length / 255;
-        writer.Write((byte)(continued ? whole : whole + 1));
-        for (int i = 0; i < whole; i++)
-        {
-            writer.Write((byte)255);
-        }
-
-        if (!continued)
-        {
-            writer.Write((byte)(payload.Length % 255));
-        }
-
-        writer.Write(payload);
-    }
-
-    // Two whole packets laced into one page: the first closes on its own short lacing value, and the
-    // second's segments follow it in the same table.
-    internal static void Page(BinaryWriter writer, long granule, uint sequence, byte[] first, byte[] second)
-    {
-        writer.Write("OggS"u8);
-        writer.Write((byte)0);
-        writer.Write((byte)0);
-        writer.Write(granule);
-        writer.Write(0x0C0FFEE1u);
-        writer.Write(sequence);
-        writer.Write(0u);
-
-        writer.Write((byte)((first.Length / 255) + (second.Length / 255) + 2));
-        Lace(writer, first);
-        Lace(writer, second);
-
-        writer.Write(first);
-        writer.Write(second);
-    }
-
-    private static void Lace(BinaryWriter writer, byte[] packet)
-    {
-        for (int i = 0; i < packet.Length / 255; i++)
-        {
-            writer.Write((byte)255);
-        }
-
-        writer.Write((byte)(packet.Length % 255));
     }
 }

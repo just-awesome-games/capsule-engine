@@ -134,7 +134,7 @@ internal static class AudioPlaybackFixtures
 
         internal Fixture()
         {
-            Store = new SoundStore(Read, Open);
+            Store = new SoundStore(Read, clip => new StreamedClip(Open));
             Player = new AudioPlayer(Store, Streamer, Commands, Ended);
         }
 

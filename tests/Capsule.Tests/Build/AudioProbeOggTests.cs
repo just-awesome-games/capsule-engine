@@ -7,13 +7,12 @@ namespace Capsule.Tests.Build;
 
 public sealed class AudioProbeOggTests
 {
-    // The last page carrying a granule position is the stream's frame count. A page that completes
-    // no packet carries -1 and says nothing about the length.
+    // The duration is the frames the stream decodes to, which its last page's granule position cuts.
     [Fact]
-    public void AnOggsDuration_IsItsLastGranulePositionOverItsVorbisRate()
+    public void AnOggsDuration_IsItsDecodedFramesOverItsVorbisRate()
     {
         using TempWorkspace workspace = new("capsule-probe-");
-        AudioProbe.Measurement measured = Measure(workspace, ".ogg", Ogg(48000, [0, 24000, -1]));
+        AudioProbe.Measurement measured = Measure(workspace, ".ogg", Ogg(48000, 24000));
 
         Assert.Equal(0.5, measured.DurationSeconds, 9);
         Assert.Equal(AudioLoopRegion.None, measured.Loop);
@@ -28,7 +27,7 @@ public sealed class AudioProbeOggTests
     public void AnOggsLoopRegion_IsItsLoopComments(string[] tags, int end)
     {
         using TempWorkspace workspace = new("capsule-probe-");
-        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, [0, 24000], Comments(tags))).Loop;
+        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, 24000, Comments(tags))).Loop;
 
         Assert.Equal(0.125, region.StartSeconds, 12);
         Assert.Equal(end / 48000.0, region.EndSeconds, 12);
@@ -47,7 +46,7 @@ public sealed class AudioProbeOggTests
         List<string> tags = ["LOOPSTART=6000", "LOOPLENGTH=12000"];
         tags.Insert(position, "METADATA_BLOCK_PICTURE=" + new string('P', 80 * 1024));
 
-        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, [0, 24000], Comments([.. tags]), 255 * 255)).Loop;
+        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, 24000, Comments([.. tags]), 255 * 255)).Loop;
 
         Assert.Equal(0.125, region.StartSeconds, 12);
         Assert.Equal(18000 / 48000.0, region.EndSeconds, 12);
@@ -67,7 +66,7 @@ public sealed class AudioProbeOggTests
         Assert.InRange(straddling, 0, PageBytes - 1);
         Assert.InRange(straddling + "LOOPLENGTH=12000".Length, PageBytes + 1, header.Length);
 
-        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, [0, 24000], header, PageBytes)).Loop;
+        AudioLoopRegion region = Measure(workspace, ".ogg", Ogg(48000, 24000, header, PageBytes)).Loop;
 
         Assert.Equal(0.125, region.StartSeconds, 12);
         Assert.Equal(18000 / 48000.0, region.EndSeconds, 12);
@@ -92,7 +91,7 @@ public sealed class AudioProbeOggTests
     public void ARegionItsOwnClipCannotHold_IsRefused(int start, int end)
     {
         using TempWorkspace workspace = new("capsule-probe-");
-        FormatException refused = Assert.Throws<FormatException>(() => Measure(workspace, ".ogg", Ogg(48000, [0, 24000], Comments([$"LOOPSTART={start}", $"LOOPEND={end}"]))));
+        FormatException refused = Assert.Throws<FormatException>(() => Measure(workspace, ".ogg", Ogg(48000, 24000, Comments([$"LOOPSTART={start}", $"LOOPEND={end}"]))));
 
         Assert.Contains($"[{start}, {end})", refused.Message, StringComparison.Ordinal);
         Assert.Contains("24000 sample(s)", refused.Message, StringComparison.Ordinal);

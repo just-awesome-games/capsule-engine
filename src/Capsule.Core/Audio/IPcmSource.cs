@@ -1,7 +1,7 @@
-namespace Capsule.Runtime.Audio;
+namespace Capsule.Audio;
 
 // Interleaved samples read in order, with a seek. A streamed voice decodes an Ogg Vorbis file through
-// this as it plays. The loop reader over it is exercised with neither a file nor a device.
+// this as it plays, and the host's loop reader over it is exercised with neither a file nor a device.
 internal interface IPcmSource : IDisposable
 {
     int Channels { get; }

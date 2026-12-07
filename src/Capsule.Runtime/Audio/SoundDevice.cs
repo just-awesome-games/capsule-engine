@@ -35,7 +35,7 @@ internal sealed class SoundDevice : IDisposable
 
         AudioRing<MixCommand> commands = new(AudioPlayer.CommandCapacity);
         AudioRing<VoiceEnded> ended = new(AudioPlayer.EndedCapacity);
-        Sounds = new SoundStore(clip => AudioFiles.ReadResident(platform, clip), clip => AudioFiles.OpenStream(platform, clip));
+        Sounds = new SoundStore(clip => AudioFiles.ReadResident(platform, clip), clip => AudioFiles.LoadStreamed(platform, clip));
         Player = new AudioPlayer(Sounds, _streamer, commands, ended);
         _mixer = new VoiceMixer(commands, ended);
 
