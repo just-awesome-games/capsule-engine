@@ -398,18 +398,22 @@ public partial class Camera
     // The engine's half of the late step: the follow, the bounds, the shake, then the region the frame
     // will use, measured against the step's output. An empty output measures the declared span. A held
     // step keeps the follow's and the shake's state for the step that resumes, and its bounds take no time
-    // but still confine a write or a snap.
+    // but still confine a write or a snap. One host layout serves every measure. It reads only the view's
+    // size and fit, and the settle changes neither.
     internal void Settle(in StepContext context, bool held)
     {
         CutToSubject();
+        CameraView view = ToView();
+        ScreenLayout? layout = HostLayout(view, context.Output);
+        Vector2 span = layout?.Span ?? view.Size;
         if (held)
         {
-            StepBounds(0f, context.Output);
+            StepBounds(0f, span, context.Output);
         }
         else
         {
-            StepFollow(context.DeltaSeconds, context.Output);
-            StepBounds(context.DeltaSeconds, context.Output);
+            StepFollow(context.DeltaSeconds, span);
+            StepBounds(context.DeltaSeconds, span, context.Output);
             StepShake(context.DeltaSeconds);
         }
 
@@ -420,16 +424,16 @@ public partial class Camera
         }
 
         _settled = true;
-        (VisibleRegion, _canvasMap) = Frame(context.Output, shaken: true);
+        (VisibleRegion, _canvasMap) = Frame(layout, shaken: true);
 
         // The canvas map stays the drawn picture's. A pointer lands where the player sees it.
         if (!ShakeMovesVisibleRegion && ShakeOffset != Vector2.Zero)
         {
-            VisibleRegion = Frame(context.Output, shaken: false).Region;
+            VisibleRegion = Frame(layout, shaken: false).Region;
         }
     }
 
-    private CanvasMap CurrentCanvasMap() => _canvasMap ?? Frame(Vector2.Zero, shaken: true).Map;
+    private CanvasMap CurrentCanvasMap() => _canvasMap ?? Frame(null, shaken: true).Map;
 
     // A layer at factor f is drawn as if the camera's centre sat at C + (c - C) * f, where C is the
     // resolved ScrollCenter and c the placed region's centre. A canvas point lands (C - c) * (1 - f)
@@ -437,11 +441,11 @@ public partial class Camera
     private static Vector2 LayerShift(in CanvasMap map, Vector2 scrollFactor) =>
         map.Parallax * (Vector2.One - scrollFactor);
 
-    // The region and canvas map of the frame the host draws on an output of this extent, through the
-    // host's own layout. The region is the camera placed at the layout's quantised span. With no output
-    // the region is the declared span, and the canvas is letterboxed over it as a surface of the
-    // canvas's own size would draw it. Unshaken, it frames the camera with the shake taken out.
-    private (Rect Region, CanvasMap Map) Frame(Vector2 output, bool shaken)
+    // The region and canvas map of the frame the host draws through its layout. The region is the camera
+    // placed at the layout's quantised span. With no layout the region is the declared span, and the
+    // canvas is letterboxed over it as a surface of the canvas's own size would draw it. Unshaken, it
+    // frames the camera with the shake taken out.
+    private (Rect Region, CanvasMap Map) Frame(ScreenLayout? hostLayout, bool shaken)
     {
         if (!(ViewportSize.X > 0f) || !(ViewportSize.Y > 0f))
         {
@@ -450,7 +454,7 @@ public partial class Camera
 
         CameraView view = shaken ? ToView() : ToView() with { Offset = Offset };
 
-        if (HostLayout(view, output) is not { } layout)
+        if (hostLayout is not { } layout)
         {
             return Declared(view);
         }

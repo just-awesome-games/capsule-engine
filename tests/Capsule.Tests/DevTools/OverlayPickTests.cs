@@ -56,6 +56,27 @@ public sealed class OverlayPickTests
         Assert.Equal(1, rig.Overlay.Depth);
     }
 
+    // The pointer line reads what is under the pointer again when a step runs, though the pointer stood still.
+    [Fact]
+    public void ThePointerLine_ReadsAgainWhenAStepMovesWhatIsUnderAStillPointer()
+    {
+        Pile pile = new();
+        using OverlayRig rig = Framing(pile);
+        rig.Open();
+        rig.PlaceWorld();
+        Vector2 window = Window(rig.World!.Value, Pile.BackOnly);
+        rig.Frame(DeviceSnapshot.Empty.WithPointer(window));
+
+        Assert.EndsWith("Back", rig.Overlay.Scene.Readout()[2], StringComparison.Ordinal);
+
+        pile.Back.Teleport(new Vector2(-500f, -500f));
+        rig.Frame(DeviceSnapshot.Of(Key.Right).WithPointer(window));
+        rig.Frame(DeviceSnapshot.Empty.WithPointer(window));
+
+        Assert.Equal(1, rig.Scheduler.Tick);
+        Assert.DoesNotContain("Back", rig.Overlay.Scene.Readout()[2], StringComparison.Ordinal);
+    }
+
     // A polygon is hit inside its outline, over the rect it covers, and a triangle of its fan with no area covers
     // nothing.
     [Theory]
@@ -86,7 +107,7 @@ public sealed class OverlayPickTests
         List<DrawRun> runs = [];
         simulation.DrawRuns = runs;
         List<Entity> stack = [];
-        Picker.Pick(simulation.View, runs.ToArray(), point, parallax, stack);
+        new Picker().Pick(simulation.View, runs.ToArray(), point, parallax, stack);
 
         return [.. stack];
     }

@@ -228,6 +228,27 @@ public sealed class AudioVoiceTimeTests
         Assert.False(mixer.IsLive(voice));
     }
 
+    // A rate beyond the host's ten octaves plays at the nearer bound, and the voice's clock and the host
+    // both take that bound. The bounds themselves pass untouched.
+    [Theory]
+    [InlineData(1024f, 1024f)]
+    [InlineData(1025f, 1024f)]
+    [InlineData(1f / 1024f, 1f / 1024f)]
+    [InlineData(1f / 2048f, 1f / 1024f)]
+    public void APitchOutsideTenOctaves_PlaysAtTheNearerBound(float pitch, float heard)
+    {
+        AudioMixer mixer = new();
+        Voice played = mixer.Play(new AudioPlayback(new AudioClip("long", ".ogg", 100.0)) { Pitch = pitch, Loop = true });
+        Assert.Equal((heard, heard), (mixer.GetPitch(played), mixer.Commands[^1].Pitch));
+
+        Voice set = mixer.Play(new AudioPlayback(Theme) { Loop = true });
+        mixer.SetPitch(set, pitch);
+        Assert.Equal((heard, heard), (mixer.GetPitch(set), mixer.Commands[^1].Pitch));
+
+        Advance(mixer, 1);
+        Assert.Equal((double)heard / StepContext.DefaultStepHertz, mixer.GetTime(played), 1e-9);
+    }
+
     [Theory]
     [InlineData(0f)]
     [InlineData(-1f)]

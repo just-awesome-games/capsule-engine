@@ -127,13 +127,13 @@ public partial class Camera
 
     // Moves the confining rect toward Bounds by the change's transition and settles Center inside it at the
     // span the frame draws on output. It runs after the follow. The bounds win over it.
-    private void StepBounds(float seconds, Vector2 output)
+    private void StepBounds(float seconds, Vector2 span, Vector2 output)
     {
         CameraView view = ToView();
-        Vector2 half = Half(view, output);
+        Vector2 half = span / 2f;
 
         // The previous step's view at the span it was drawn at.
-        Vector2 previousHalf = Half(view with { Size = view.PreviousSize }, output);
+        Vector2 previousHalf = view.PreviousSize == view.Size ? half : SpanOf(view with { Size = view.PreviousSize }, output) / 2f;
         Rect standing = new(PreviousCenter - previousHalf, previousHalf * 2f);
 
         bool moves = _settled && !_cut;
@@ -185,7 +185,7 @@ public partial class Camera
         _focus = Confined(_focus, half);
     }
 
-    private Vector2 Half(in CameraView view, Vector2 output) => (HostLayout(view, output)?.Span ?? view.Size) / 2f;
+    private Vector2 SpanOf(in CameraView view, Vector2 output) => HostLayout(view, output)?.Span ?? view.Size;
 
     private Vector2 Confined(Vector2 center, Vector2 half) =>
         _confine is { } confine && ViewportSize.X > 0f && ViewportSize.Y > 0f

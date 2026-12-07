@@ -24,9 +24,10 @@ internal static class AudioMixerFixtures
     internal static void Advance(AudioMixer mixer, long tick, int stepHertz) =>
         mixer.BeginStep(new StepContext(1.0 / stepHertz, new InputState(new ActionBindings()), tick));
 
-    // The bus and gain of every SetBusGain the last step raised, in order.
-    internal static (AudioBus Bus, float Gain)[] BusGains(AudioMixer mixer) =>
-        [.. mixer.Commands.ToArray().Where(static command => command.Kind == AudioCommandKind.SetBusGain).Select(static command => (command.Bus!, command.Gain))];
+    // The bus index and gain of every SetBusGain the last step raised, in order. The master is 0, and
+    // each bus takes the next index as it is first met.
+    internal static (int Bus, float Gain)[] BusGains(AudioMixer mixer) =>
+        [.. mixer.Commands.ToArray().Where(static command => command.Kind == AudioCommandKind.SetBusGain).Select(static command => (command.Bus, command.Gain))];
 
     // The kind and voice of every command the last step raised, in order.
     internal static (AudioCommandKind Kind, Voice Voice)[] Raised(AudioMixer mixer) =>

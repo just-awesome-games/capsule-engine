@@ -406,6 +406,21 @@ public static class DeterministicMath
         double turns = Math.Floor((radians * InverseTwoPi) + 0.5);
         double x = (radians - (turns * TwoPiHead)) - (turns * TwoPiTail);
 
+        // Past the stated 2^24 range the single fold can leave x outside one turn, where the series
+        // overflows. Exact IEEE remainder pulls it back into [-pi, pi] and keeps every finite input bounded.
+        if (Math.Abs(x) > Math.PI)
+        {
+            x %= TwoPi;
+            if (x > Math.PI)
+            {
+                x -= TwoPi;
+            }
+            else if (x < -Math.PI)
+            {
+                x += TwoPi;
+            }
+        }
+
         if (x > HalfPi)
         {
             x = Math.PI - x;

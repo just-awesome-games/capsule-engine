@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Runtime.InteropServices;
 using Capsule.Assets;
 using Capsule.Diagnostics;
 using Capsule.Physics;
@@ -41,16 +40,13 @@ public partial class Scene
 
     // Steps a freeze still holds after the current one. BeginStep settles it with Paused into this
     // step's state, which every entity resolves against. The tree resolves again only when that state
-    // or a StepMode has changed, and a subtree a parent write moved resolves again by itself.
+    // or a StepMode has changed, or a parent write changed the mode an entity resolves to. Every held
+    // entity's resolved mode is current unless _holdsStale is set.
     private int _freezeTicks;
     private bool _pausedThisStep;
     private bool _frozenThisStep;
     private bool _cameraHeldThisStep;
     private bool _holdsStale;
-
-    // The roots of the subtrees parent writes moved since the last step began, empty while the whole
-    // tree resolves again anyway.
-    private readonly List<Entity> _movedHolds = [];
 
     // The entities a transform write reached since the last step began. Every other entity's previous
     // transform already equals its current one.
@@ -679,13 +675,6 @@ public partial class Scene
         _pausedThisStep = paused;
         _frozenThisStep = frozen;
         _cameraHeldThisStep = Camera.StepMode.Holds(paused, frozen);
-        if (!resolve && _movedHolds.Count > 0)
-        {
-            ResolveMovedHolds(paused, frozen);
-        }
-
-        ForgetMovedHolds();
-
         Camera.SavePrevious();
         SaveWritten();
 
@@ -809,62 +798,7 @@ public partial class Scene
     }
 
     // Makes the next step resolve every entity's hold again.
-    internal void InvalidateHolds()
-    {
-        _holdsStale = true;
-        ForgetMovedHolds();
-    }
-
-    // Makes the next step resolve the holds of the entity's subtree again, which follow its new parent.
-    private void MovedHolds(Entity entity)
-    {
-        if (!_holdsStale && !entity.AwaitsHold)
-        {
-            entity.AwaitsHold = true;
-            _movedHolds.Add(entity);
-        }
-    }
-
-    private void ForgetMovedHolds()
-    {
-        foreach (Entity entity in CollectionsMarshal.AsSpan(_movedHolds))
-        {
-            entity.AwaitsHold = false;
-        }
-
-        _movedHolds.Clear();
-    }
-
-    // Resolves each moved subtree that is still held, parent first, in tree order, once where one moved
-    // under another. A parent outside them kept its ancestry, and its resolved mode stands.
-    private void ResolveMovedHolds(bool paused, bool frozen)
-    {
-        Span<Entity> moved = CollectionsMarshal.AsSpan(_movedHolds);
-        moved.Sort(static (left, right) => left.Order.CompareTo(right.Order));
-
-        // A subtree is the run of the tree order from its root to its last entity. One that left keeps a
-        // stale label and is passed by.
-        long reached = long.MinValue;
-        foreach (Entity top in moved)
-        {
-            if (top.Order <= reached || !ReferenceEquals(top.SceneOrNull, this))
-            {
-                continue;
-            }
-
-            Entity last = _tree.LastHeldUnder(top);
-            for (Entity at = top; ; at = at.OrderNext!)
-            {
-                at.ResolveHold(paused, frozen);
-                if (ReferenceEquals(at, last))
-                {
-                    break;
-                }
-            }
-
-            reached = last.Order;
-        }
-    }
+    internal void InvalidateHolds() => _holdsStale = true;
 
     internal void RunStep(in StepContext context)
     {

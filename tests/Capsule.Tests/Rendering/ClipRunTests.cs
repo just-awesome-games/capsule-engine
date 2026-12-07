@@ -39,9 +39,7 @@ public sealed class ClipRunTests
         Rect clip = Rect.FromEdges(0f, 0f, 10f, 10f);
         LineIntent line = new(Vector2.Zero, new Vector2(5f, 5f), ColorRgba.White);
 
-        view.BeginClip();
-        view.AddClipLevel(clip, clip);
-        view.EndClip();
+        Clip(view, new ClipRegion(clip, clip));
         view.Add(line, RenderSpace.Screen);
         view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
         view.Add(Quad(new Vector2(500f, 500f)), RenderSpace.Screen);
@@ -130,6 +128,26 @@ public sealed class ClipRunTests
         Assert.Equal([new Vector2(12f, 12f), new Vector2(46f, 12f)], simulation.View.ScreenSprites.ToArray().Select(sprite => sprite.Position));
     }
 
+    // A clip of no levels opens no run while none is in force, and ends the one that is.
+    [Fact]
+    public void AClipOfNoLevels_OpensNoRunAndEndsTheClipInForce()
+    {
+        FrameView view = new();
+        Clip(view);
+        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
+
+        Assert.True(view.ScreenClipRuns.IsEmpty);
+
+        Rect clip = Rect.FromEdges(0f, 0f, 20f, 20f);
+        Clip(view, new ClipRegion(clip, clip));
+        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
+        Clip(view);
+        view.Add(Quad(new Vector2(100f, 100f)), RenderSpace.Screen);
+
+        Assert.Equal([(1, 1), (2, 0)], view.ScreenClipRuns.ToArray().Select(static run => (run.FirstSprite, run.Levels)));
+        Assert.Equal(3, view.ScreenSprites.Length);
+    }
+
     // Steps once in place, then once more with `mover` moved to `to`. Its previous end is where it began.
     private static SceneSimulation Slide(ScreenEntity root, ScreenEntity mover, Vector2 to)
     {
@@ -147,6 +165,17 @@ public sealed class ClipRunTests
         simulation.Step(SceneFixtures.Step(1));
 
         return simulation;
+    }
+
+    private static void Clip(FrameView view, params ClipRegion[] levels)
+    {
+        view.BeginClip();
+        foreach (ClipRegion level in levels)
+        {
+            view.AddClipLevel(level.Previous, level.Current);
+        }
+
+        view.EndClip();
     }
 
     private static ScreenEntity Clipped(Vector2 offset, Vector2 size)

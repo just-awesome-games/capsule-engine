@@ -78,7 +78,7 @@ public sealed class ShaderBuildTests
     }
 
     // A texture parameter, a material value and a scene global, each read.
-    private const string Grained = """
+    internal const string Grained = """
         Texture2D Grain;
         float Amount;
 

@@ -27,10 +27,9 @@ internal sealed partial class FrameRenderer : IDisposable
     private const int RecentSlices = 8;
 
     private readonly GpuDevice _device;
-    // The draw list every walk records onto. The overlay swaps in its own, which leaves the game frame's
-    // recording to be reused.
-    private SpriteDrawList _sprites;
-    private SpriteDrawList _overlaySprites;
+    // The overlay draws onto its own list, which leaves the game frame's recording to be reused.
+    private readonly SpriteDrawList _sprites;
+    private readonly SpriteDrawList _overlaySprites;
 
     // The chunks of tiles a view that retains them names, kept on the device across frames.
     private readonly TileChunks _tiles = new(checks: Development.IsSupported && TileChunks.ChecksSwitch);
@@ -216,9 +215,16 @@ internal sealed partial class FrameRenderer : IDisposable
         _recordedOutput = output;
 
         GpuCopyPass copy = commands.BeginCopyPass();
-        _textures.Pump(copy);
-        UploadedBytes = _sprites.Upload(copy) + _tiles.Upload(_device, copy);
-        copy.End();
+        try
+        {
+            _textures.Pump(copy);
+            UploadedBytes = _sprites.Upload(copy) + _tiles.Upload(_device, copy);
+        }
+        finally
+        {
+            copy.End();
+        }
+
         _sprites.Execute(commands);
 
         if (capturePath is not null)
@@ -264,7 +270,7 @@ internal sealed partial class FrameRenderer : IDisposable
             DrawWorld(view, alpha, windowPass, world, layout.Span, in frame, layout.World, outputWidth, outputHeight, ScreenPlacement.Identity, layout.OnSurface, surfaceFactor: 1);
             if (windowPass is not null)
             {
-                DrawScreen(view, alpha, windowPass, layout.OnSurface, outputWidth, outputHeight, surfaceFactor: 1);
+                DrawScreen(_sprites, view, alpha, windowPass, layout.OnSurface, outputWidth, outputHeight, surfaceFactor: 1);
             }
 
             // The offscreen window pass is shown as drawn, texel for texel.
@@ -295,7 +301,7 @@ internal sealed partial class FrameRenderer : IDisposable
             // centred in it on whole pixels. Nothing lands on a grid the world did not use.
             if (layout.ScreenOnSurface)
             {
-                DrawScreen(view, alpha, target.Texture, drawn.OnSurface, width, height, factor);
+                DrawScreen(_sprites, view, alpha, target.Texture, drawn.OnSurface, width, height, factor);
             }
 
             // A surface under integer scaling is shown in whole blocks whether or not it is pixel-perfect.
@@ -303,7 +309,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
             if (!layout.ScreenOnSurface && _window is not null)
             {
-                DrawScreen(view, alpha, null, layout.Layer, outputWidth, outputHeight, surfaceFactor: 1);
+                DrawScreen(_sprites, view, alpha, null, layout.Layer, outputWidth, outputHeight, surfaceFactor: 1);
             }
         }
 
@@ -396,7 +402,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
         _sprites.SetViewport(fit.X, fit.Y, fit.Width, fit.Height);
 
-        Pass pass = WorldPass(in frame, fit.Scale);
+        Pass pass = WorldPass(_sprites, in frame, fit.Scale);
 
         // Every quad here is additive, drawn with the pass's premultiplied blend: an additive intent packs
         // alpha zero, and under One/OneMinusSourceAlpha that is exactly One/One. An additive blend would
@@ -489,8 +495,15 @@ internal sealed partial class FrameRenderer : IDisposable
         {
             GpuReadback readback = _device.CreateReadback(surface);
             GpuCopyPass copy = commands.BeginCopyPass();
-            copy.DownloadFromTexture(surface, readback);
-            copy.End();
+            try
+            {
+                copy.DownloadFromTexture(surface, readback);
+            }
+            finally
+            {
+                copy.End();
+            }
+
             _capture = (readback, path);
             _waitForFrame = true;
         }
@@ -553,7 +566,7 @@ internal sealed partial class FrameRenderer : IDisposable
         }
 
         _sprites.SetViewport(fit.X, fit.Y, fit.Width, fit.Height);
-        Pass pass = WorldPass(in frame, fit.Scale);
+        Pass pass = WorldPass(_sprites, in frame, fit.Scale);
         pass.Surface = target;
 
         // A canvas run lands where the screen layer would on this surface, through the narrowed viewport
@@ -582,7 +595,7 @@ internal sealed partial class FrameRenderer : IDisposable
     // The screen layer, in canvas pixels placed by placement. Drawn after the world and across the
     // full surface. It covers the bars the world's fit left. On a surface drawn surfaceFactor times
     // larger it snaps to the grid it had at a factor of 1, and its pixels are those pixels enlarged.
-    private void DrawScreen(FrameView view, float alpha, GpuTexture? surface, in ScreenPlacement placement, int surfaceWidth, int surfaceHeight, int surfaceFactor)
+    private void DrawScreen(SpriteDrawList list, FrameView view, float alpha, GpuTexture? surface, in ScreenPlacement placement, int surfaceWidth, int surfaceHeight, int surfaceFactor)
     {
         bool snap = view.PixelPerfect;
         ReadOnlySpan<SpriteIntent> sprites = view.ScreenSprites;
@@ -594,15 +607,16 @@ internal sealed partial class FrameRenderer : IDisposable
         }
 
         // The screen layer is never lit, though it can share the world's pass.
-        _sprites.SetViewport(0, 0, surfaceWidth, surfaceHeight);
-        _sprites.SetTransform(CanvasToSurface(placement));
-        _sprites.SetSampling(DrawSampling(snap));
-        _sprites.SetLight(null, lit: false);
+        list.SetViewport(0, 0, surfaceWidth, surfaceHeight);
+        list.SetTransform(CanvasToSurface(placement));
+        list.SetSampling(DrawSampling(snap));
+        list.SetLight(null, lit: false);
 
         float grid = placement.Scale / surfaceFactor;
         GridPlacement canvas = GridPlacement.Canvas(grid, snap, alpha);
         Pass pass = new()
         {
+            List = list,
             Scale = grid,
             Sprites = canvas,
             Lines = canvas,
@@ -649,7 +663,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
             while (nextMaterial < materials.Length && materials[nextMaterial].FirstSprite <= index && materials[nextMaterial].FirstPolygon <= polygon)
             {
-                _sprites.SetMaterial(materials[nextMaterial].Material);
+                pass.List.SetMaterial(materials[nextMaterial].Material);
                 pass.Reading = materials[nextMaterial].Material is { Shader.ReadsScreen: true } && BeginRead(in pass);
                 nextMaterial++;
             }
@@ -664,7 +678,7 @@ internal sealed partial class FrameRenderer : IDisposable
             {
                 if (pass.Reading)
                 {
-                    _sprites.Widen(polygons[polygon].Bounds, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
+                    pass.List.Widen(polygons[polygon].Bounds, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
                 }
 
                 if (polygons[polygon].HoldsTiles)
@@ -709,7 +723,7 @@ internal sealed partial class FrameRenderer : IDisposable
                 {
                     if (sprites[index].TryGetSweptBounds(out Rect swept))
                     {
-                        _sprites.Widen(in swept, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
+                        pass.List.Widen(in swept, ReadShift(in pass.Sprites), snapped: pass.Sprites.Grid > 0f);
                     }
 
                     DrawSprite(in sprites[index], ref pass);
@@ -722,8 +736,8 @@ internal sealed partial class FrameRenderer : IDisposable
             }
         }
 
-        _sprites.SetMaterial(null);
-        _sprites.ClearClip();
+        pass.List.SetMaterial(null);
+        pass.List.ClearClip();
         Place(new PlacementRun(0, 0, Vector2.One), ref pass);
         next = 0;
         nextClip = 0;
@@ -744,7 +758,7 @@ internal sealed partial class FrameRenderer : IDisposable
             DrawLine(in lines[line], in pass);
         }
 
-        _sprites.ClearClip();
+        pass.List.ClearClip();
     }
 
     // Splits the pass for a material that reads the picture. Returns false where the surface cannot be read: a
@@ -762,8 +776,8 @@ internal sealed partial class FrameRenderer : IDisposable
             return false;
         }
 
-        _sprites.BeginRead(Sized(ref _screen, surface.Width, surface.Height));
-        _sprites.SetReadScale(ReadScale(in pass));
+        pass.List.BeginRead(Sized(ref _screen, surface.Width, surface.Height));
+        pass.List.SetReadScale(ReadScale(in pass));
 
         return true;
     }
@@ -773,20 +787,20 @@ internal sealed partial class FrameRenderer : IDisposable
 
     // Moves the pass onto run's placement: a scroll factor's corners on the world's grid, or canvas pixels on
     // the canvas's grid. Only a world pass holds a canvas run, and it swaps the draw list's transform to reach it.
-    private void Place(in PlacementRun run, ref Pass pass)
+    private static void Place(in PlacementRun run, ref Pass pass)
     {
-        _sprites.SetLight(pass.Light, lit: !run.Unlit);
+        pass.List.SetLight(pass.Light, lit: !run.Unlit);
         if (run.Canvas != pass.OnCanvas)
         {
             pass.OnCanvas = run.Canvas;
-            _sprites.SetTransform(run.Canvas ? pass.CanvasTransform : pass.WorldTransform);
+            pass.List.SetTransform(run.Canvas ? pass.CanvasTransform : pass.WorldTransform);
             pass.Scale = run.Canvas ? pass.Canvas.Scale : pass.WorldScale;
             pass.Sprites = pass.Lines = run.Canvas ? pass.Canvas : pass.World.Base;
 
             // A read's offset is in its sprite's units, and a run can cross from the world to a screen root.
             if (pass.Reading)
             {
-                _sprites.SetReadScale(ReadScale(in pass));
+                pass.List.SetReadScale(ReadScale(in pass));
             }
         }
 
@@ -811,22 +825,22 @@ internal sealed partial class FrameRenderer : IDisposable
     // placed on the surface. On a frame that snaps, each level's edges snap as a sprite moving with them does. A clip
     // that leaves nothing of the surface still takes its quads, and draws none of them, which keeps what a frame
     // stores the same at any fraction of a step.
-    private void ApplyClip(in ClipRun run, ReadOnlySpan<ClipRegion> clipLevels, in Pass pass)
+    private static void ApplyClip(in ClipRun run, ReadOnlySpan<ClipRegion> clipLevels, in Pass pass)
     {
         if (run.Levels == 0)
         {
-            _sprites.ClearClip();
+            pass.List.ClearClip();
             return;
         }
 
         ReadOnlySpan<ClipRegion> levels = clipLevels.Slice(run.FirstLevel, run.Levels);
         if (ClipScissor.TryShow(levels, in pass.Canvas, in pass.Placement, pass.SurfaceWidth, pass.SurfaceHeight, out int x, out int y, out int width, out int height))
         {
-            _sprites.SetClip(x, y, width, height);
+            pass.List.SetClip(x, y, width, height);
         }
         else
         {
-            _sprites.SetClip(0, 0, 0, 0);
+            pass.List.SetClip(0, 0, 0, 0);
         }
     }
 
@@ -843,7 +857,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
         float thickness = line.Thickness > 0f ? line.Thickness : 1f / pass.Scale;
 
-        _sprites.AddWhole(
+        pass.List.AddWhole(
             _white,
             a,
             new Vector2(0f, 0.5f),
@@ -858,14 +872,14 @@ internal sealed partial class FrameRenderer : IDisposable
     private void DrawTiles(in StoredPolygon stored, in TileRun run, ref Pass pass)
     {
         Resolve(ref pass, run.Source.Texture);
-        _sprites.SetPlacement(in pass.Sprites);
+        pass.List.SetPlacement(in pass.Sprites);
         if (_tiles.Resolve(in run, stored.Color, stored.Flash, in pass.Slice) is not { } chunk)
         {
-            _sprites.AddFrameRange(pass.Slice.Texture, _tiles.WriteShown(in run, stored.Color, stored.Flash), pass.Slice.OffsetX, pass.Slice.OffsetY);
+            pass.List.AddFrameRange(pass.Slice.Texture, _tiles.WriteShown(in run, stored.Color, stored.Flash), pass.Slice.OffsetX, pass.Slice.OffsetY);
         }
         else if (chunk.Count > 0)
         {
-            _sprites.AddRetained(pass.Slice.Texture, chunk.Page.Buffer, chunk.First, chunk.Count);
+            pass.List.AddRetained(pass.Slice.Texture, chunk.Page.Buffer, chunk.First, chunk.Count);
         }
     }
 
@@ -882,10 +896,10 @@ internal sealed partial class FrameRenderer : IDisposable
 
     private void DrawFan(ReadOnlySpan<Vector2> previous, ReadOnlySpan<Vector2> current, uint tint, uint flash, float intensity, in Pass pass)
     {
-        _sprites.SetPlacement(in pass.Sprites);
+        pass.List.SetPlacement(in pass.Sprites);
         for (int corner = 1; corner < current.Length - 1; corner++)
         {
-            _sprites.AddTriangle(_white, previous[0], current[0], previous[corner], current[corner], previous[corner + 1], current[corner + 1], tint, flash, intensity);
+            pass.List.AddTriangle(_white, previous[0], current[0], previous[corner], current[corner], previous[corner + 1], current[corner + 1], tint, flash, intensity);
         }
     }
 
@@ -893,6 +907,8 @@ internal sealed partial class FrameRenderer : IDisposable
     // stream, and a run of sprites on one texture resolves it once.
     private struct Pass
     {
+        internal SpriteDrawList List;
+
         // The pixels per unit of the surface being drawn, which is a hairline's width.
         internal float Scale;
 
@@ -931,8 +947,9 @@ internal sealed partial class FrameRenderer : IDisposable
     }
 
     // A pass over a world surface at scale pixels per unit, placed from frame.
-    private static Pass WorldPass(in WorldFrame frame, float scale) => new()
+    private static Pass WorldPass(SpriteDrawList list, in WorldFrame frame, float scale) => new()
     {
+        List = list,
         Scale = scale,
         Sprites = frame.Base,
         Lines = frame.Base,
@@ -947,14 +964,14 @@ internal sealed partial class FrameRenderer : IDisposable
         // A snapped quad puts both edges on the grid, or abutting tiles leave a gap at a fractional
         // scale. The vertex stage snaps a quad at a whole number of quarter turns whole, and any other
         // turn by its pivot alone.
-        _sprites.SetPlacement(in pass.Sprites);
-        _sprites.Add(pass.Slice.Texture, in sprite, pass.Slice.OffsetX, pass.Slice.OffsetY, intensity);
+        pass.List.SetPlacement(in pass.Sprites);
+        pass.List.Add(pass.Slice.Texture, in sprite, pass.Slice.OffsetX, pass.Slice.OffsetY, intensity);
     }
 
     // A stretch of sprites under one placement, each run of them on one handle recorded in one pass.
     private void DrawSprites(ReadOnlySpan<SpriteIntent> sprites, ref Pass pass)
     {
-        _sprites.SetPlacement(in pass.Sprites);
+        pass.List.SetPlacement(in pass.Sprites);
         int first = 0;
         while (first < sprites.Length)
         {
@@ -966,7 +983,7 @@ internal sealed partial class FrameRenderer : IDisposable
             }
 
             Resolve(ref pass, handle);
-            _sprites.AddRange(pass.Slice.Texture, sprites[first..end], pass.Slice.OffsetX, pass.Slice.OffsetY);
+            pass.List.AddRange(pass.Slice.Texture, sprites[first..end], pass.Slice.OffsetX, pass.Slice.OffsetY);
             first = end;
         }
     }

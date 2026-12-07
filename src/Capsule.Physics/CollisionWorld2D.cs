@@ -1081,7 +1081,7 @@ public sealed partial class CollisionWorld2D
         Span<Contact2D> contacts,
         ColliderHandle ignore = default)
     {
-        RequireMoveQuery(shape, origin, translation, filter, ignore);
+        RequireCastQuery(shape, origin, translation, filter, ignore);
 
         return Slide(shape, origin, translation, filter, contacts, ignore);
     }
@@ -1130,6 +1130,8 @@ public sealed partial class CollisionWorld2D
         return unit;
     }
 
+    // A cast or move runs from the origin to origin + translation. Every position between is finite
+    // once both ends are.
     private void RequireCastQuery(in Shape2D shape, Vector2 origin, Vector2 translation, CollisionFilter filter, ColliderHandle ignore)
     {
         Shape2D.RequireBuilt(shape, nameof(shape));
@@ -1160,18 +1162,6 @@ public sealed partial class CollisionWorld2D
         RequireOwn(filter, nameof(filter));
 
         return RequireShapeSlot(handle);
-    }
-
-    // The move runs from the origin to origin + translation. Every position between is finite once
-    // both ends are.
-    private void RequireMoveQuery(in Shape2D shape, Vector2 origin, Vector2 translation, CollisionFilter filter, ColliderHandle ignore)
-    {
-        Shape2D.RequireBuilt(shape, nameof(shape));
-        Guard.Finite(origin, nameof(origin));
-        Guard.Finite(translation, nameof(translation));
-        Guard.Finite(origin + translation, nameof(translation));
-        RequireOwn(filter, nameof(filter));
-        RequireIgnorable(ignore);
     }
 
     // Every cell names a lookup entry. A cell outside every block holds value 0 with variant 0, which an empty

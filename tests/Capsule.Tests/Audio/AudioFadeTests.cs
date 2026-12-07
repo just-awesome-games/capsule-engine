@@ -12,7 +12,7 @@ public sealed class AudioFadeTests
         Voice voice = mixer.Play(new AudioPlayback(Theme) { Bus = Sfx, Volume = 0.2f, Loop = true });
 
         mixer.FadeVolume(voice, 0.8f, 0.5f);
-        Assert.Equal([(AudioCommandKind.Play, voice)], Raised(mixer));
+        Assert.Equal([(AudioCommandKind.RegisterBus, Voice.None), (AudioCommandKind.Play, voice)], Raised(mixer));
 
         long ticks = Ticks(0.5);
 
@@ -121,10 +121,10 @@ public sealed class AudioFadeTests
 
         Advance(mixer, 1);
         Assert.Equal([(AudioCommandKind.SetBusGain, Voice.None), (AudioCommandKind.SetGain, voice)], Raised(mixer));
-        Assert.Equal(Music, Assert.Single(BusGains(mixer)).Bus);
+        Assert.Equal(1, Assert.Single(BusGains(mixer)).Bus);
 
         Advance(mixer, Ticks(1.0));
-        Assert.Equal([(Music, 0.5f)], BusGains(mixer));
+        Assert.Equal([(1, 0.5f)], BusGains(mixer));
         Assert.Equal(0.5f, mixer.Commands[^1].Gain);
     }
 

@@ -117,7 +117,7 @@ public sealed class AuthorableObjectTests
         GeneratorHarness.AssertLoadRefused(
             () => Composed("""{"entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1, "dely": 2}}]}"""),
             "scene document 'scenes/room': entities[1] ('switch') ",
-            "sets 'trigger.dely', which no authorable member takes. 'trigger's authorable members are: delay, target.");
+            "sets 'trigger.dely', which no authorable member takes. 'trigger's authorable members are: target, delay.");
 
     // An abstract member's class is never constructed. An object without a type has nothing to fill.
     [Fact]

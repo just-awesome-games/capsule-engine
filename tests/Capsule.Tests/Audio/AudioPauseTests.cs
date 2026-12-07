@@ -76,6 +76,6 @@ public sealed class AudioPauseTests
         Voice voice = mixer.Play(Step, Sfx);
 
         Assert.True(mixer.IsPaused(voice));
-        Assert.Equal([(AudioCommandKind.Play, voice), (AudioCommandKind.Pause, voice)], Raised(mixer));
+        Assert.Equal([(AudioCommandKind.RegisterBus, Voice.None), (AudioCommandKind.Play, voice), (AudioCommandKind.Pause, voice)], Raised(mixer));
     }
 }

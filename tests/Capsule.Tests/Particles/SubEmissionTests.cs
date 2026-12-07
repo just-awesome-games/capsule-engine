@@ -116,6 +116,47 @@ public sealed class SubEmissionTests
         Assert.Null(effect.SceneOrNull);
     }
 
+    // A burst that comes back into the dying source, through a death at spawn in the emitter it burst into, lands once
+    // the source's pool has closed over its dead. A full pool keeps the slot it takes.
+    [Fact]
+    public void ABurstBackIntoTheDyingSource_KeepsTheSlotItTakes()
+    {
+        Scene scene = SceneFixtures.Terrain("....", "....", "####");
+        ParticleEmitter source = Still(lifetime: 0.1f);
+        ParticleEmitter back = Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(new CollisionMask("solid")));
+        source.EmitOnDeath = new SubEmission(back, count: 1);
+        back.EmitOnDeath = new SubEmission(source, count: 1);
+        scene.Add(Holding(back, new Vector2(24f, 8f)));
+        scene.Add(Holding(source, new Vector2(24f, 8f)));
+        using SimulationHost host = new(scene);
+
+        host.Step(10);
+
+        Assert.Equal(0, back.Alive);
+        Assert.Equal(1, source.Alive);
+        ParticleEmitterTests.AssertClose(new Vector2(24f, 32f), Assert.Single(Drawn(host)).Position, 1e-3f);
+    }
+
+    // An axis scaled to zero places every point at zero on it, and the burst centres on the entity's line there.
+    [Fact]
+    public void ABurstIntoAnEmitterScaledFlat_CentresOnItsEntityAcrossTheFlatAxis()
+    {
+        ParticleEmitter burst = new(SceneFixtures.Frame(2, 2), capacity: 8) { Lifetime = new FloatRange(1f, 1f) };
+        EntityHierarchyFixtures.Node flat = Holding(burst, new Vector2(50f, 20f));
+        flat.Scale = new Vector2(0f, 1f);
+        ParticleEmitter source = Still(lifetime: 0.05f);
+        source.EmitOnDeath = new SubEmission(burst, count: 1);
+        SceneFixtures.HookScene scene = new();
+        scene.Add(flat);
+        scene.Add(Holding(source, new Vector2(24f, 8f)));
+        using SimulationHost host = new(scene);
+
+        host.Step(10);
+
+        Assert.Equal(1, burst.Alive);
+        ParticleEmitterTests.AssertClose(new Vector2(50f, 8f), Assert.Single(Drawn(host, size: 2f)).Position, 1e-3f);
+    }
+
     private static ParticleEmitter Still(float lifetime)
     {
         ParticleEmitter emitter = new(Tile, capacity: 1) { Lifetime = new FloatRange(lifetime, lifetime) };

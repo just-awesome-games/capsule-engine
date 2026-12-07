@@ -12,24 +12,23 @@ namespace Capsule.Localization;
 // button. Run.GetText decodes one once.
 internal sealed class KeyedText
 {
-    // The text of each argument formatted once at the call, each ending at its entry in _argumentEnds. A
-    // key argument is held in _argumentKeys instead, marked in _keyArguments, and resolves with the template.
-    // A button or action argument is held the same way, in _argumentButtons and _buttonArguments.
-    private char[] _arguments = [];
-    private ArgumentEnds _argumentEnds;
-    private ArgumentKeys _argumentKeys;
-    private int _keyArguments;
-    private ArgumentButtons _argumentButtons;
-    private int _buttonArguments;
-    private ArgumentCounts _counts;
-    private int _negatives;
-    private int _argumentCount;
+    // The most room a formatted argument is given. A TryFormat that refuses every size would otherwise grow the
+    // buffer without end, and a value it does not fit is taken by its ToString.
+    internal const int MaxFormatted = 4096;
 
-    // The pseudo-language's state through one decode: each literal's text before it is rewritten, the font
-    // whose glyphs decide its accents, and whether a [..] span runs on from the literal before.
-    private char[] _literal = [];
-    private BitmapFont? _font;
-    private bool _inTag;
+    // Each pseudo-language literal's text before it is rewritten, shared by every decode on the thread. A literal
+    // is rewritten whole before a decode goes on, and a nested one then reuses it.
+    [ThreadStatic]
+    private static char[]? LiteralScratch;
+
+    // The text of each argument formatted once at the call, each ending at its slot's End. A key argument is
+    // held in its slot's Key instead, marked in _keyArguments, and resolves with the template. A button or
+    // action argument is held the same way, in Button and Action, and marked in _buttonArguments.
+    private char[] _arguments = [];
+    private Slots _slots;
+    private int _keyArguments;
+    private int _buttonArguments;
+    private int _argumentCount;
 
     // How the pseudo-language rewrites a literal: not at all, as words, or as a lone caption that may double.
     private enum Pseudo
@@ -91,22 +90,18 @@ internal sealed class KeyedText
     // or always when it is null.
     internal int Decode(string? tag, InputState input, StringTable? names, BitmapFont? font, ref char[] buffer)
     {
+        Decoding at = new(tag, input, names ?? Key.Table, font);
         if (Key.IsDefault)
         {
-            return DecodeArgument(0, tag, Pseudo.None, input, names, ref buffer, length: 0);
+            return DecodeArgument(ref at, 0, Pseudo.None, ref buffer, length: 0);
         }
 
-        names ??= Key.Table;
         ReadOnlySpan<byte> template = Template(Key, tag, out int language);
-        Pseudo pseudo = Pseudo.None;
-        if (PseudoLanguage.Shows(tag))
-        {
-            _font = font;
-            _inTag = false;
-            pseudo = template.IndexOfAny(StringTable.Placeholder, StringTable.PluralOpen) < 0 ? Pseudo.Caption : Pseudo.Words;
-        }
+        Pseudo pseudo = !PseudoLanguage.Shows(tag) ? Pseudo.None
+            : template.IndexOfAny(StringTable.Placeholder, StringTable.PluralOpen) < 0 ? Pseudo.Caption
+            : Pseudo.Words;
 
-        return DecodeTemplate(Key.Table, language, template, tag, pseudo, counted: -1, input, names, ref buffer, length: 0);
+        return DecodeTemplate(ref at, Key.Table, language, template, pseudo, counted: -1, ref buffer, length: 0);
     }
 
     // 1 << index when T is an integer type a plural form selects on, else 0. The JIT folds it to a constant.
@@ -192,52 +187,54 @@ internal sealed class KeyedText
     // to resolve with the template, taking no room in the buffer.
     private void Append<T>(T value)
     {
-        int start = _argumentCount == 0 ? 0 : _argumentEnds[_argumentCount - 1];
-        int written;
+        int start = _argumentCount == 0 ? 0 : _slots[_argumentCount - 1].End;
+        ref Slot slot = ref _slots[_argumentCount];
+        int written = 0;
         if (IntegerBit<T>(0) != 0)
         {
-            _counts[_argumentCount] = Magnitude(value, out bool negative);
-            _negatives = negative ? _negatives | (1 << _argumentCount) : _negatives & ~(1 << _argumentCount);
+            slot.Count = Magnitude(value, out slot.Negative);
         }
 
-        if (TryGetKey(ref value, out TextKey key))
+        if (TryGetKey(ref value, out slot.Key))
         {
-            _argumentKeys[_argumentCount] = key;
             _keyArguments |= 1 << _argumentCount;
-            written = 0;
         }
         else if (IsButton<T>())
         {
-            _argumentButtons[_argumentCount] = typeof(T) == typeof(InputAction)
+            (slot.Button, slot.Action) = typeof(T) == typeof(InputAction)
                 ? (InputButton.None, Unsafe.As<T, InputAction>(ref value))
                 : (Button(ref value), default);
             _buttonArguments |= 1 << _argumentCount;
-            written = 0;
         }
-        else if (value is string text)
+        else if (value is not ISpanFormattable || !TryFormat(value, start, out written))
         {
-            Reserve(ref _arguments, start + text.Length);
-            text.CopyTo(_arguments.AsSpan(start));
-            written = text.Length;
-        }
-        else if (value is ISpanFormattable)
-        {
-            // Optimized code (tiered JIT, Release, NativeAOT) elides the box this cast makes of a value
-            // type, as the runtime's own interpolated-string handler relies on. Debug code boxes.
-            while (!((ISpanFormattable)value).TryFormat(_arguments.AsSpan(start), out written, default, CultureInfo.InvariantCulture))
-            {
-                Reserve(ref _arguments, Math.Max(start + 16, _arguments.Length * 2));
-            }
-        }
-        else
-        {
+            // A string's ToString is the string itself.
             string formatted = value?.ToString() ?? string.Empty;
             Reserve(ref _arguments, start + formatted.Length);
             formatted.CopyTo(_arguments.AsSpan(start));
             written = formatted.Length;
         }
 
-        _argumentEnds[_argumentCount++] = start + written;
+        slot.End = start + written;
+        _argumentCount++;
+    }
+
+    // Formats value into the arguments from start, giving it room up to MaxFormatted, and false where it never fits.
+    private bool TryFormat<T>(T value, int start, out int written)
+    {
+        // Optimized code (tiered JIT, Release, NativeAOT) elides the box this cast makes of a value type, as the
+        // runtime's own interpolated-string handler relies on. Debug code boxes.
+        while (!((ISpanFormattable)value!).TryFormat(_arguments.AsSpan(start), out written, default, CultureInfo.InvariantCulture))
+        {
+            if (_arguments.Length - start >= MaxFormatted)
+            {
+                return false;
+            }
+
+            Reserve(ref _arguments, Math.Min(Math.Max(start + 16, _arguments.Length * 2), start + MaxFormatted));
+        }
+
+        return true;
     }
 
     // The key value is or holds: a TextKey, a TextKey? with a value, or an object boxing one. The JIT keeps
@@ -314,17 +311,7 @@ internal sealed class KeyedText
     // Decodes template into buffer from length on, and returns the new length. A plural block writes the
     // branch its count selects, in which each count mark writes the text of argument counted. The
     // pseudo-language rewrites each literal, and a key argument's text as words.
-    private int DecodeTemplate(
-        StringTable table,
-        int language,
-        ReadOnlySpan<byte> template,
-        string? tag,
-        Pseudo pseudo,
-        int counted,
-        InputState input,
-        StringTable? names,
-        ref char[] buffer,
-        int length)
+    private int DecodeTemplate(ref Decoding at, StringTable table, int language, ReadOnlySpan<byte> template, Pseudo pseudo, int counted, ref char[] buffer, int length)
     {
         while (true)
         {
@@ -340,9 +327,11 @@ internal sealed class KeyedText
             }
             else
             {
-                Reserve(ref _literal, literal.Length);
-                _ = Utf8.ToUtf16(literal, _literal, out _, out int decoded);
-                length = PseudoLanguage.Write(_literal.AsSpan(0, decoded), pseudo == Pseudo.Caption, _font, ref _inTag, ref buffer, length);
+                char[] scratch = LiteralScratch ?? [];
+                Reserve(ref scratch, literal.Length);
+                LiteralScratch = scratch;
+                _ = Utf8.ToUtf16(literal, scratch, out _, out int decoded);
+                length = PseudoLanguage.Write(scratch.AsSpan(0, decoded), pseudo == Pseudo.Caption, at.Font, ref at.InTag, ref buffer, length);
             }
 
             if (marker < 0)
@@ -353,7 +342,7 @@ internal sealed class KeyedText
             byte code = template[marker];
             if (code == StringTable.Count)
             {
-                length = DecodeArgument(counted, tag, pseudo, input, names, ref buffer, length);
+                length = DecodeArgument(ref at, counted, pseudo, ref buffer, length);
                 template = template[(marker + 1)..];
                 continue;
             }
@@ -362,42 +351,40 @@ internal sealed class KeyedText
             template = template[(marker + 2)..];
             if (code == StringTable.Placeholder)
             {
-                length = DecodeArgument(argument, tag, pseudo, input, names, ref buffer, length);
+                length = DecodeArgument(ref at, argument, pseudo, ref buffer, length);
                 continue;
             }
 
             int close = template.IndexOf(StringTable.PluralClose);
-            ulong magnitude = _counts[argument];
-            ReadOnlySpan<byte> branch = StringTable.Branch(
-                template[..close], magnitude, (_negatives & (1 << argument)) != 0, table.Category(language, magnitude));
-            length = DecodeTemplate(table, language, branch, tag, pseudo, argument, input, names, ref buffer, length);
+            ref readonly Slot slot = ref _slots[argument];
+            ReadOnlySpan<byte> branch = StringTable.Branch(template[..close], slot.Count, slot.Negative, table.Category(language, slot.Count));
+            length = DecodeTemplate(ref at, table, language, branch, pseudo, argument, ref buffer, length);
             template = template[(close + 1)..];
         }
     }
 
     // Copies argument's formatted text into buffer at length, or decodes a key argument's text in the
-    // shipped language closest to tag, or names a button or action argument's button, and returns the new length.
-    private int DecodeArgument(int argument, string? tag, Pseudo pseudo, InputState input, StringTable? names, ref char[] buffer, int length)
+    // shipped language closest to the decode's tag, or names a button or action argument's button, and returns
+    // the new length.
+    private int DecodeArgument(ref Decoding at, int argument, Pseudo pseudo, ref char[] buffer, int length)
     {
         int bit = 1 << argument;
+        ref readonly Slot slot = ref _slots[argument];
         if ((_keyArguments & bit) != 0)
         {
-            TextKey key = _argumentKeys[argument];
-            ReadOnlySpan<byte> template = Template(key, tag, out int language);
+            ReadOnlySpan<byte> template = Template(slot.Key, at.Tag, out int language);
             pseudo = pseudo == Pseudo.None ? Pseudo.None : Pseudo.Words;
 
-            return DecodeTemplate(key.Table, language, template, tag, pseudo, counted: -1, input, names, ref buffer, length);
+            return DecodeTemplate(ref at, slot.Key.Table, language, template, pseudo, counted: -1, ref buffer, length);
         }
 
         if ((_buttonArguments & bit) != 0)
         {
-            (InputButton button, InputAction action) = _argumentButtons[argument];
-
-            return DecodeButton(action.Name is null ? button : input.ButtonFor(action), tag, input, names, ref buffer, length);
+            return DecodeButton(ref at, slot.Action.Name is null ? slot.Button : at.Input.ButtonFor(slot.Action), ref buffer, length);
         }
 
-        int start = argument == 0 ? 0 : _argumentEnds[argument - 1];
-        int count = _argumentEnds[argument] - start;
+        int start = argument == 0 ? 0 : _slots[argument - 1].End;
+        int count = slot.End - start;
         Reserve(ref buffer, length + count);
         _arguments.AsSpan(start, count).CopyTo(buffer.AsSpan(length));
 
@@ -405,19 +392,19 @@ internal sealed class KeyedText
     }
 
     // Names button into buffer at length and returns the new length: the character the player's layout
-    // prints on it, else the game's own name for it in the language closest to tag, else the engine's
-    // English for the pad family the player used last. No button takes the name of none.
-    private int DecodeButton(InputButton button, string? tag, InputState input, StringTable? names, ref char[] buffer, int length)
+    // prints on it, else the game's own name for it in the language closest to the decode's tag, else the
+    // engine's English for the pad family the player used last. No button takes the name of none.
+    private int DecodeButton(ref Decoding at, InputButton button, ref char[] buffer, int length)
     {
-        string? name = input.KeyCharacter(button);
+        string? name = at.Input.KeyCharacter(button);
         if (name is null)
         {
-            (string path, name) = ButtonNames.Of(button, input.PadFamily);
-            if (names?.Find(path) is { } key && key.ArgumentCount == 0)
+            (string path, name) = ButtonNames.Of(button, at.Input.PadFamily);
+            if (at.Names?.Find(path) is { } key && key.ArgumentCount == 0)
             {
-                ReadOnlySpan<byte> template = Template(key, tag, out int language);
+                ReadOnlySpan<byte> template = Template(key, at.Tag, out int language);
 
-                return DecodeTemplate(names, language, template, tag, Pseudo.None, counted: -1, input, names, ref buffer, length);
+                return DecodeTemplate(ref at, at.Names, language, template, Pseudo.None, counted: -1, ref buffer, length);
             }
         }
 
@@ -427,32 +414,33 @@ internal sealed class KeyedText
         return length + name.Length;
     }
 
-    // The end of each argument's text in _arguments, one per placeholder a key can take.
-    [InlineArray(3)]
-    private struct ArgumentEnds
+    // One decode's language tag, input and button names, and the pseudo-language's state through it: the font
+    // whose glyphs decide its accents, and whether a [..] span runs on from the literal before.
+    private ref struct Decoding(string? tag, InputState input, StringTable? names, BitmapFont? font)
     {
-        private int _end;
+        internal readonly string? Tag = tag;
+        internal readonly InputState Input = input;
+        internal readonly StringTable? Names = names;
+        internal readonly BitmapFont? Font = font;
+        internal bool InTag;
     }
 
-    // Each argument that is a key, marked in _keyArguments.
-    [InlineArray(3)]
-    private struct ArgumentKeys
+    // One argument: the end of its text in _arguments, the key or the button or action it holds, and the
+    // magnitude and sign of an integer, the count a plural form selects on.
+    private struct Slot
     {
-        private TextKey _key;
+        internal int End;
+        internal TextKey Key;
+        internal InputButton Button;
+        internal InputAction Action;
+        internal ulong Count;
+        internal bool Negative;
     }
 
-    // Each argument that names a button, marked in _buttonArguments: a button, or an action whose button is
-    // read as the text decodes.
+    // One slot per placeholder a key can take.
     [InlineArray(3)]
-    private struct ArgumentButtons
+    private struct Slots
     {
-        private (InputButton Button, InputAction Action) _named;
-    }
-
-    // The magnitude of each integer argument, the count a plural form selects on. _negatives holds the signs.
-    [InlineArray(3)]
-    private struct ArgumentCounts
-    {
-        private ulong _count;
+        private Slot _slot;
     }
 }

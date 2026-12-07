@@ -144,6 +144,20 @@ public sealed partial class DeterministicMathTests
         Assert.True(worst < Bound, $"{name} is out by {worst}.");
     }
 
+    // Past the range it claims a sine or cosine is no longer accurate, but stays a value in [-1, 1].
+    [Theory]
+    [InlineData(1e10f)]
+    [InlineData(float.MaxValue)]
+    [InlineData(float.MinValue)]
+    public void ASineOrCosinePastTheRangeItClaims_StaysInTheUnitInterval(float radians)
+    {
+        float sine = DeterministicMath.Sin(radians);
+        float cosine = DeterministicMath.Cos(radians);
+
+        Assert.True(sine is >= -1f and <= 1f, $"Sin({radians}) returned {sine}.");
+        Assert.True(cosine is >= -1f and <= 1f, $"Cos({radians}) returned {cosine}.");
+    }
+
     [Fact]
     public void TwoRaisedToAnExponent_IsWithinThePublishedBoundRelatively()
     {

@@ -237,12 +237,14 @@ public sealed class FixedStepSchedulerTests
     [InlineData(double.PositiveInfinity)]
     [InlineData(0)]
     [InlineData(-1)]
-    public void TimeScale_RejectsANonPositiveOrNonFinitePace(double scale)
+    public void TimeScale_AndTheOverlaysMultiplier_RejectANonPositiveOrNonFinitePace(double scale)
     {
         FixedStepScheduler scheduler = CreateScheduler();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => scheduler.TimeScale = scale);
+        Assert.Throws<ArgumentOutOfRangeException>(() => scheduler.OverlayTimeScale = scale);
         Assert.Equal(1, scheduler.TimeScale);
+        Assert.Equal(1, scheduler.OverlayTimeScale);
     }
 
     [Fact]

@@ -195,8 +195,10 @@ public sealed class OverlayPageTests
         Assert.Equal([UnclaimedDocument], rig.Rows());
     }
 
+    // The pick is the host's multiplier: the run the game reads keeps its pace, and a frame's time buys a quarter of
+    // the steps it did.
     [Fact]
-    public void TheTimeScalePage_MarksThePaceInForceSetsItWithoutATickAndKeepsItForThePlaySession()
+    public void TheTimeScalePage_SlowsTheRunWithoutChangingItsPaceOrATickAndKeepsItForThePlaySession()
     {
         using OverlayRig rig = new(CreateHost());
         Run run = rig.Host.Run;
@@ -205,21 +207,21 @@ public sealed class OverlayPageTests
         rig.Press(Key.T);
 
         Assert.Equal("Time Scale", rig.Overlay.Title);
-        AssertLadder(rig, run.TimeScale);
+        AssertLadder(rig, 1);
 
-        rig.Press(Key.Down);
         rig.Press(Key.Enter);
 
-        // The pick lands on the run, where the game reads it, and on the applied value.
-        Assert.Equal(0.5, run.TimeScale);
-        Assert.Equal(0.5, rig.Scheduler.TimeScale);
-        AssertLadder(rig, 0.5);
-        Assert.Equal(1, rig.Overlay.Focus);
+        Assert.Equal(1, run.TimeScale);
+        Assert.Equal(0.25, rig.Scheduler.OverlayTimeScale);
+        AssertLadder(rig, 0.25);
+        Assert.Equal(0, rig.Overlay.Focus);
         Assert.Equal(0, rig.Scheduler.Tick);
 
-        // Closed, a frame worth one step buys half of one.
+        // Closed, four frames worth one step each buy one, the closing frame among them.
         rig.Press(Key.Backspace);
         rig.Frame(DeviceSnapshot.Of(Key.Grave));
+        rig.Frame();
+        rig.Frame();
 
         Assert.False(rig.Overlay.IsOpen);
         Assert.Equal(0, rig.Scheduler.Tick);
@@ -237,12 +239,13 @@ public sealed class OverlayPageTests
 
         rig.Press(Key.T);
 
-        Assert.Equal(0.5, run.TimeScale);
-        AssertLadder(rig, 0.5);
+        Assert.Equal(1, run.TimeScale);
+        AssertLadder(rig, 0.25);
     }
 
+    // A game's own pace and the overlay's pick multiply, and the page marks only the pick.
     [Fact]
-    public void TheTimeScalePage_MarksThePaceTheGameSetAndNoRowForOneOffTheLadder()
+    public void TheTimeScalePage_MultipliesThePaceTheGameSet()
     {
         using OverlayRig rig = new(CreateHost());
         Run run = rig.Host.Run;
@@ -251,18 +254,23 @@ public sealed class OverlayPageTests
         rig.Open();
         rig.Press(Key.T);
 
-        AssertLadder(rig, 2);
-
-        run.TimeScale = 1.5;
-        rig.Press(Key.Backspace);
-        rig.Press(Key.T);
-
-        AssertLadder(rig, 1.5);
+        AssertLadder(rig, 1);
 
         rig.Press(Key.Enter);
 
-        Assert.Equal(0.25, run.TimeScale);
+        Assert.Equal(2, run.TimeScale);
         AssertLadder(rig, 0.25);
+
+        // At 0.5x, the closing frame and the next buy one step between them.
+        rig.Press(Key.Backspace);
+        rig.Frame(DeviceSnapshot.Of(Key.Grave));
+
+        Assert.Equal(0, rig.Scheduler.Tick);
+
+        rig.Frame();
+
+        Assert.Equal(1, rig.Scheduler.Tick);
+        Assert.Equal(2, rig.Scheduler.TimeScale);
     }
 
     [Theory]
@@ -276,7 +284,7 @@ public sealed class OverlayPageTests
     private static SceneRegistration Unclaimed() =>
         SceneRegistration.DocumentOnly(UnclaimedDocument, static content => new Scene(content!.Value));
 
-    // A mark on exactly the row whose pace is in force, none where the pace is off the ladder.
+    // A mark on exactly the row of the overlay's multiplier.
     private static void AssertLadder(OverlayRig rig, double pace)
     {
         string[] labels = rig.Rows();

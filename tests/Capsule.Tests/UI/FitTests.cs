@@ -177,5 +177,106 @@ public sealed class FitTests
         Assert.Equal((new Vector2(40f, 20f), new Vector2(0f, 30f)), (frame.Bounds.Size, list.MaxContentOffset));
     }
 
+    // Each rect keeps its extent and origin between reads. A write that moves or resizes one reads back on the next
+    // read, with no step between, exactly as a tree built with the write already made reads.
+    [Theory]
+    [InlineData(Write.Size)]
+    [InlineData(Write.Anchor)]
+    [InlineData(Write.Offset)]
+    [InlineData(Write.Padding)]
+    [InlineData(Write.Parent)]
+    [InlineData(Write.Visibility)]
+    [InlineData(Write.ChildAdded)]
+    [InlineData(Write.ChildRemoved)]
+    [InlineData(Write.ScrollOffset)]
+    [InlineData(Write.Scale)]
+    public void AWriteAfterARead_ReadsAsATreeBuiltWithIt(Write write)
+    {
+        Scrolled read = new();
+        using SimulationHost run = Run(read.Frame);
+        (Rect, Rect, Rect, Rect, Rect, Vector2) before = read.Placements;
+
+        read.Apply(write);
+
+        // A row taken out of the read tree stays in its scene as a root.
+        Scrolled built = new();
+        built.Apply(write);
+        using SimulationHost other = write == Write.ChildRemoved ? Run(built.Frame, built.Rows[3]) : Run(built.Frame);
+
+        Assert.NotEqual(before, built.Placements);
+        Assert.Equal(built.Placements, read.Placements);
+    }
+
     private static SimulationHost Run(params ReadOnlySpan<Entity> roots) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, roots);
+
+    public enum Write
+    {
+        Size,
+        Anchor,
+        Offset,
+        Padding,
+        Parent,
+        Visibility,
+        ChildAdded,
+        ChildRemoved,
+        ScrollOffset,
+        Scale,
+    }
+
+    // A 20 by 30 scroll container over a column of four 10-pixel rows, scrolled to its end, with a 2-pixel leaf in the
+    // second row's bottom-right corner and two words wrapping onto two lines in the third. Every rect draws a fill whose bounds read its placement.
+    private sealed class Scrolled
+    {
+        private readonly ColorRect[] _fills = new ColorRect[5];
+
+        internal ScrollContainer Frame { get; }
+
+        internal BoxContainer Column { get; }
+
+        internal ScreenEntity[] Rows { get; } = new ScreenEntity[4];
+
+        internal ScreenEntity Leaf { get; }
+
+        internal Scrolled()
+        {
+            Frame = new ScrollContainer(Anchor.TopLeft, Vector2.Zero) { Size = new Vector2(20f, 30f), MaxSize = new Vector2(20f, 30f) };
+            Column = new BoxContainer(Axis.Vertical, Anchor.TopWide, Vector2.Zero) { Parent = Frame };
+            for (int row = 0; row < Rows.Length; row++)
+            {
+                Rows[row] = Filled(new ScreenEntity(Anchor.TopLeft, Vector2.Zero) { Parent = Column, Size = new Vector2(10f, 10f) }, row);
+            }
+
+            Rows[2].Add(new Label(FontFixtures.Font(), "AB AB") { Wrap = TextWrap.Word });
+            Leaf = Filled(new ScreenEntity(Anchor.BottomRight, Vector2.Zero) { Parent = Rows[1], Size = new Vector2(2f, 2f) }, 4);
+            Frame.ContentOffset = new Vector2(0f, 100f);
+        }
+
+        internal (Rect, Rect, Rect, Rect, Rect, Vector2) Placements =>
+            (_fills[0].Bounds, _fills[1].Bounds, _fills[2].Bounds, _fills[3].Bounds, _fills[4].Bounds, Frame.ContentOffset);
+
+        internal void Apply(Write write)
+        {
+            Action apply = write switch
+            {
+                Write.Size => () => Rows[0].Size = new Vector2(10f, 20f),
+                Write.Anchor => () => Leaf.Anchor = Anchor.TopLeft,
+                Write.Offset => () => Rows[1].Position = new Vector2(3f, 0f),
+                Write.Padding => () => Column.Padding = new Insets(2f),
+                Write.Parent => () => Leaf.Parent = Rows[0],
+                Write.Visibility => () => Rows[0].Visible = false,
+                Write.ChildAdded => () => _ = new ScreenEntity(Anchor.TopLeft, Vector2.Zero) { Parent = Column, Size = new Vector2(10f, 10f) },
+                Write.ChildRemoved => () => Rows[3].Parent = null,
+                Write.Scale => () => Rows[2].Scale = new Vector2(0f, 1f),
+                _ => () => Frame.ContentOffset = new Vector2(0f, 4f),
+            };
+            apply();
+        }
+
+        private ScreenEntity Filled(ScreenEntity rect, int index)
+        {
+            rect.Add(_fills[index] = new ColorRect());
+
+            return rect;
+        }
+    }
 }

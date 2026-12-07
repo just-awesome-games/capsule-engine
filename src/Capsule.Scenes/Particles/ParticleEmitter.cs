@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Capsule.Animation;
 using Capsule.Assets;
 using Capsule.Diagnostics;
@@ -56,7 +55,7 @@ namespace Capsule.Particles;
 /// }
 /// </code>
 /// </example>
-public sealed class ParticleEmitter : Renderer
+public sealed partial class ParticleEmitter : Renderer
 {
     // The top byte is set. A particle stream then never collides with a stream a game mints from its own
     // small integer domain.
@@ -64,8 +63,10 @@ public sealed class ParticleEmitter : Renderer
     private const float DefaultDeltaSeconds = 1f / StepContext.DefaultStepHertz;
 
     private readonly Particle[] _particles;
-    // Null on an emitter built from its capacity alone, which draws only its lights.
+    // A particle's frames: a clip's, whose timing FrameMode reads, or still pictures, which play as a looping clip a
+    // step a frame. Both are null on an emitter built from its capacity alone, which draws only its lights.
     private readonly SpriteClip? _clip;
+    private readonly Sprite[]? _pictures;
     private readonly float _boundsRadius;
 
     // Built with the emitter and seeded as it starts. An emitter built ahead for a pool then starts without allocating.
@@ -110,14 +111,18 @@ public sealed class ParticleEmitter : Renderer
     private readonly PendingEmit[] _pending;
     private int _pendingCalls;
 
+    // The world points this step's particles died at, built with EmitOnDeath. The bursts wait for the pool to
+    // compact: one that comes back into this emitter through another's death at spawn then lands after the survivors.
+    private Vector2[]? _deaths;
+
     // The box over every live particle's previous and current position, inflated only when Bounds is
     // read. Each step rebuilds it and every spawn extends it.
     private bool _hasBounds;
     private Vector2 _boundsMin;
     private Vector2 _boundsMax;
 
-    // The largest scale magnitude any particle spawned with since the pool last emptied. A particle keeps its spawn scale
-    // when Scale changes. It only grows while particles live, which keeps it off the per-particle step.
+    // The largest scale magnitude of any live particle. A particle keeps its spawn scale when Scale changes. Each step
+    // rebuilds it over the survivors and every spawn grows it.
     private float _boundsScale;
 
     /// <summary>The pool's fixed size, set at construction.</summary>
@@ -235,6 +240,11 @@ public sealed class ParticleEmitter : Renderer
             if (value.Into == this)
             {
                 throw new ArgumentException("An emitter cannot burst into itself on death. Emit into a second emitter.", nameof(value));
+            }
+
+            if (value.Into is not null)
+            {
+                _deaths ??= new Vector2[Capacity];
             }
 
             field = value;
@@ -383,7 +393,7 @@ public sealed class ParticleEmitter : Renderer
     /// <param name="sprite">The frame every particle draws.</param>
     /// <param name="capacity">The pool's fixed size, the most particles alive at once.</param>
     public ParticleEmitter(Sprite sprite, int capacity)
-        : this(new SpriteClip([sprite], [1], loop: true), capacity)
+        : this(capacity, null, [sprite])
     {
     }
 
@@ -394,13 +404,15 @@ public sealed class ParticleEmitter : Renderer
     /// <param name="pictures">The frames a particle picks from. A clip's frames passed here lose its timing.</param>
     /// <param name="capacity">The pool's fixed size, the most particles alive at once.</param>
     public ParticleEmitter(ReadOnlySpan<Sprite> pictures, int capacity)
-        : this(capacity, Pictures(pictures)) =>
+        : this(capacity, null, pictures.IsEmpty
+            ? throw new ArgumentException("Expected at least one picture. Pass the frames a particle picks from.", nameof(pictures))
+            : pictures.ToArray()) =>
         FrameMode = FrameMode.RandomAtSpawn;
 
     /// <summary>Creates an emitter whose particles draw no sprite and only add their <see cref="Light"/>.</summary>
     /// <param name="capacity">The pool's fixed size, the most particles alive at once.</param>
     public ParticleEmitter(int capacity)
-        : this(capacity, null)
+        : this(capacity, null, null)
     {
     }
 
@@ -408,16 +420,17 @@ public sealed class ParticleEmitter : Renderer
     /// <param name="clip">The frames every particle draws, each held for its own steps by default.</param>
     /// <param name="capacity">The pool's fixed size, the most particles alive at once.</param>
     public ParticleEmitter(SpriteClip clip, int capacity)
-        : this(capacity, clip ?? throw new ArgumentNullException(nameof(clip)))
+        : this(capacity, clip ?? throw new ArgumentNullException(nameof(clip)), null)
     {
     }
 
-    private ParticleEmitter(int capacity, SpriteClip? clip)
+    private ParticleEmitter(int capacity, SpriteClip? clip, Sprite[]? pictures)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(capacity, 0);
 
         _clip = clip;
-        _boundsRadius = clip is null ? 0f : LargestReach(clip.Frames);
+        _pictures = pictures;
+        _boundsRadius = LargestReach(Frames);
         Capacity = capacity;
         _particles = new Particle[capacity];
         _pending = new PendingEmit[capacity];
@@ -470,6 +483,8 @@ public sealed class ParticleEmitter : Renderer
 
     // The farthest any live particle's sprite or light reaches from its position, at the largest scale it draws at.
     private float BoundsRadius => MathF.Max(_boundsRadius, LightReach(Light)) * _boundsScale * ScaleOverLifetime.Reach;
+
+    private ReadOnlySpan<Sprite> Frames => _clip is not null ? _clip.Frames : _pictures;
 
     /// <summary>
     /// Spawns <paramref name="count"/> particles now, at <see cref="Shape"/> about <see cref="Offset"/>,
@@ -580,195 +595,18 @@ public sealed class ParticleEmitter : Renderer
     }
 
     /// <inheritdoc/>
-    protected internal override void OnStep(in StepContext context)
-    {
-        float dt = context.DeltaSeconds;
-        _lastDeltaSeconds = dt;
-
-        Transform2D current = RenderTransform;
-        Entity entity = Entity!;
-        Transform2D previous = _measured && _measuredTeleports == entity.Teleports ? _measuredFrom : PreviousRenderTransform;
-        _measuredFrom = current;
-        _measuredTeleports = entity.Teleports;
-        _measured = true;
-
-        if (!_prewarmed)
-        {
-            _prewarmed = true;
-
-            // Prewarmed ticks hold the emitter at its current transform. The last is the real step below.
-            if (PrewarmSeconds > 0f && Emitting && dt > 0f)
-            {
-                int ticks = Math.Max(1, (int)MathF.Ceiling(PrewarmSeconds / dt));
-                _prewarming = true;
-                for (int tick = 0; tick < ticks - 1; tick++)
-                {
-                    Step(dt, current, current);
-                }
-
-                _prewarming = false;
-            }
-        }
-
-        Step(dt, previous, current);
-
-        if (RemovesEntityWhenFinished && IsFinished)
-        {
-            Entity!.Scene.Remove(Entity);
-        }
-    }
-
-    /// <inheritdoc/>
     protected internal override void CollectAssets(AssetCollection assets)
     {
         ArgumentNullException.ThrowIfNull(assets);
 
-        if (_clip is not null)
+        foreach (Sprite frame in Frames)
         {
-            assets.Add(_clip);
+            assets.Add(frame);
         }
 
         if (Light is { } light)
         {
             assets.Add(light.Sprite);
-        }
-    }
-
-    /// <inheritdoc/>
-    protected internal override void Draw(FrameView view)
-    {
-        ArgumentNullException.ThrowIfNull(view);
-
-        // Thrown before the cull, which would otherwise make the throw depend on where the particles are.
-        ParticleLight? light = Light;
-        if (light is not null && view.Space == RenderSpace.Screen)
-        {
-            throw new InvalidOperationException(
-                "A particle light is world-only: the screen layer is never lit. Put the emitter on a world entity, or set its Light to null.");
-        }
-
-        bool culls = view.TryGetCullRegion(out Rect region);
-        Rect bounds = Bounds;
-        bool unculled = !culls || Contains(region, bounds);
-
-        if (!unculled && (bounds.IsEmpty || !bounds.Intersects(region)))
-        {
-            return;
-        }
-
-        SpriteClip? clip = _clip;
-        ReadOnlySpan<Sprite> frames = clip is null ? default : clip.Frames;
-        FrameMode mode = frames.Length == 1 ? FrameMode.RandomAtSpawn : FrameMode;
-
-        // A light's size at unit scale. A light that adds nothing is left out, as the view would drop it.
-        bool lights = light is { Intensity: > 0f };
-        ParticleLight lit = light.GetValueOrDefault();
-        Vector2 lightExtent = lights ? PointLight.Extent(lit.Sprite, lit.Radius) : Vector2.Zero;
-
-        Curve scaleOverLifetime = ScaleOverLifetime;
-        Gradient color = Color;
-
-        // A held emitter skips its step, and a particle's last motion would otherwise replay on every
-        // frame of the hold. Only a particle spawned before this step began draws still.
-        bool held = Entity!.Held;
-        int step = Entity.Scene.StepsBegun;
-
-        bool local = Space == ParticleSpace.Local;
-        Transform2D previousFrame = default;
-        Transform2D currentFrame = default;
-        float previousTurn = 1f;
-        float currentTurn = 1f;
-        bool frameFlipX = false;
-        bool frameFlipY = false;
-        if (local)
-        {
-            previousFrame = Frame(PreviousRenderTransform);
-            currentFrame = Frame(RenderTransform);
-
-            // A mirror conjugates a particle's own turn, as it does a child entity's.
-            previousTurn = previousFrame.Mirrored ? -1f : 1f;
-            currentTurn = currentFrame.Mirrored ? -1f : 1f;
-            frameFlipX = currentFrame.Scale.X < 0f;
-            frameFlipY = currentFrame.Scale.Y < 0f;
-        }
-
-        // A particle whose path, grown by the farthest reach any particle's sprite has, misses the region draws nothing.
-        // It is skipped before its frame is built, because a wide emitter shows only a few of its particles. Slack of a
-        // thousandth of the reach and a unit covers rounding where the view's own test reaches the same edge.
-        Vector2 reach = new((BoundsRadius * 1.001f) + 1f);
-
-        for (int index = 0; index < _alive; index++)
-        {
-            ref readonly Particle particle = ref _particles[index];
-            bool still = held && particle.SpawnStep != step;
-
-            Vector2 previousPosition = still ? particle.Position : particle.PreviousPosition;
-            Vector2 position = particle.Position;
-            if (local)
-            {
-                previousPosition = previousFrame.TransformPoint(previousPosition);
-                position = currentFrame.TransformPoint(position);
-            }
-
-            if (!unculled && !Rect.Sweep(previousPosition, position, reach).Intersects(region))
-            {
-                continue;
-            }
-
-            float t = (float)particle.Age / particle.Lifetime;
-            float scale = particle.Scale * scaleOverLifetime.Evaluate(t);
-            ColorRgba tint = color.Evaluate(t);
-
-            // A negative scale mirrors the sprite and its light about the pivot. It folds into the flips, and both
-            // intents carry its magnitude.
-            bool mirrored = scale < 0f;
-            scale = MathF.Abs(scale);
-            bool flipX = particle.FlipX ^ frameFlipX ^ mirrored;
-            bool flipY = particle.FlipY ^ frameFlipY ^ mirrored;
-
-            float previousRotation = still ? particle.Rotation : particle.PreviousRotation;
-            float rotation = particle.Rotation;
-            if (local)
-            {
-                previousRotation = previousFrame.Rotation + (previousTurn * previousRotation);
-                rotation = currentFrame.Rotation + (currentTurn * rotation);
-            }
-
-            if (clip is not null)
-            {
-                Sprite frame = frames[mode switch
-                {
-                    FrameMode.Clip => clip.FrameIndexAt(particle.Age),
-                    FrameMode.OverLife => clip.FrameIndexAt((int)((long)particle.Age * clip.Duration / particle.Lifetime)),
-                    _ => particle.SpriteIndex,
-                }];
-                SpriteIntent intent = new(
-                    frame,
-                    previousPosition,
-                    position,
-                    previousRotation,
-                    rotation,
-                    new Vector2(frame.Region.Width, frame.Region.Height) * scale,
-                    flipX,
-                    flipY,
-                    tint,
-                    Blend);
-
-                if (unculled)
-                {
-                    view.AddUnculled(in intent);
-                }
-                else
-                {
-                    view.Add(in intent);
-                }
-            }
-
-            // The view culls each light on its own.
-            if (lights)
-            {
-                view.Add(new LightIntent(lit.Sprite, previousPosition, position, previousRotation, rotation, lightExtent * scale, flipX, flipY, tint, lit.Intensity));
-            }
         }
     }
 
@@ -784,450 +622,12 @@ public sealed class ParticleEmitter : Renderer
         base.OnDebugPanel(panel);
     }
 
-    // Ages, integrates and spawns one tick, real or prewarmed.
-    private void Step(float dt, in Transform2D previous, in Transform2D current)
-    {
-        _hasBounds = false;
-        bool local = Space == ParticleSpace.Local;
-        Transform2D turn = Turn(current);
-
-        // Gravity pulls a world direction. A local particle takes it in the entity's current frame.
-        Vector2 gravityStep = local ? turn.InverseTransformPoint(Gravity * dt) : Gravity * dt;
-        float drag = MathF.Max(0f, 1f - (Damping * dt));
-
-        // The kill zone tests a particle in the entity's own space, through the frame that places Offset.
-        bool kills = KillZone.HasValue;
-        Shape2D zone = KillZone.GetValueOrDefault();
-        Transform2D zoneFrame = default;
-        if (kills)
-        {
-            zoneFrame = local
-                ? new Transform2D(Vector2.Zero, 0f, Vector2.Abs(current.Scale) * Flip)
-                : current.With(current.Position, current.Scale * Flip);
-        }
-
-        // The noise field is read in lattice cells.
-        ParticleNoise noise = Noise;
-        bool swirls = noise.Strength > 0f;
-        float perCell = swirls ? 1f / noise.Size : 0f;
-        Vector2 noiseDrift = _noiseDrift;
-        _noiseDrift += noise.Scroll * dt;
-        uint noiseChannel = (uint)_particleStream;
-
-        ParticleCollision collision = Collision;
-        CollisionWorld2D? world = null;
-        CollisionFilter filter = default;
-        if (collision.Mask is { } mask)
-        {
-            world = Entity!.Scene.Physics.World;
-            filter = Collider2D.ResolveFilter(world, mask);
-        }
-
-        SubEmission burst = _prewarming ? default : EmitOnDeath;
-        Transform2D deathFrame = local ? Frame(current) : Transform2D.Identity;
-
-        // Survivors move down over the dead in order, one run of them at a time. Draw order never
-        // changes between steps.
-        // A particle spawned this step, such as by the entity's own OnStep, first draws as spawned.
-        int step = Entity!.Scene.StepsBegun;
-        int live = 0;
-        int run = 0;
-        for (int index = 0; index < _alive; index++)
-        {
-            ref Particle particle = ref _particles[index];
-            if (particle.SpawnStep == step)
-            {
-                ExtendBounds(particle.PreviousPosition, particle.Position);
-                continue;
-            }
-
-            particle.Age++;
-            if (particle.Age < particle.Lifetime)
-            {
-                particle.PreviousPosition = particle.Position;
-                particle.PreviousRotation = particle.Rotation;
-                particle.Velocity += gravityStep;
-                particle.Velocity *= drag;
-                particle.Position += particle.Velocity * dt;
-                particle.Rotation += particle.AngularVelocity;
-
-                if (swirls)
-                {
-                    particle.Position += Swirl(noiseChannel, (particle.PreviousPosition - noiseDrift) * perCell, noise.Strength * dt);
-                }
-
-                bool killed = world is not null && Collide(world, filter, collision, particle.PreviousPosition, ref particle.Position, ref particle.Velocity);
-                if (!killed && (!kills || !zone.Contains(zoneFrame.InverseTransformPoint(particle.Position))))
-                {
-                    ExtendBounds(particle.PreviousPosition, particle.Position);
-                    continue;
-                }
-            }
-
-            // Expired or killed, it leaves the live set the same way.
-            if (burst.Into is { } into)
-            {
-                into.BurstAt(burst.Count, local ? deathFrame.TransformPoint(particle.Position) : particle.Position);
-            }
-
-            Array.Copy(_particles, run, _particles, live, index - run);
-            live += index - run;
-            run = index + 1;
-        }
-
-        Array.Copy(_particles, run, _particles, live, _alive - run);
-        _alive = live + _alive - run;
-        if (_alive == 0)
-        {
-            _boundsScale = 0f;
-        }
-
-        Vector2 displacement = current.Position - previous.Position;
-        Vector2 emitterVelocity = dt > 0f && !local ? displacement / dt : Vector2.Zero;
-
-        int rateCount = 0;
-        int distanceCount = 0;
-        if (Emitting)
-        {
-            _rateAccumulator += Rate * dt;
-            rateCount = (int)MathF.Floor(MathF.Max(0f, _rateAccumulator));
-            _rateAccumulator -= rateCount;
-
-            _distanceAccumulator += RateOverDistance * displacement.Length();
-            distanceCount = (int)MathF.Floor(MathF.Max(0f, _distanceAccumulator));
-            _distanceAccumulator -= distanceCount;
-        }
-
-        int owed = rateCount + distanceCount;
-        if (owed > 0)
-        {
-            // A local particle spawns in the entity's frame, which carries the move.
-            Vector2 flip = Flip;
-            Vector2 offset = Offset * flip;
-            Vector2 previousCentre = local ? LocalCentre(offset, current) : previous.TransformPoint(offset);
-            Vector2 currentCentre = local ? previousCentre : current.TransformPoint(offset);
-            Transform2D launch = Launch(turn, flip);
-
-            for (int index = 0; index < owed; index++)
-            {
-                float f = (index + 0.5f) / owed;
-                SpawnOne(Shape.Sample(_random), previousCentre, currentCentre, emitterVelocity, f, dt, launch);
-            }
-        }
-    }
-
-    private void SpawnPending()
-    {
-        int calls = _pendingCalls;
-        _pendingCalls = 0;
-        for (int call = 0; call < calls; call++)
-        {
-            SpawnImmediate(_pending[call].Count, _pending[call].At);
-        }
-    }
-
-    private void SpawnImmediate(int count, Vector2 at)
-    {
-        if (count <= 0)
-        {
-            return;
-        }
-
-        EmitShape shape = Shape;
-        float spreadStart = shape.SpreadsBursts ? shape.BurstStart(_random) : 0f;
-
-        Transform2D current = RenderTransform;
-        Vector2 flip = Flip;
-        Vector2 flipped = at * flip;
-        Vector2 centre = Space == ParticleSpace.Local ? LocalCentre(flipped, current) : current.TransformPoint(flipped);
-        Transform2D launch = Launch(Turn(current), flip);
-
-        for (int index = 0; index < count; index++)
-        {
-            Vector2 sample = shape.SpreadsBursts ? shape.BurstPoint(spreadStart, index, count) : shape.Sample(_random);
-            SpawnOne(sample, centre, centre, Vector2.Zero, 0.5f, _lastDeltaSeconds, launch);
-        }
-    }
-
-    // A death burst centred on a world point, now or never. The point goes into the entity's own space unmirrored,
-    // which the spawn's placement mirrors back to where it was.
-    private void BurstAt(int count, Vector2 world)
-    {
-        if (_started && _inScene)
-        {
-            SpawnImmediate(count, RenderTransform.InverseTransformPoint(world) * Flip);
-        }
-    }
-
-    // Places one particle at fraction f of the centre's move, offset by its shape sample. The launch is
-    // drawn in the entity's unit frame, and launch mirrors it and, in World space, turns it into the world.
-    private void SpawnOne(Vector2 sample, Vector2 previousCentre, Vector2 currentCentre, Vector2 emitterVelocity, float f, float dt, in Transform2D launch)
-    {
-        Vector2 localDirection = Direction == Vector2.Zero
-            ? Rotate(Vector2.UnitX, float.DegreesToRadians(_random.Range(0f, 360f)))
-            : Rotate(Direction / Direction.Length(), float.DegreesToRadians(_random.Range(-Spread / 2f, Spread / 2f)));
-        Vector2 velocity = localDirection * _random.Range(Speed);
-
-        // Drawn only when set. An effect without it keeps its random stream.
-        if (RadialSpeed != default)
-        {
-            float radialSpeed = _random.Range(RadialSpeed);
-            if (sample != Vector2.Zero)
-            {
-                velocity += Vector2.Normalize(sample) * radialSpeed;
-            }
-        }
-
-        Vector2 origin;
-        if (Space == ParticleSpace.Local)
-        {
-            origin = currentCentre + (sample * launch.Scale);
-            velocity *= launch.Scale;
-        }
-        else
-        {
-            origin = DeterministicMath.Lerp(previousCentre, currentCentre, f) + launch.TransformPoint(sample);
-            velocity = launch.TransformPoint(velocity) + (InheritVelocity * emitterVelocity);
-        }
-
-        float lifetimeSeconds = _random.Range(Lifetime);
-        int lifetimeTicks = Math.Max(1, (int)MathF.Ceiling(lifetimeSeconds / MathF.Max(dt, 1e-6f)));
-        if (FrameMode == FrameMode.Clip && _clip is { Loop: false } clip)
-        {
-            lifetimeTicks = Math.Min(lifetimeTicks, clip.Duration);
-        }
-
-        float rotationDegrees = _random.Range(Rotation);
-        float angularVelocityDegreesPerSecond = _random.Range(AngularVelocity);
-        float scale = _random.Range(Scale);
-
-        int frameCount = _clip?.Frames.Length ?? 0;
-        int spriteIndex = 0;
-        if (frameCount > 1 && FrameMode == FrameMode.RandomAtSpawn)
-        {
-            spriteIndex = _random.Range(0, frameCount);
-        }
-        else if (FrameMode == FrameMode.InOrderAtSpawn && frameCount > 0)
-        {
-            spriteIndex = _nextFrame;
-            _nextFrame = (_nextFrame + 1) % frameCount;
-        }
-
-        // A mirror conjugates the spin, as it does a child entity's turn.
-        float spin = launch.Mirrored ? -1f : 1f;
-
-        Vector2 previous = origin - (velocity * f * dt);
-        Vector2 position = origin + (velocity * (1f - f) * dt);
-        _spawned = true;
-
-        // The spawn's first part-step is a move like any other. One that meets a surface dies before it takes a
-        // slot, or starts on the surface.
-        if (Collision.Mask is { } mask)
-        {
-            CollisionWorld2D world = Entity!.Scene.Physics.World;
-            if (Collide(world, Collider2D.ResolveFilter(world, mask), Collision, origin, ref position, ref velocity))
-            {
-                if (!_prewarming && EmitOnDeath.Into is { } into)
-                {
-                    into.BurstAt(EmitOnDeath.Count, position);
-                }
-
-                return;
-            }
-        }
-
-        ref Particle particle = ref _particles[_alive < _particles.Length ? _alive++ : NearestEnd()];
-
-        particle.Velocity = velocity;
-        particle.Rotation = spin * float.DegreesToRadians(rotationDegrees);
-        particle.PreviousRotation = particle.Rotation;
-        particle.AngularVelocity = spin * float.DegreesToRadians(angularVelocityDegreesPerSecond) * dt;
-        particle.Age = 0;
-        particle.Lifetime = lifetimeTicks;
-        particle.Scale = scale;
-        _boundsScale = MathF.Max(_boundsScale, MathF.Abs(scale));
-        particle.SpriteIndex = spriteIndex;
-        particle.FlipX = launch.Scale.X < 0f;
-        particle.FlipY = launch.Scale.Y < 0f;
-        particle.Position = position;
-        particle.PreviousPosition = previous;
-        // A prewarmed particle counts as spawned the step before. Later prewarm ticks then age it.
-        particle.SpawnStep = (Entity!.SceneOrNull?.StepsBegun ?? 0) - (_prewarming ? 1 : 0);
-
-        ExtendBounds(particle.PreviousPosition, particle.Position);
-    }
-
-    private void ExtendBounds(Vector2 previous, Vector2 current)
-    {
-        Vector2 lower = Vector2.Min(previous, current);
-        Vector2 upper = Vector2.Max(previous, current);
-
-        _boundsMin = _hasBounds ? Vector2.Min(_boundsMin, lower) : lower;
-        _boundsMax = _hasBounds ? Vector2.Max(_boundsMax, upper) : upper;
-        _hasBounds = true;
-    }
-
-    // A spawn into a full pool replaces the particle nearest the end of its life, the greatest
-    // Age / Lifetime. It is the least visible loss, and a spawn is never silently swallowed.
-    private int NearestEnd()
-    {
-        int nearestEnd = 0;
-        float greatestFraction = -1f;
-        for (int index = 0; index < _particles.Length; index++)
-        {
-            float fraction = (float)_particles[index].Age / _particles[index].Lifetime;
-            if (fraction > greatestFraction)
-            {
-                greatestFraction = fraction;
-                nearestEnd = index;
-            }
-        }
-
-        return nearestEnd;
-    }
-
-    private Vector2 Flip => new(FlipX ? -1f : 1f, FlipY ? -1f : 1f);
-
-    // What mirrors and turns a spawn. A local particle takes only the flip, since the entity's frame carries the rest.
-    private Transform2D Launch(in Transform2D turn, Vector2 flip) =>
-        Space == ParticleSpace.Local ? turn.With(Vector2.Zero, flip) : turn.With(Vector2.Zero, turn.Scale * flip);
-
-    // The transform's position, turn and mirror at unit size: the frame a local particle moves in.
-    private static Transform2D Frame(in Transform2D transform) => transform.With(transform.Position, Mirror(transform.Scale));
-
-    // The transform's turn and mirror at unit size about the origin: the frame a launch is drawn in.
-    private static Transform2D Turn(in Transform2D transform) => transform.With(Vector2.Zero, Mirror(transform.Scale));
-
-    // Casts a particle's move from a point to where it now stands, and reports whether it dies. A hit ends the
-    // move: a kill dies on the surface, and a bounce stands a skin off it with its velocity turned. It and Swirl
-    // stay out of line. An emitter without either feature then steps its particles in a tight loop.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool Collide(CollisionWorld2D world, CollisionFilter filter, in ParticleCollision collision, Vector2 from, ref Vector2 position, ref Vector2 velocity)
-    {
-        if (!world.SegmentCast(from, position, filter, out RayHit2D hit))
-        {
-            return false;
-        }
-
-        if (collision.Kills)
-        {
-            position = hit.Point;
-
-            return true;
-        }
-
-        // The skin keeps the next step's ray from starting inside the surface.
-        position = hit.Point + (hit.Normal * CollisionTolerance.ContactSkin);
-        float into = Vector2.Dot(velocity, hit.Normal);
-        if (into < 0f)
-        {
-            Vector2 normal = hit.Normal * into;
-            velocity = ((velocity - normal) * (1f - collision.Friction)) - (normal * collision.Bounciness);
-        }
-
-        return false;
-    }
-
-    // The noise field's push over one step at a point in lattice cells: the curl of the field's value, which flows
-    // round its hills and never into a sink.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Vector2 Swirl(uint channel, Vector2 cell, float reach)
-    {
-        Vector2 slope = ValueNoise.Slope(channel, cell);
-
-        return new Vector2(slope.Y, -slope.X) * reach;
-    }
-
     private static void RequireCollidable(ParticleSpace space, in ParticleCollision collision)
     {
         if (space == ParticleSpace.Local && collision.Mask is not null)
         {
             throw new InvalidOperationException("A particle in Local space never collides. Use World space for an emitter with a Collision.");
         }
-    }
-
-    private static Vector2 Mirror(Vector2 scale) => new(scale.X < 0f ? -1f : 1f, scale.Y < 0f ? -1f : 1f);
-
-    // The shape centre in the unit frame. A local particle there lands where a world spawn would.
-    private static Vector2 LocalCentre(Vector2 at, in Transform2D transform) => at * Vector2.Abs(transform.Scale);
-
-    // Replaces min and max with the world box of the local box's corners placed through both frames.
-    private static void PlaceBox(in Transform2D previous, in Transform2D current, ref Vector2 min, ref Vector2 max)
-    {
-        Vector2 lower = min;
-        Vector2 upper = max;
-        min = new Vector2(float.PositiveInfinity);
-        max = new Vector2(float.NegativeInfinity);
-
-        for (int corner = 0; corner < 4; corner++)
-        {
-            Vector2 point = new((corner & 1) == 0 ? lower.X : upper.X, (corner & 2) == 0 ? lower.Y : upper.Y);
-            Vector2 placedPrevious = previous.TransformPoint(point);
-            Vector2 placedCurrent = current.TransformPoint(point);
-            min = Vector2.Min(min, Vector2.Min(placedPrevious, placedCurrent));
-            max = Vector2.Max(max, Vector2.Max(placedPrevious, placedCurrent));
-        }
-    }
-
-    private static Vector2 Rotate(Vector2 v, float radians)
-    {
-        float cos = DeterministicMath.Cos(radians);
-        float sin = DeterministicMath.Sin(radians);
-
-        return new Vector2((v.X * cos) - (v.Y * sin), (v.X * sin) + (v.Y * cos));
-    }
-
-    // Pictures as a looping clip a step a frame. The pick modes read neither, and a loop keeps one picture from ending
-    // its particle after a step.
-    private static SpriteClip Pictures(ReadOnlySpan<Sprite> pictures)
-    {
-        if (pictures.IsEmpty)
-        {
-            throw new ArgumentException("Expected at least one picture. Pass the frames a particle picks from.", nameof(pictures));
-        }
-
-        int[] ticks = new int[pictures.Length];
-        Array.Fill(ticks, 1);
-
-        return new SpriteClip(pictures, ticks, loop: true);
-    }
-
-    private static bool Contains(Rect outer, Rect inner) =>
-        !inner.IsEmpty &&
-        inner.Left >= outer.Left &&
-        inner.Top >= outer.Top &&
-        inner.Right <= outer.Right &&
-        inner.Bottom <= outer.Bottom;
-
-    // The farthest a light reaches from its particle at unit scale: its sprite's farthest corner from the pivot, at the
-    // size the radius draws it.
-    private static float LightReach(ParticleLight? light)
-    {
-        if (light is not { Intensity: > 0f } lit)
-        {
-            return 0f;
-        }
-
-        Sprite sprite = lit.Sprite;
-        int wider = Math.Max(sprite.Region.Width, sprite.Region.Height);
-
-        return wider <= 0 ? 0f : LargestReach(new ReadOnlySpan<Sprite>(in sprite)) * 2f * lit.Radius / wider;
-    }
-
-    // The farthest any frame's region reaches from the pivot it is drawn at, its farthest corner. A flip mirrors the
-    // region about the pivot and a turn spins it there, and neither moves that corner farther.
-    private static float LargestReach(ReadOnlySpan<Sprite> sprites)
-    {
-        float max = 0f;
-        foreach (Sprite sprite in sprites)
-        {
-            TextureRegion region = sprite.Region;
-            float x = MathF.Max(MathF.Abs(sprite.Pivot.X), MathF.Abs(region.Width - sprite.Pivot.X));
-            float y = MathF.Max(MathF.Abs(sprite.Pivot.Y), MathF.Abs(region.Height - sprite.Pivot.Y));
-            max = MathF.Max(max, MathF.Sqrt((x * x) + (y * y)));
-        }
-
-        return max;
     }
 
     private struct Particle

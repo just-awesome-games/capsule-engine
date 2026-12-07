@@ -7,17 +7,17 @@ namespace Capsule.Runtime.DevTools.Overlay;
 
 // What a held frame draws under a world point, read back through the entity each run of its world sprites
 // and polygons was attributed to. A sprite is hit anywhere inside its drawn rect, whatever its texels' alpha,
-// and a polygon anywhere inside its outline.
-internal static class Picker
+// and a polygon anywhere inside its outline. The overlay owns one and clears it with the scene it read.
+internal sealed class Picker
 {
     // The tiles of the chunk a pick reads, written as a frame that expands them would.
-    private static SpriteIntent[]? Chunk;
+    private SpriteIntent[]? _chunk;
 
     // Fills stack with the entities drawn at point, topmost first. Each comes after those of its ancestors
     // not yet listed, root first. A click takes the whole before its parts. parallax is the frame's
     // ScrollLayout.Parallax, which moves point into each scrolled layer. A screen root sorted with the world
     // is in canvas pixels and is never picked, as the screen layer is not.
-    internal static void Pick(FrameView frame, ReadOnlySpan<DrawRun> runs, Vector2 point, Vector2 parallax, List<Entity> stack)
+    internal void Pick(FrameView frame, ReadOnlySpan<DrawRun> runs, Vector2 point, Vector2 parallax, List<Entity> stack)
     {
         stack.Clear();
         ReadOnlySpan<SpriteIntent> sprites = frame.Sprites;
@@ -75,9 +75,18 @@ internal static class Picker
         }
     }
 
+    // Drops the tiles the last pick read, which hold the scene's textures and materials.
+    internal void Forget()
+    {
+        if (_chunk is not null)
+        {
+            Array.Clear(_chunk);
+        }
+    }
+
     // The outline's fan from its first point, where the step left it, holds point, or one of the tiles of the chunk
     // the polygon holds in its place does. A triangle with no area draws nothing and holds nothing.
-    private static bool Covers(in StoredPolygon polygon, FrameView frame, Vector2 point)
+    private bool Covers(in StoredPolygon polygon, FrameView frame, Vector2 point)
     {
         if (polygon.HoldsTiles)
         {
@@ -107,9 +116,9 @@ internal static class Picker
     private static float Cross(Vector2 a, Vector2 b) => (a.X * b.Y) - (a.Y * b.X);
 
     // One of the chunk's tiles holds point.
-    private static bool Covers(in TileRun run, Vector2 point)
+    private bool Covers(in TileRun run, Vector2 point)
     {
-        SpriteIntent[] tiles = Chunk ??= new SpriteIntent[TileRun.ChunkArea];
+        SpriteIntent[] tiles = _chunk ??= new SpriteIntent[TileRun.ChunkArea];
         int x = run.X << TileRun.ChunkShift;
         int y = run.Y << TileRun.ChunkShift;
         int count = run.Source.Write(x, y, x + TileRun.ChunkSize, y + TileRun.ChunkSize, tiles, out _);

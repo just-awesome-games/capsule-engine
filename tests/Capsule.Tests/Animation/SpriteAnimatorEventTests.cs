@@ -206,6 +206,28 @@ public sealed class SpriteAnimatorEventTests
         Assert.Null(holder.SceneOrNull);
     }
 
+    // A Finished handler that detaches the animator takes the removal it owed with it, and its entity stays,
+    // even when the handler leaves the detached animator on a finished clip.
+    [Fact]
+    public void AFinishedHandlerDetachingTheAnimator_LeavesItsEntityInTheScene()
+    {
+        (SceneFixtures.Holder holder, SpriteAnimator animator, SimulationHost run) = Held();
+        SpriteClip once = new([Frame(0)], [1]);
+        animator.RemovesEntityWhenFinished = true;
+        animator.Finished += () =>
+        {
+            holder.Remove(animator);
+            animator.Play(once, atTick: 1);
+        };
+        animator.Play(once);
+
+        run.Step(2);
+
+        Assert.True(animator.IsFinished);
+        Assert.Null(animator.Entity);
+        Assert.Same(run.Simulation.Scene, holder.SceneOrNull);
+    }
+
     // A clip chained after one already finished steps its entity again, and plays from the next step.
     [Fact]
     public void ChainingAfterAFinishedClip_StepsItsEntityAgain_AndSwapsOnTheNextStep()

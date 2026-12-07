@@ -7,7 +7,7 @@ using Capsule.Runtime.Gpu;
 
 namespace Capsule.Runtime.Rendering;
 
-// The shaders sprites draw with, and a pipeline for each blend, surface format and form they draw with into the
+// The shaders sprites draw with, and a pipeline for each surface format and form they draw with into the
 // renderer's surfaces: Capsule's own sprite shader, which alone draws the light, and every game shader, loaded
 // with its pipelines at the scene boundary that first holds it. Each is compiled lit and unlit, and a draw that
 // binds no light takes the unlit form, which reads none. A draw waits on no driver's compile, except that a
@@ -18,7 +18,7 @@ namespace Capsule.Runtime.Rendering;
 internal sealed class ShaderStore : IDisposable
 {
     // Premultiplied alpha: source + destination x (1 - source alpha).
-    internal static readonly GpuBlendState Premultiplied = new(
+    private static readonly GpuBlendState Premultiplied = new(
         GpuBlendFactor.One,
         GpuBlendFactor.OneMinusSourceAlpha,
         GpuBlendOp.Add,
@@ -39,16 +39,8 @@ internal sealed class ShaderStore : IDisposable
     // Keyed by reference: each generated shader is one instance for the run.
     private readonly Dictionary<Shader, Binding> _loaded = [];
 
-    // The sampler slot of a material's first texture, after the sprite's and the light's, which the draw
-    // list binds.
-    private const int FirstMaterialSlot = 2;
-
-    // The material's texture bindings, FirstMaterialSlot onwards, written in place for each bind.
+    // The material's texture bindings, ShaderSlots.FirstMaterialTexture onwards, written in place for each bind.
     private readonly GpuTextureSamplerBinding[] _textures = new GpuTextureSamplerBinding[14];
-
-    // The fragment's uniform buffer of texture regions, after the material's, the scene globals' and
-    // the picture's.
-    private const int RegionsSlot = 3;
 
     // A texture's region and its size in texels, each padded to four floats.
     private const int RegionBytes = 8 * sizeof(float);
@@ -69,9 +61,9 @@ internal sealed class ShaderStore : IDisposable
 
         ShaderContainer sprite = ReadEngine("sprite", device.ShaderFormat);
         _sprite = Bind(sprite, "sprite", null);
-        CreatePipeline(_sprite, Premultiplied, target, lit: true);
-        CreatePipeline(_sprite, Premultiplied, target, lit: false);
-        CreatePipeline(_sprite, Premultiplied, FrameRenderer.LightFormat, lit: false);
+        CreatePipeline(_sprite, target, lit: true);
+        CreatePipeline(_sprite, target, lit: false);
+        CreatePipeline(_sprite, FrameRenderer.LightFormat, lit: false);
     }
 
     // Loads the shaders a scene boundary collected that no earlier scene loaded, with their pipelines.
@@ -86,15 +78,15 @@ internal sealed class ShaderStore : IDisposable
         }
     }
 
-    // The pipeline material's shader, or Capsule's own for null, draws through with blend into a surface of format,
+    // The pipeline material's shader, or Capsule's own for null, draws through into a surface of format,
     // in its lit form for a draw that binds a light and its unlit form otherwise.
-    internal GpuPipeline Pipeline(Material? material, in GpuBlendState blend, GpuTextureFormat format, bool lit)
+    internal GpuPipeline Pipeline(Material? material, GpuTextureFormat format, bool lit)
     {
         Binding binding = material is null ? _sprite : Get(material.Shader);
         lit |= binding.OneForm;
-        if (!binding.Pipelines.TryGetValue((blend, format, lit), out GpuPipeline? pipeline))
+        if (!binding.Pipelines.TryGetValue((format, lit), out GpuPipeline? pipeline))
         {
-            pipeline = CreatePipeline(binding, blend, format, lit);
+            pipeline = CreatePipeline(binding, format, lit);
             Log.Info($"shader '{binding.Name}' compiled a pipeline on first draw");
         }
 
@@ -115,10 +107,10 @@ internal sealed class ShaderStore : IDisposable
         }
     }
 
-    // Pushes material's values and the scene's globals, and binds its textures from FirstMaterialSlot, each through
-    // its own sampling's sampler or else through sampler, with the region each fills of what is bound for
-    // it. After them comes screen, if the shader reads the picture, or the transparent texel where nothing
-    // was copied. Capsule's own shader reads none.
+    // Pushes material's values and the scene's globals, and binds its textures from
+    // ShaderSlots.FirstMaterialTexture, each through its own sampling's sampler or else through sampler, with
+    // the region each fills of what is bound for it. After them comes screen, if the shader reads the
+    // picture, or the transparent texel where nothing was copied. Capsule's own shader reads none.
     internal void BindMaterial(GpuCommandBuffer commands, GpuRenderPass pass, Material? material, GpuSampler sampler, SampledTexture? screen)
     {
         if (material is null)
@@ -135,7 +127,7 @@ internal sealed class ShaderStore : IDisposable
             if (parameter.Kind == ShaderParameterKind.Texture)
             {
                 MaterialTexture read = MaterialTexture!(material.TryGetTexture(i, out TextureHandle texture) ? texture : default);
-                int slot = binding.Locations[i] - FirstMaterialSlot;
+                int slot = binding.Locations[i] - ShaderSlots.FirstMaterialTexture;
                 _textures[slot] = new GpuTextureSamplerBinding(read.Texture.Texture, read.Texture.Sampler ?? sampler);
                 Write(binding.Regions, slot * RegionBytes, ShaderParameterKind.Vector4, read.Region);
                 Write(binding.Regions, (slot * RegionBytes) + (RegionBytes / 2), ShaderParameterKind.Vector2, new System.Numerics.Vector4(read.Texels, 0f, 0f));
@@ -158,17 +150,17 @@ internal sealed class ShaderStore : IDisposable
 
         if (binding.Material.Length > 0)
         {
-            commands.PushFragmentUniformData(0, binding.Material);
+            commands.PushFragmentUniformData(ShaderSlots.MaterialUniforms, binding.Material);
         }
 
         if (binding.SceneGlobals.Length > 0)
         {
-            commands.PushFragmentUniformData(1, binding.SceneGlobals);
+            commands.PushFragmentUniformData(ShaderSlots.GlobalsUniforms, binding.SceneGlobals);
         }
 
         if (binding.Regions.Length > 0)
         {
-            commands.PushFragmentUniformData(RegionsSlot, binding.Regions);
+            commands.PushFragmentUniformData(ShaderSlots.RegionsUniforms, binding.Regions);
         }
 
         if (material.Shader.ReadsScreen)
@@ -176,7 +168,7 @@ internal sealed class ShaderStore : IDisposable
             _textures[textures++] = new GpuTextureSamplerBinding((screen ?? MaterialTexture!(default).Texture).Texture, sampler);
         }
 
-        pass.BindFragmentSamplers(FirstMaterialSlot, _textures.AsSpan(0, textures));
+        pass.BindFragmentSamplers(ShaderSlots.FirstMaterialTexture, _textures.AsSpan(0, textures));
     }
 
     // The shipped container of a game shader, as a content path. The format joins the name, since an
@@ -262,10 +254,10 @@ internal sealed class ShaderStore : IDisposable
         }
 
         Binding binding = Bind(container, shader.Name, shader);
-        CreatePipeline(binding, Premultiplied, _target, lit: true);
+        CreatePipeline(binding, _target, lit: true);
         if (!binding.OneForm)
         {
-            CreatePipeline(binding, Premultiplied, _target, lit: false);
+            CreatePipeline(binding, _target, lit: false);
         }
 
         return binding;
@@ -291,10 +283,10 @@ internal sealed class ShaderStore : IDisposable
             container.StorageBuffers,
             container.UniformBuffers));
 
-    private GpuPipeline CreatePipeline(Binding binding, in GpuBlendState blend, GpuTextureFormat format, bool lit)
+    private GpuPipeline CreatePipeline(Binding binding, GpuTextureFormat format, bool lit)
     {
-        GpuPipeline pipeline = _device.CreatePipeline(new GpuPipelineInfo(_vertex, lit ? binding.Shader : binding.Unlit, format, blend));
-        binding.Pipelines.Add((blend, format, lit), pipeline);
+        GpuPipeline pipeline = _device.CreatePipeline(new GpuPipelineInfo(_vertex, lit ? binding.Shader : binding.Unlit, format, Premultiplied));
+        binding.Pipelines.Add((format, lit), pipeline);
 
         return pipeline;
     }
@@ -315,7 +307,7 @@ internal sealed class ShaderStore : IDisposable
 
         internal string Name { get; }
 
-        internal Dictionary<(GpuBlendState Blend, GpuTextureFormat Format, bool Lit), GpuPipeline> Pipelines { get; } = [];
+        internal Dictionary<(GpuTextureFormat Format, bool Lit), GpuPipeline> Pipelines { get; } = [];
 
         // Null for the engine's own shader, which declares none.
         internal GlobalSlots? Globals { get; }
@@ -355,7 +347,7 @@ internal sealed class ShaderStore : IDisposable
                 Locations[i] = shipped.Location;
                 if (shipped.Kind == ShaderParameterKind.Texture)
                 {
-                    textures = Math.Max(textures, shipped.Location - FirstMaterialSlot + 1);
+                    textures = Math.Max(textures, shipped.Location - ShaderSlots.FirstMaterialTexture + 1);
                 }
                 else
                 {

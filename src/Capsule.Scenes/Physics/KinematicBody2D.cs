@@ -173,8 +173,8 @@ public sealed partial class KinematicBody2D : Component
     // of the entity's box hangs lower. Zero when neither side is known.
     private float _restSide;
 
-    // The entity's local position as this body last wrote or accounted for it, or null before the body
-    // first sweeps in a scene. Any other position was set by the game.
+    // The entity's world position as this body last wrote or accounted for it, or null before the body
+    // first sweeps in a scene. Any other position was set by the game or moved with an ancestor.
     private Vector2? _written;
 
     // The filter the sink of a position the game set was found against, or null once the body has moved
@@ -1054,7 +1054,7 @@ public sealed partial class KinematicBody2D : Component
         try
         {
             entity.Position += translation;
-            _written = entity.Position;
+            _written = entity.WorldPosition;
             _placedWith = null;
         }
         finally

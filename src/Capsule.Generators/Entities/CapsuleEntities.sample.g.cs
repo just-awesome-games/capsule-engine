@@ -26,6 +26,7 @@ namespace Capsule.Generated
                     {
                         global::Game.FloorSwitch entity = (global::Game.FloorSwitch)placed;
                         members.Link(entity, static (owner, linked) => ((global::Game.FloorSwitch)owner).Lamp = linked.Entity<global::Game.Lamp>("lamp"));
+                        members.Declares("lamp");
                     }),
                 new global::Capsule.Scenes.EntityRegistration(
                     "lamp",
@@ -47,6 +48,7 @@ namespace Capsule.Generated
                         {
                             SetCharge(entity) = members.Int("charge");
                         }
+                        members.Declares("glow, icon, charge");
                     }),
                 new global::Capsule.Scenes.EntityRegistration(
                     "portal",
@@ -58,6 +60,7 @@ namespace Capsule.Generated
                         {
                             Object_Game_Exit(entity.Exit, members.Object("exit"), replaces: false);
                         }
+                        members.Declares("exit");
                     }),
                 new global::Capsule.Scenes.EntityRegistration(
                     "tile-map",
@@ -89,6 +92,7 @@ namespace Capsule.Generated
                         {
                             SetCollider(entity, members.Bool("collider"));
                         }
+                        members.Declares("tileSize, width, height, texture, columns, tileTypes, tiles, transforms, collider");
                     }),
             };
 
@@ -133,6 +137,7 @@ namespace Capsule.Generated
         {
             SetCell(target, members.Int("cell"));
             SetTicks(target, members.Int("ticks"));
+            members.Declares("cell, ticks");
             return target;
         }
 
@@ -155,6 +160,7 @@ namespace Capsule.Generated
                     _ => (ulong?)null,
                 }, "none, up, right, down, left, upRight, downRight, downLeft, upLeft")));
             }
+            members.Declares("cell, joined");
             return target;
         }
 
@@ -201,12 +207,14 @@ namespace Capsule.Generated
             {
                 SetSurfaceVelocity(target, members.Vector2("surfaceVelocity"));
             }
+            members.Declares("name, cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity");
             return target;
         }
 
         private static global::Game.Exit Fill_Game_Exit(global::Game.Exit target, global::Capsule.Scenes.AuthoredMembers members)
         {
             target.Destination = members.Scene("destination", FindScene);
+            members.Declares("destination");
             return target;
         }
 
@@ -217,6 +225,7 @@ namespace Capsule.Generated
             {
                 SetGrip(target, members.Float("grip"));
             }
+            members.Declares("name, cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity, grip");
             return target;
         }
 

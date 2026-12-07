@@ -63,30 +63,24 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     private (int Version, BitmapFont Font, bool Rich, TextCase Case, TextInfo? Casing, int FirstLine, int? MaxLines) _naturalKey;
     private int _natural = -1;
 
+    // Lays out the texts Measure is given and the unwrapped runs Natural reads, apart from every drawn run, which
+    // they never evict. Each measure takes a new version and always lays its text out. One serves every label on
+    // its thread.
+    [ThreadStatic]
+    private static LabelLayout? Scratch;
+
+    [ThreadStatic]
+    private static int ScratchVersion;
+
     // The key and arguments the text resolves from while _keyed, built on the first keyed write and kept
     // for the next. A language change decodes them again.
-    private KeyedText? _keyedText;
+    private KeyedTextResolver? _keyedText;
     private bool _keyed;
 
-    // What the keyed text was resolved under: the run, its language version, the font, and the input a
-    // button's name depends on while the text names one. The pseudo-language's accents follow the font. A null
-    // run resolves on the next read.
-    private Run? _resolvedRun;
-    private int _resolvedVersion;
-    private BitmapFont? _resolvedFont;
-    private (InputDevice Device, PadFamily Family, int Bindings, int Layout) _resolvedInputs;
-
-    // The casing rules last looked up, and the language they are for.
-    private string? _casingLanguage;
-    private TextInfo? _casing;
+    private TextCasing _casing;
 
     // The run laid out, built on the first draw or bounds read and kept until something it depends on changes.
     private LabelLayout? _layout;
-
-    // Lays out the texts Measure is given. It is apart from the drawn run, which a measure never evicts. Each measure
-    // takes a new version and always lays its text out.
-    private LabelLayout? _measured;
-    private int _measureVersion;
 
     /// <summary>The text to draw. Empty draws nothing.</summary>
     /// <remarks>
@@ -148,7 +142,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="text">A <c>CapsuleStrings</c> member taking no arguments.</param>
     public void SetText(TextKey text)
     {
-        (_keyedText ??= new KeyedText()).Set(text);
+        (_keyedText ??= new()).Text.Set(text);
         ShowKeyedText();
     }
 
@@ -174,7 +168,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="arg0">The value of the text's first placeholder.</param>
     public void SetText<T0>(TextKey text, T0 arg0)
     {
-        (_keyedText ??= new KeyedText()).Set(text, arg0);
+        (_keyedText ??= new()).Text.Set(text, arg0);
         ShowKeyedText();
     }
 
@@ -190,7 +184,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="arg1">The value of the text's second placeholder.</param>
     public void SetText<T0, T1>(TextKey text, T0 arg0, T1 arg1)
     {
-        (_keyedText ??= new KeyedText()).Set(text, arg0, arg1);
+        (_keyedText ??= new()).Text.Set(text, arg0, arg1);
         ShowKeyedText();
     }
 
@@ -202,7 +196,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="arg2">The value of the text's third placeholder.</param>
     public void SetText<T0, T1, T2>(TextKey text, T0 arg0, T1 arg1, T2 arg2)
     {
-        (_keyedText ??= new KeyedText()).Set(text, arg0, arg1, arg2);
+        (_keyedText ??= new()).Text.Set(text, arg0, arg1, arg2);
         ShowKeyedText();
     }
 
@@ -221,7 +215,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="button">The button to name, or one of the enums that converts to one.</param>
     public void SetText(InputButton button)
     {
-        (_keyedText ??= new KeyedText()).SetBare(button);
+        (_keyedText ??= new()).Text.SetBare(button);
         ShowKeyedText();
     }
 
@@ -233,7 +227,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// <param name="action">The action whose button is named.</param>
     public void SetText(InputAction action)
     {
-        (_keyedText ??= new KeyedText()).SetBare(action);
+        (_keyedText ??= new()).Text.SetBare(action);
         ShowKeyedText();
     }
 
@@ -619,7 +613,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public Vector2 Measure(ReadOnlySpan<char> text)
     {
         Vector2 scale = Entity is null ? Vector2.One : Vector2.Abs(RenderTransform.Scale);
-        LabelLayout layout = Laid(_measured ??= new LabelLayout(), text, ++_measureVersion, scale, ScreenEntity.Fill(Entity, Size), out _);
+        LabelLayout layout = Laid(Scratch ??= new LabelLayout(), text, ++ScratchVersion, scale, ScreenEntity.Fill(Entity, Size), out _);
 
         return layout.IsEmpty ? default : new Vector2(layout.Width, layout.Height);
     }
@@ -647,10 +641,15 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
             return;
         }
 
-        if (view.Rejects(TextBox.Reach(previous, position, size, Vector2.Abs(scale), Font.Overhang, placed), view.Space))
+        Rect reach = TextBox.Reach(previous, position, size, Vector2.Abs(scale), Font.Overhang, placed);
+        if (view.Rejects(reach, view.Space))
         {
             return;
         }
+
+        // A run wholly inside the cull region skips the view's test of each glyph. The test still drops a glyph that
+        // draws nothing, under a zero scale axis or with no texels.
+        bool unculled = scale.X != 0f && scale.Y != 0f && view.TryGetCullRegion(out Rect region) && Encloses(region, reach);
 
         ReadOnlySpan<TextureHandle> pages = Font.Pages;
 
@@ -673,7 +672,15 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
             ColorRgba tint = glyph.Tint == ColorRgba.White ? Color : ColorRgba.Multiply(glyph.Tint, Color);
 
             // A negative scale axis mirrors the glyph.
-            view.Add(SpriteIntent.Signed(sprite, at + travel, at, 0f, 0f, extent, false, false, tint));
+            SpriteIntent intent = SpriteIntent.Signed(sprite, at + travel, at, 0f, 0f, extent, false, false, tint);
+            if (unculled && glyph.Region.Width > 0 && glyph.Region.Height > 0)
+            {
+                view.AddUnculled(in intent);
+            }
+            else
+            {
+                view.Add(in intent);
+            }
         }
     }
 
@@ -717,9 +724,8 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     }
 
     // Brings a keyed label's text up to its run's active language and, while it names a button, to the run's
-    // input as it stands: a few compares while those are unchanged. Every read is live, and a label read
-    // earlier shows what one read now does. The text is decoded into the label's own buffer with each
-    // argument's text in its placeholder.
+    // input as it stands. Every read is live, and a label read earlier shows what one read now does. The text
+    // is decoded into the label's own buffer.
     private void Resolve()
     {
         if (!_keyed)
@@ -727,25 +733,11 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
             return;
         }
 
-        KeyedText keyed = _keyedText!;
+        TextKey key = _keyedText!.Text.Key;
         Run run = Entity?.SceneOrNull?.RunOrNull ?? throw new InvalidOperationException(
-            $"This label shows {(keyed.Key.IsDefault ? "a button's name" : $"the text '{keyed.Key}'")}, which resolves against its run. Read its text or measures from OnStart on, once its entity is in a running scene.");
-        InputState input = run.InputState;
-        (InputDevice, PadFamily, int, int) inputs = keyed.NamesButtons
-            ? (input.ActiveDevice, input.PadFamily, run.Input.Bindings.Version, input.KeyLayoutVersion)
-            : default;
-        bool sameFont = Font == _resolvedFont || !PseudoLanguage.Shows(run.ActiveLanguage);
-        if (run == _resolvedRun && run.LanguageVersion == _resolvedVersion && sameFont && inputs == _resolvedInputs)
-        {
-            return;
-        }
-
-        _resolvedRun = run;
-        _resolvedVersion = run.LanguageVersion;
-        _resolvedFont = Font;
-        _resolvedInputs = inputs;
-        int length = keyed.Decode(run.ActiveLanguage, run.InputState, run.Strings, Font, ref _spare);
-        if (_memory.Span.SequenceEqual(_spare.AsSpan(0, length)))
+            $"This label shows {(key.IsDefault ? "a button's name" : $"the text '{key}'")}, which resolves against its run. Read its text or measures from OnStart on, once its entity is in a running scene.");
+        int length = _keyedText.Decode(run, Font, ref _spare);
+        if (length < 0 || _memory.Span.SequenceEqual(_spare.AsSpan(0, length)))
         {
             return;
         }
@@ -771,8 +763,8 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     // nothing until then, and the run's text version moves on from the one a solve outside it read.
     private bool Unresolvable => _keyed && Entity?.SceneOrNull?.RunOrNull is null;
 
-    // The unwrapped run's width in font pixels, measured apart from the drawn layout so a measure never
-    // evicts it. A wrapped run's lines exist only once it wraps, and it measures every line of its text.
+    // The unwrapped run's width in font pixels, measured on the scratch layout so it never evicts the drawn one.
+    // A wrapped run's lines exist only once it wraps, and it measures every line of its text.
     private int Natural()
     {
         Resolve();
@@ -782,54 +774,20 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         if (_natural < 0 || key != _naturalKey)
         {
             _naturalKey = key;
-            _natural = (_layout ??= new LabelLayout()).Natural(_memory.Span, Font, RichText, Case, key.Casing, key.FirstLine, key.MaxLines);
+            _natural = (Scratch ??= new LabelLayout()).Natural(_memory.Span, Font, RichText, Case, key.Casing, key.FirstLine, key.MaxLines);
         }
 
         return _natural;
     }
 
-    // The active language's casing rules while Case changes the text, and null while it draws as written. Outside a
-    // running scene, or for a language .NET has no rules for, the invariant rules apply.
-    private TextInfo? Casing()
-    {
-        if (Case == TextCase.AsWritten)
-        {
-            return null;
-        }
-
-        string? language = Entity?.SceneOrNull?.RunOrNull?.ActiveLanguage;
-        if (_casing is null || language != _casingLanguage)
-        {
-            _casingLanguage = language;
-            _casing = CultureOf(language).TextInfo;
-        }
-
-        return _casing;
-    }
-
-    private static CultureInfo CultureOf(string? language)
-    {
-        if (language is null)
-        {
-            return CultureInfo.InvariantCulture;
-        }
-
-        try
-        {
-            return CultureInfo.GetCultureInfo(language);
-        }
-        catch (CultureNotFoundException)
-        {
-            return CultureInfo.InvariantCulture;
-        }
-    }
+    private TextInfo? Casing() => _casing.For(Case, Entity?.SceneOrNull?.RunOrNull?.ActiveLanguage);
 
     // Shows _keyedText from the next read, once a keyed write has filled it. A refused write never gets here
     // and leaves the earlier text showing.
     private void ShowKeyedText()
     {
         _keyed = true;
-        _resolvedRun = null;
+        _keyedText!.Reset();
         ScreenEntity.Remeasure(Entity);
     }
 

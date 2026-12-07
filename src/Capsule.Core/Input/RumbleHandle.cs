@@ -10,25 +10,19 @@ namespace Capsule.Input;
 /// </remarks>
 public readonly record struct RumbleHandle
 {
-    // Slot in the low bits and generation above it. The generation advances when a slot is freed. A
-    // handle to the pulse that used to live there cannot address the pulse living there now.
-    private const int SlotBits = 8;
-    private const int SlotMask = (1 << SlotBits) - 1;
+    private readonly SlotHandle _handle;
 
-    private readonly int _handle;
-
-    private RumbleHandle(int handle) => _handle = handle;
+    private RumbleHandle(SlotHandle handle) => _handle = handle;
 
     /// <summary>No pulse. The default value.</summary>
     public static RumbleHandle None => default;
 
     /// <summary>Whether this is <see cref="None"/> instead of a pulse a mixer issued.</summary>
-    public bool IsNone => _handle == 0;
+    public bool IsNone => _handle.IsNone;
 
-    // Generations start at 1. A live pulse never packs to zero.
-    internal static RumbleHandle Of(int slot, int generation) => new((generation << SlotBits) | slot);
+    internal int Slot => _handle.Slot;
 
-    internal int Slot => _handle & SlotMask;
+    internal int Generation => _handle.Generation;
 
-    internal int Generation => _handle >>> SlotBits;
+    internal static RumbleHandle Of(int slot, int generation) => new(SlotHandle.Of(slot, generation));
 }

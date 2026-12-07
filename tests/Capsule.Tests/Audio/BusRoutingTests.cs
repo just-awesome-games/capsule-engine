@@ -74,7 +74,9 @@ public sealed class BusRoutingTests
     public void AChildsFirstCommand_RegistersItsParentOnTheHostFirst()
     {
         using Fixture fixture = new();
-        fixture.Apply(new AudioCommand(AudioCommandKind.SetBusGain, Voice.None, Bus: Score, Gain: 0.5f));
+        AudioMixer mixer = new();
+        mixer.SetVolume(Score, 0.5f);
+        fixture.Player.Apply(mixer.Commands);
 
         MixBus[] buses = fixture.Posted[^2].Buses!;
         Assert.Equal([0, 1], buses.Select(static bus => bus.Parent));

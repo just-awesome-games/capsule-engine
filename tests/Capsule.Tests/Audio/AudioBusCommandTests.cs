@@ -1,5 +1,6 @@
 using Capsule.Audio;
 using Capsule.Runtime.Audio;
+using Capsule.Tests.Scenes;
 using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
 namespace Capsule.Tests.Audio;
@@ -16,11 +17,38 @@ public sealed class AudioBusCommandTests
     public void ABusCommandForABusNeverPlayedOn_RegistersTheBusFirst(bool effects)
     {
         using Fixture fixture = new();
-        fixture.Apply(BusCommand(effects ? AudioCommandKind.SetBusEffects : AudioCommandKind.SetBusGain, Fx, gain: 0.5f, EffectLevels.None));
+        AudioMixer mixer = new();
+        if (effects)
+        {
+            mixer.SetEffects(Fx, new AudioEffects { LowPassHertz = 900f });
+        }
+        else
+        {
+            mixer.SetVolume(Fx, 0.5f);
+        }
+
+        fixture.Player.Apply(mixer.Commands);
 
         Assert.Equal(MixCommandKind.Buses, fixture.Posted[0].Kind);
         Assert.Single(fixture.Posted[0].Buses!);
         Assert.Equal(1, fixture.Posted[1].Bus);
+    }
+
+    // A step the host never took, as when a scene start throws, still hands its registrations over first.
+    [Fact]
+    public void ARegistrationClearedUntaken_LeadsTheNextTake()
+    {
+        using Fixture fixture = new();
+        AudioMixer mixer = new();
+        mixer.SetVolume(Fx, 0.5f);
+        mixer.BeginStep(SceneFixtures.Step(1));
+        mixer.SetEffects(Fx, new AudioEffects { Echo = new AudioEcho(0.01f) });
+
+        fixture.Player.Apply(mixer.TakeCommands());
+
+        Assert.Equal(MixCommandKind.Buses, fixture.Posted[0].Kind);
+        Assert.Single(fixture.Posted[0].Buses!);
+        Assert.Equal((MixCommandKind.SetBusEffects, 1), (fixture.Posted[1].Kind, fixture.Posted[1].Bus));
     }
 
     // The line is the echo's delay at the output's rate, and is handed over whenever the delay changes,
@@ -33,11 +61,11 @@ public sealed class AudioBusCommandTests
         EffectLevels echo = EffectLevels.None with { EchoDelaySeconds = 0.01f, EchoFeedback = 0.5f, EchoVolume = 0.5f };
 
         fixture.Apply(
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, echo),
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, echo with { EchoFeedback = 0.25f }),
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, echo with { EchoDelaySeconds = 0.010001f }),
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, echo with { EchoDelaySeconds = 0.02f }),
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, EffectLevels.None));
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, echo),
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, echo with { EchoFeedback = 0.25f }),
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, echo with { EchoDelaySeconds = 0.010001f }),
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, echo with { EchoDelaySeconds = 0.02f }),
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, EffectLevels.None));
 
         Assert.Equal(
             [480 * 2, 0, 480 * 2, 960 * 2, 0],
@@ -52,9 +80,10 @@ public sealed class AudioBusCommandTests
     {
         using Fixture fixture = new();
         fixture.Player.Suspend();
+        fixture.Posted.Clear();
         fixture.Apply(
-            BusCommand(AudioCommandKind.SetBusGain, AudioBus.Master, 0.25f, default),
-            BusCommand(AudioCommandKind.SetBusEffects, AudioBus.Master, 0f, EffectLevels.None with { LowPassHertz = 900f }));
+            BusCommand(AudioCommandKind.SetBusGain, 0, 0.25f, default),
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, EffectLevels.None with { LowPassHertz = 900f }));
 
         Assert.Equal(
             [(MixCommandKind.SetBusGain, 0.25f, 20_000f), (MixCommandKind.SetBusEffects, 0f, 900f)],

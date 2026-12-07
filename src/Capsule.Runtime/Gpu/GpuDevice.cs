@@ -293,7 +293,12 @@ internal sealed unsafe class GpuDevice : IDisposable
     {
         ReleaseWatched();
         Sdl3.SDL_WaitForGPUIdle(_device);
-        Sdl3.SDL_ReleaseGPUTransferBuffer(_device, _staging);
+        // Zero where a staging buffer failed to grow or settle, which released the one before it.
+        if (_staging != 0)
+        {
+            Sdl3.SDL_ReleaseGPUTransferBuffer(_device, _staging);
+        }
+
         foreach (GpuSampler sampler in _samplers)
         {
             Sdl3.SDL_ReleaseGPUSampler(_device, sampler.Handle);
@@ -452,6 +457,7 @@ internal sealed unsafe class GpuDevice : IDisposable
             if (data.Length > _stagingSize)
             {
                 Sdl3.SDL_ReleaseGPUTransferBuffer(_device, _staging);
+                _staging = 0;
                 _stagingSize = Math.Max(_stagingSize * 2, (data.Length + StagingAlignment - 1) & ~(StagingAlignment - 1));
                 _staging = CreateTransferBuffer(Sdl3.GpuTransferUpload, _stagingSize);
             }
@@ -485,6 +491,7 @@ internal sealed unsafe class GpuDevice : IDisposable
         if (settle)
         {
             Sdl3.SDL_ReleaseGPUTransferBuffer(_device, _staging);
+            _staging = 0;
             _stagingSize = StagingSettle.SteadyBytes;
             _staging = CreateTransferBuffer(Sdl3.GpuTransferUpload, _stagingSize);
         }

@@ -23,6 +23,15 @@ internal enum MixCommandKind : byte
 
     SetPan,
 
+    // Hold every voice in a slot, as the host's suspension, over and apart from each voice's own pause.
+    SuspendAll,
+
+    // Lift the host's suspension. A voice the game paused stays paused.
+    ResumeAll,
+
+    // Stop every voice in a slot, paused or held.
+    StopAll,
+
     // Replace the mixer's buses with the command's, which hold one more bus than before.
     Buses,
 
@@ -33,11 +42,12 @@ internal enum MixCommandKind : byte
     SetBusEffects,
 }
 
-// One instruction from the game thread to the mix thread, addressed to a slot at a generation, or for
-// the bus kinds to the bus at index Bus. Gain is linear: a voice's own volume times its attenuation, or
-// a bus's volume, which the mix applies after that bus's effects. Pitch is a playback-rate multiplier
-// and Pan is in [-1, 1], -1 hard left. The init members are set on Play only, Bus on Play and the bus
-// kinds, Buses on Buses only, and Effects and Line on SetBusEffects only.
+// One instruction from the game thread to the mix thread, addressed to a slot at a generation, for the
+// bus kinds to the bus at index Bus, and for the All kinds to every slot. Gain is linear: a voice's own
+// volume times its attenuation, or a bus's volume, which the mix applies after that bus's effects.
+// Pitch is a playback-rate multiplier and Pan is in [-1, 1], -1 hard left. The init members are set on
+// Play only, Bus on Play and the bus kinds, Buses on Buses only, and Effects and Line on SetBusEffects
+// only.
 internal readonly record struct MixCommand(MixCommandKind Kind, int Slot, int Generation, float Gain = 0f, float Pitch = 1f, float Pan = 0f)
 {
     // A resident clip's samples, or null for a streamed voice.
@@ -60,9 +70,6 @@ internal readonly record struct MixCommand(MixCommandKind Kind, int Slot, int Ge
     // The source frame a resident voice starts on, where any start but 0 fades in. A stream's worker
     // seeks on its own, and a stream passes only whether to fade.
     internal long StartFrame { get; init; }
-
-    // Whether the voice starts held, as a voice played while the host is suspended does.
-    internal bool Held { get; init; }
 
     internal MixBus[]? Buses { get; init; }
 

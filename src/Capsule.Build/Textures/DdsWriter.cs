@@ -11,13 +11,13 @@ internal static class DdsWriter
 
     /// <summary>Writes straight RGBA <paramref name="texels"/> to <paramref name="file"/> as BC7, premultiplied as the runtime premultiplies a PNG.</summary>
     /// <remarks>A dimension short of a whole block repeats its last texel to the next one. The bytes of <paramref name="texels"/> may be overwritten.</remarks>
-    internal static void WriteBc7(Texels texels, Stream file)
+    internal static void WriteBc7(Texels texels, Stream file, int parallelism = 0)
     {
         int width = (texels.Width + 3) & ~3;
         int height = (texels.Height + 3) & ~3;
         byte[] padded = Padded(texels, width, height);
         PremultipliedAlpha.Apply(padded);
-        byte[] blocks = Bc7Encoder.Encode(padded, width, height);
+        byte[] blocks = Bc7Encoder.Encode(padded, width, height, parallelism);
 
         Span<byte> header = stackalloc byte[HeaderBytes];
         header.Clear();

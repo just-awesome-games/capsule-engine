@@ -4,12 +4,28 @@ using Microsoft.CodeAnalysis;
 
 namespace Capsule.Generators;
 
+/// <summary>A class a type key names, by the key its namespace and name spell or its <c>[TypeKey]</c> declares.</summary>
+internal interface IClaimingClass
+{
+    string QualifiedName { get; }
+
+    string DisplayName { get; }
+
+    string ContainingNamespace { get; }
+
+    string TypeName { get; }
+
+    string? Declared { get; }
+
+    DeclaredAt At { get; }
+}
+
 // The pass every declaration-backed registry runs. One model per declared type in a stable order,
 // faults reported against the declaration, then one claimant per claimed key.
 internal static class RegistryPass
 {
     /// <summary>
-    /// Hands <paramref name="resolve"/> every sound model once, in <see cref="DeclarationOrder"/>, and reports
+    /// Hands <paramref name="resolve"/> every sound model once, in <see cref="DeclaredAt.Order"/>, and reports
     /// the diagnostic <paramref name="reported"/> names for the faulted ones.
     /// </summary>
     internal static void ValidateAndOrder<TModel>(
@@ -23,7 +39,7 @@ internal static class RegistryPass
     {
         List<TModel> ordered = new(models);
         ordered.Sort((left, right) =>
-            DeclarationOrder.Compare(qualifiedName(left), at(left), qualifiedName(right), at(right)));
+            DeclaredAt.Order(qualifiedName(left), at(left), qualifiedName(right), at(right)));
 
         HashSet<string> described = new(StringComparer.Ordinal);
         foreach (TModel model in ordered)
@@ -86,7 +102,7 @@ internal static class RegistryPass
 
     /// <summary>
     /// Every class by the key it claims, as <see cref="KeyOf"/> spells it: a subclass a member object's type key names,
-    /// or a document's baseScene. The first by <see cref="DeclarationOrder"/> keeps a key and a second is CAP003.
+    /// or a document's baseScene. The first by <see cref="DeclaredAt.Order"/> keeps a key and a second is CAP003.
     /// </summary>
     /// <remarks>
     /// A blank or unsafe key claims nothing. A partial class's second declaration is the same class.
@@ -96,7 +112,7 @@ internal static class RegistryPass
     {
         List<TModel> ordered = new(models);
         ordered.Sort(static (left, right) =>
-            DeclarationOrder.Compare(left.QualifiedName, left.At, right.QualifiedName, right.At));
+            DeclaredAt.Order(left.QualifiedName, left.At, right.QualifiedName, right.At));
 
         Dictionary<string, TModel> keyed = new(StringComparer.Ordinal);
         foreach (TModel model in ordered)

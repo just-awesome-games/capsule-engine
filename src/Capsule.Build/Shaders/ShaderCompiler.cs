@@ -30,14 +30,11 @@ internal static partial class ShaderCompiler
     internal static readonly string[] Formats = [Spirv, Dxil, Msl];
 
     // SDL's descriptor sets: a stage's textures, samplers and storage in one, its uniform buffers in
-    // the next. The material's uniform buffer is binding 0, the scene globals' binding 1, the picture's
-    // binding 2 and the texture regions' binding 3. The sprite's texture is sampler 0, the light 1, the
-    // fragment's own textures follow from FirstOwnTexture, and the picture comes after them.
+    // the next. ShaderSlots places the fragment's bindings within them.
     private const int FragmentResources = 2;
     private const int FragmentUniforms = 3;
     private const int VertexResources = 0;
     private const int VertexUniforms = 1;
-    private const int FirstOwnTexture = 2;
 
     // The block DXC gathers a source's loose parameters into, as SPIR-V names its variable.
     private const string LooseParameters = "$Globals";
@@ -52,47 +49,52 @@ internal static partial class ShaderCompiler
     /// <summary>Compiles a game's fragment, wrapped in the engine's template, to every format, lit and unlit.</summary>
     /// <remarks>A fragment that reads the picture compiles once, since the picture it reads is already lit.</remarks>
     /// <param name="tools">The downloaded tools, and the further formats.</param>
-    /// <param name="basePath">Where the intermediate files are written and deleted, as a full path without extension in a directory of its own.</param>
+    /// <param name="basePath">Where intermediate files for further format tools are written and deleted, as a full path without extension in a directory of its own.</param>
     /// <param name="fragment">The game's fragment.</param>
     /// <param name="fragmentPath">What an error inside the fragment is reported against.</param>
     internal static ShaderCompilation CompileFragment(ShaderTools tools, string basePath, string fragment, string fragmentPath)
     {
         List<ShaderDiagnostic> diagnostics = [];
+        if (DirectRead(fragment) is { } direct)
+        {
+            return Failed(direct, diagnostics);
+        }
+
+        return ShaderLibraries.OnDeepStack(() => CompileFragmentOnDeepStack(tools, basePath, fragment, fragmentPath, diagnostics));
+    }
+
+    private static ShaderCompilation CompileFragmentOnDeepStack(ShaderTools tools, string basePath, string fragment, string fragmentPath, List<ShaderDiagnostic> diagnostics)
+    {
         try
         {
-            if (DirectRead(fragment) is { } direct)
-            {
-                return Failed(direct, diagnostics);
-            }
-
             // The reflected compile reports the game's errors and reads the parameter table the bound
             // compile pairs samplers from.
-            Write(basePath + ".fx", ShaderTemplate.Compose(fragment, fragmentPath));
-            FragmentReflection reflected = ReflectFragment(tools, basePath, diagnostics);
+            FragmentReflection reflected = ReflectFragment(tools, basePath, ShaderTemplate.Compose(fragment, fragmentPath), diagnostics);
             if (!reflected.Compiled)
             {
                 return Failed(reflected.Failure, diagnostics);
             }
 
+            int screenTexture = ShaderSlots.FirstMaterialTexture + reflected.Textures.Count;
             Dictionary<string, (int, int)> places = new()
             {
-                [LooseParameters] = (FragmentUniforms, 0),
-                [ShaderTemplate.SceneGlobalsBlock] = (FragmentUniforms, 1),
-                [ShaderTemplate.ScreenBlock] = (FragmentUniforms, 2),
-                [ShaderTemplate.RegionsBlock] = (FragmentUniforms, 3),
-                [ShaderTemplate.SpriteTexture] = (FragmentResources, 0),
-                [ShaderTemplate.PairedSampler + ShaderTemplate.SpriteTexture] = (FragmentResources, 0),
-                [ShaderTemplate.LightTexture] = (FragmentResources, 1),
-                [ShaderTemplate.PairedSampler + ShaderTemplate.LightTexture] = (FragmentResources, 1),
-                [ShaderTemplate.ScreenTexture] = (FragmentResources, FirstOwnTexture + reflected.Textures.Count),
-                [ShaderTemplate.PairedSampler + ShaderTemplate.ScreenTexture] = (FragmentResources, FirstOwnTexture + reflected.Textures.Count),
+                [LooseParameters] = (FragmentUniforms, ShaderSlots.MaterialUniforms),
+                [ShaderTemplate.SceneGlobalsBlock] = (FragmentUniforms, ShaderSlots.GlobalsUniforms),
+                [ShaderTemplate.ScreenBlock] = (FragmentUniforms, ShaderSlots.ScreenUniforms),
+                [ShaderTemplate.RegionsBlock] = (FragmentUniforms, ShaderSlots.RegionsUniforms),
+                [ShaderTemplate.SpriteTexture] = (FragmentResources, ShaderSlots.SpriteTexture),
+                [ShaderTemplate.PairedSampler + ShaderTemplate.SpriteTexture] = (FragmentResources, ShaderSlots.SpriteTexture),
+                [ShaderTemplate.LightTexture] = (FragmentResources, ShaderSlots.LightTexture),
+                [ShaderTemplate.PairedSampler + ShaderTemplate.LightTexture] = (FragmentResources, ShaderSlots.LightTexture),
+                [ShaderTemplate.ScreenTexture] = (FragmentResources, screenTexture),
+                [ShaderTemplate.PairedSampler + ShaderTemplate.ScreenTexture] = (FragmentResources, screenTexture),
             };
 
             List<ShaderBinding> table = [.. reflected.Constants];
             for (int index = 0; index < reflected.Textures.Count; index++)
             {
                 string texture = reflected.Textures[index];
-                int slot = FirstOwnTexture + index;
+                int slot = ShaderSlots.FirstMaterialTexture + index;
                 places[texture] = (FragmentResources, slot);
                 places[ShaderTemplate.PairedSampler + texture] = (FragmentResources, slot);
                 table.Add(new ShaderBinding(texture, ShaderParameterKind.Texture, false, slot));
@@ -102,7 +104,7 @@ internal static partial class ShaderCompiler
                 string.Empty,
                 ShaderStage.Fragment,
                 ShaderTemplate.EntryPoint,
-                Samplers: FirstOwnTexture + reflected.Textures.Count + (reflected.ReadsScreen ? 1 : 0),
+                Samplers: screenTexture + (reflected.ReadsScreen ? 1 : 0),
                 StorageTextures: 0,
                 StorageBuffers: 0,
                 UniformBuffers: reflected.Textures.Count > 0 ? 4 : reflected.ReadsScreen ? 3 : reflected.HasGlobalsBuffer ? 2 : reflected.HasMaterialBuffer ? 1 : 0,
@@ -113,7 +115,7 @@ internal static partial class ShaderCompiler
             // The two forms compile side by side, and only the lit one's diagnostics are kept: the unlit one
             // compiles the same fragment.
             bool twoForms = !reflected.ReadsScreen;
-            Write(basePath + ".bound.fx", ShaderTemplate.ComposeBound(fragment, fragmentPath, reflected.Textures, lit: twoForms));
+            string litSource = ShaderTemplate.ComposeBound(fragment, fragmentPath, reflected.Textures, lit: twoForms);
             List<ShaderContainer> unlitShaders = [];
             List<ShaderDiagnostic> unlitDiagnostics = [];
             string? unlitFailure = null;
@@ -121,8 +123,8 @@ internal static partial class ShaderCompiler
             if (twoForms)
             {
                 string unlitPath = basePath + "-unlit";
-                Write(unlitPath + ".bound.fx", ShaderTemplate.ComposeBound(fragment, fragmentPath, reflected.Textures, lit: false));
-                unlitCompile = Task.Run(() => CompileBound(tools, unlitPath, layout, places, unlitShaders, unlitDiagnostics, out unlitFailure));
+                string unlitSource = ShaderTemplate.ComposeBound(fragment, fragmentPath, reflected.Textures, lit: false);
+                unlitCompile = Task.Run(() => ShaderLibraries.OnDeepStack(() => CompileBound(tools, unlitPath, unlitSource, layout, places, unlitShaders, unlitDiagnostics, out unlitFailure)));
             }
 
             List<ShaderContainer> shaders = [];
@@ -130,7 +132,7 @@ internal static partial class ShaderCompiler
             string? failure;
             try
             {
-                litCompiled = CompileBound(tools, basePath, layout, places, shaders, diagnostics, out failure);
+                litCompiled = CompileBound(tools, basePath, litSource, layout, places, shaders, diagnostics, out failure);
             }
             finally
             {
@@ -166,13 +168,16 @@ internal static partial class ShaderCompiler
 
     /// <summary>Compiles the engine's vertex stage to every format.</summary>
     /// <param name="tools">The downloaded tools, and the further formats.</param>
-    /// <param name="basePath">Where the intermediate files are written and deleted, as a full path without extension in a directory of its own.</param>
-    internal static ShaderCompilation CompileVertex(ShaderTools tools, string basePath)
+    /// <param name="basePath">Where intermediate files for further format tools are written and deleted, as a full path without extension in a directory of its own.</param>
+    internal static ShaderCompilation CompileVertex(ShaderTools tools, string basePath) =>
+        ShaderLibraries.OnDeepStack(() => CompileVertexOnDeepStack(tools, basePath));
+
+    private static ShaderCompilation CompileVertexOnDeepStack(ShaderTools tools, string basePath)
     {
         List<ShaderDiagnostic> diagnostics = [];
         try
         {
-            Write(basePath + ".bound.fx", $"#line 1 \"{ShaderTemplate.VertexFile}\"\n{ShaderTemplate.VertexStage}");
+            string source = $"#line 1 \"{ShaderTemplate.VertexFile}\"\n{ShaderTemplate.VertexStage}";
             ShaderContainer layout = new(string.Empty, ShaderStage.Vertex, ShaderTemplate.VertexEntryPoint, 0, 0, StorageBuffers: 1, UniformBuffers: 1, [], [], []);
             List<ShaderContainer> shaders = [];
             Dictionary<string, (int, int)> places = new()
@@ -180,7 +185,7 @@ internal static partial class ShaderCompiler
                 [VertexSprites] = (VertexResources, 0),
                 [VertexUniformBlock] = (VertexUniforms, 0),
             };
-            return CompileBound(tools, basePath, layout, places, shaders, diagnostics, out string? failure)
+            return CompileBound(tools, basePath, source, layout, places, shaders, diagnostics, out string? failure)
                 ? new ShaderCompilation([.. shaders], [], false, diagnostics, null)
                 : Failed(failure, diagnostics);
         }
@@ -193,10 +198,10 @@ internal static partial class ShaderCompiler
     /// <summary>Whether DXIL carries the validator's hash, without which Direct3D 12 refuses it.</summary>
     internal static bool Signed(ReadOnlySpan<byte> dxil) => dxil.Length >= 20 && dxil[4..20].ContainsAnyExcept((byte)0);
 
-    // Compiles basePath + ".bound.fx" to SPIR-V, places its resources, derives every other format from
-    // it, and adds a container per format to shaders, each a copy of layout. Returns whether it
-    // compiled, and else why it failed where no diagnostic anchors it.
-    private static bool CompileBound(ShaderTools tools, string basePath, ShaderContainer layout, IReadOnlyDictionary<string, (int, int)> places, List<ShaderContainer> shaders, List<ShaderDiagnostic> diagnostics, out string? failure)
+    // Compiles source to SPIR-V, places its resources, derives every other format from it, and adds a
+    // container per format to shaders, each a copy of layout. Returns whether it compiled, and else
+    // why it failed where no diagnostic anchors it.
+    private static bool CompileBound(ShaderTools tools, string basePath, string source, ShaderContainer layout, IReadOnlyDictionary<string, (int, int)> places, List<ShaderContainer> shaders, List<ShaderDiagnostic> diagnostics, out string? failure)
     {
         string directory = Path.GetDirectoryName(basePath)!;
         string name = Path.GetFileName(basePath);
@@ -209,7 +214,7 @@ internal static partial class ShaderCompiler
         // optimizer drops such an input whatever the flag says, and it stays off here. Each GPU format's own compiler
         // optimizes after it.
         string[] keepInterface = layout.Stage == ShaderStage.Vertex ? [] : ["-fspv-preserve-interface", "-O0"];
-        (byte[]? module, string messages) = Dxc.Compile(tools, directory, name + ".bound.fx", ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint]);
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, name + ".bound.fx", Encoding.UTF8.GetBytes(source), ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint]);
         if (module is null)
         {
             List<ShaderDiagnostic> errorsOnly = [.. Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(Paired)];
@@ -240,19 +245,22 @@ internal static partial class ShaderCompiler
 
         shaders.Add(layout with { Format = Msl, Code = Encoding.UTF8.GetBytes(msl) });
 
-        // A further format's tool reads the SPIR-V and the HLSL beside it.
-        File.WriteAllBytes(Path.Combine(directory, spirv), module);
-        foreach (ShaderFormatTool further in tools.Further)
+        if (tools.Further.Count > 0)
         {
-            string compiled = name + "." + further.Format;
-            (int exit, string output, string errors) = Run(further.Tool, directory, "--stage", stage, "--entry", HlslEntryPoint, "--hlsl", name + ".bound.hlsl", "--spirv", spirv, "--out", compiled);
-            if (exit != 0 || !File.Exists(Path.Combine(directory, compiled)))
+            // A further format's tool reads the SPIR-V and the HLSL beside it.
+            File.WriteAllBytes(Path.Combine(directory, spirv), module);
+            foreach (ShaderFormatTool further in tools.Further)
             {
-                failure = $"the {further.Format} shader tool failed: " + Flatten(output + errors);
-                return false;
-            }
+                string compiled = name + "." + further.Format;
+                (int exit, string output, string errors) = Run(further.Tool, directory, "--stage", stage, "--entry", HlslEntryPoint, "--hlsl", name + ".bound.hlsl", "--spirv", spirv, "--out", compiled);
+                if (exit != 0 || !File.Exists(Path.Combine(directory, compiled)))
+                {
+                    failure = $"the {further.Format} shader tool failed: " + Flatten(output + errors);
+                    return false;
+                }
 
-            shaders.Add(layout with { Format = further.Format, EntryPoint = HlslEntryPoint, Code = File.ReadAllBytes(Path.Combine(directory, compiled)) });
+                shaders.Add(layout with { Format = further.Format, EntryPoint = HlslEntryPoint, Code = File.ReadAllBytes(Path.Combine(directory, compiled)) });
+            }
         }
 
         return true;
@@ -268,8 +276,13 @@ internal static partial class ShaderCompiler
             return "the shader cross-compiler could not write it as HLSL: " + Flatten(error);
         }
 
-        Write(Path.Combine(directory, name + ".bound.hlsl"), hlsl);
-        (byte[]? signed, string messages) = Dxc.Compile(tools, directory, name + ".bound.hlsl", "-T", profile, "-E", HlslEntryPoint);
+        if (tools.Further.Count > 0)
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, name + ".bound.hlsl"), hlsl);
+        }
+
+        (byte[]? signed, string messages) = Dxc.Compile(tools, directory, name + ".bound.hlsl", Encoding.UTF8.GetBytes(hlsl), "-T", profile, "-E", HlslEntryPoint);
         if (signed is null)
         {
             return "the shader compiler could not compile it to DXIL: " + Flatten(messages);
@@ -375,13 +388,8 @@ internal static partial class ShaderCompiler
         return (process.ExitCode, output, error);
     }
 
-    private static void Write(string path, string source)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, source);
-    }
-
-    // Every file a compile wrote. Its directory is its own, and holds no other shader's files.
+    // Every file a compile wrote for a further format's tool. Its directory is its own, and holds no other
+    // shader's files.
     private static void DeleteIntermediates(string basePath)
     {
         string directory = Path.GetDirectoryName(basePath)!;

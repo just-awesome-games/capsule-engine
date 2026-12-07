@@ -131,7 +131,7 @@ public sealed partial class CollisionWorld2D
         Span<Contact2D> contacts,
         ColliderHandle ignore = default)
     {
-        RequireMoveQuery(shape, origin, translation, CollisionFilter.None, ignore);
+        RequireCastQuery(shape, origin, translation, CollisionFilter.None, ignore);
 
         return Slide(shape, origin, translation, Resolve(mask), contacts, ignore);
     }

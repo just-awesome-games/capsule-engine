@@ -28,17 +28,19 @@ internal static class Bc7Encoder
     private const int Fits = 3;
 
     /// <summary>The blocks of <paramref name="texels"/>, premultiplied RGBA rows, in rows of blocks.</summary>
+    /// <param name="parallelism">The maximum number of block rows encoded at once, or 0 for <see cref="Environment.ProcessorCount"/>.</param>
     /// <exception cref="ArgumentException">A dimension is not a whole number of blocks, or the texels do not fill them.</exception>
-    internal static byte[] Encode(byte[] texels, int width, int height)
+    internal static byte[] Encode(byte[] texels, int width, int height, int parallelism = 0)
     {
         if (width <= 0 || height <= 0 || width % 4 != 0 || height % 4 != 0 || texels.Length != width * height * 4)
         {
             throw new ArgumentException($"A {width}x{height} texture of {texels.Length} bytes is not whole blocks of RGBA texels.", nameof(texels));
         }
 
+        int degree = parallelism > 0 ? parallelism : Environment.ProcessorCount;
         int columns = width / 4;
         byte[] blocks = new byte[columns * (height / 4) * BlockBytes];
-        Parallel.For(0, height / 4, row =>
+        Concurrently.For(height / 4, degree, row =>
         {
             Span<int> block = stackalloc int[64];
             for (int column = 0; column < columns; column++)

@@ -1,4 +1,5 @@
 using Capsule.Build.Shaders;
+using Capsule.Rendering;
 using Capsule.Tests.Documents;
 
 namespace Capsule.Tests.Build;
@@ -45,5 +46,34 @@ public sealed class ShaderLibraryTests
 
         Assert.Null(msl);
         Assert.Equal("SPIRV file too small.", error);
+    }
+
+    // Without further format tools, compiling both stages writes no intermediate file.
+    [Fact]
+    public void CompilingWithoutFurtherFormats_WritesNoIntermediateFile()
+    {
+        using TempWorkspace workspace = new("capsule-shader-memory-");
+
+        ShaderCompilation fragment = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, Path.Combine(workspace.Root, "fragment", "grained"), ShaderBuildTests.Grained, "grained.fx");
+        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, Path.Combine(workspace.Root, "vertex", "vertex"));
+
+        Assert.Null(fragment.Failure);
+        Assert.Null(vertex.Failure);
+        Assert.Equal(ShaderCompiler.Formats.Length, Assert.IsType<ShaderContainer[]>(fragment.Shaders).Length);
+        Assert.Equal(ShaderCompiler.Formats.Length, Assert.IsType<ShaderContainer[]>(vertex.Shaders).Length);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(workspace.Root));
+    }
+
+    // A nested call runs on the deep-stack thread it is already on, and spawns no other.
+    [Fact]
+    public void ANestedDeepStackCall_ReusesTheDeepStackThread()
+    {
+        int caller = Environment.CurrentManagedThreadId;
+
+        (int outer, int inner) = ShaderLibraries.OnDeepStack(() =>
+            (Environment.CurrentManagedThreadId, ShaderLibraries.OnDeepStack(() => Environment.CurrentManagedThreadId)));
+
+        Assert.NotEqual(caller, outer);
+        Assert.Equal(outer, inner);
     }
 }

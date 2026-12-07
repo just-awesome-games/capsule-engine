@@ -197,7 +197,8 @@ public sealed class EntityReparentTests
         return Assert.Single(simulation.View.Sprites.ToArray());
     }
 
-    // A moved subtree keeps stepping in its old place until the drain lays step order out.
+    // A moved subtree keeps stepping in its old place until the drain lays step order out, through a query
+    // made mid-walk, and no entity steps twice.
     [Fact]
     public void AStepOrder_FollowsTheTree_AfterWritesAddsAndRemovesInOneStep()
     {
@@ -240,6 +241,11 @@ public sealed class EntityReparentTests
             queued.Parent = r3;
             mover.Parent = r3;
             scene.Remove(b1);
+
+            // A query reads the scene as it stands and moves no entity in the walk.
+            foreach (Recorder found in scene.FindAll<Recorder>())
+            {
+            }
         });
         scene.Add(watcher);
         scene.Add(r1);

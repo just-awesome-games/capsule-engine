@@ -1,3 +1,5 @@
+using Capsule.Audio;
+
 namespace Capsule.Runtime.Audio;
 
 // One voice inside the mixer: its source, its cursor, the four-frame window the spline reads, its
@@ -19,11 +21,6 @@ internal sealed class MixVoice
     private const long FractionMask = One - 1;
     private const float FractionScale = 1f / One;
 
-    // A step outside 10 octaves of unit pitch is clamped there. A game's arithmetic never stalls or
-    // races the mix.
-    private const double MinPitch = 1.0 / 1024.0;
-    private const double MaxPitch = 1024.0;
-
     private const float QuarterPi = MathF.PI / 4f;
     private const float Sqrt2 = 1.41421356f;
 
@@ -33,6 +30,7 @@ internal sealed class MixVoice
     // Frames a voice needs to have fetched past its source's end before all four taps read 0.
     private const int Window = 4;
 
+    // The source's samples, interleaved: a resident clip's 16-bit or float samples, or a stream's ring.
     private short[]? _pcm16;
     private float[]? _float;
     private AudioStream? _stream;
@@ -103,15 +101,6 @@ internal sealed class MixVoice
         Held,
     }
 
-    private interface IFrameSource
-    {
-        static abstract bool Stereo { get; }
-
-        static abstract void Fetch(MixVoice voice, out float left, out float right);
-
-        static abstract void Skip(MixVoice voice, long frames);
-    }
-
     internal bool Live { get; private set; }
 
     internal int Slot { get; private set; }
@@ -124,6 +113,9 @@ internal sealed class MixVoice
     internal bool Loops { get; private set; }
 
     internal bool Held => _state == State.Held;
+
+    // Whether the game itself paused this voice. The host's suspension is layered over it.
+    internal bool GamePaused { get; set; }
 
     // Whether the last block found a stream's ring empty before its end.
     internal bool Starved { get; private set; }
@@ -145,9 +137,11 @@ internal sealed class MixVoice
 
     private bool FadingOut => _state is State.FadingToHold or State.FadingToEnd;
 
-    internal void Start(in MixCommand play)
+    // A voice played while the host is suspended starts held.
+    internal void Start(in MixCommand play, bool held)
     {
         Live = true;
+        GamePaused = false;
         Slot = play.Slot;
         Generation = play.Generation;
         Bus = play.Bus;
@@ -160,6 +154,7 @@ internal sealed class MixVoice
         {
             // Its channels and rate arrive with its first samples, which may already be here.
             _stream = stream;
+            _float = stream.Ring;
             _streamArmed = false;
         }
         else
@@ -199,7 +194,7 @@ internal sealed class MixVoice
         }
 
         // An authored attack stays sharp. Only a start mid-clip, which cuts into a waveform, fades in.
-        _state = play.Held ? State.Held : play.StartFrame > 0 ? State.FadingIn : State.Sounding;
+        _state = held ? State.Held : play.StartFrame > 0 ? State.FadingIn : State.Sounding;
         _envelope = _state == State.Sounding ? VoiceMixer.FadeFrames : 0;
     }
 
@@ -210,7 +205,8 @@ internal sealed class MixVoice
     internal void SetPitch(float pitch)
     {
         _pitch = pitch;
-        double rate = Math.Clamp(double.IsNaN(pitch) ? 1.0 : pitch, MinPitch, MaxPitch);
+        // The mixer's own clamp as well. No pitch stalls or races the mix.
+        double rate = Math.Clamp(double.IsNaN(pitch) ? 1.0 : pitch, AudioMixer.MinPitch, AudioMixer.MaxPitch);
         _step = (long)Math.Round(rate * _rate / VoiceMixer.SampleRate * One);
     }
 
@@ -287,15 +283,7 @@ internal sealed class MixVoice
             _streamWritten = stream.WrittenSamples;
         }
 
-        bool ended = (_stream, _float, _channels) switch
-        {
-            (null, null, 1) => Render<Pcm16Mono>(bus, frames, silent),
-            (null, null, _) => Render<Pcm16Stereo>(bus, frames, silent),
-            (null, _, 1) => Render<FloatMono>(bus, frames, silent),
-            (null, _, _) => Render<FloatStereo>(bus, frames, silent),
-            (_, _, 1) => Render<StreamMono>(bus, frames, silent),
-            _ => Render<StreamStereo>(bus, frames, silent),
-        };
+        bool ended = Mix(bus, frames, silent);
 
         if (_stream is { } read)
         {
@@ -313,12 +301,11 @@ internal sealed class MixVoice
     private static float Spline(float p0, float p1, float p2, float p3, float t) =>
         p1 + (0.5f * t * (p2 - p0 + (t * ((2f * p0) - (5f * p1) + (4f * p2) - p3 + (t * ((3f * (p1 - p2)) + p3 - p0))))));
 
-    private bool Render<TSource>(Span<float> bus, int frames, bool silent)
-        where TSource : struct, IFrameSource
+    private bool Mix(Span<float> bus, int frames, bool silent)
     {
         if (!_primed)
         {
-            Prime<TSource>();
+            Prime();
         }
 
         float left = _left;
@@ -330,12 +317,32 @@ internal sealed class MixVoice
         // Not mixed, but the cursor and any fade still run. The voice resumes where its time says.
         if (silent || (left == 0f && right == 0f && targetLeft == 0f && targetRight == 0f))
         {
-            return AdvanceSilently<TSource>(frames);
+            return AdvanceSilently(frames);
         }
 
         float leftSlope = (targetLeft - left) / frames;
         float rightSlope = (targetRight - right) / frames;
 
+        // At unit pitch on a whole frame, with no fade, each output frame is the window's second frame
+        // at full envelope and the window moves one frame.
+        if (_step == One && _cursor == 0 && _state == State.Sounding)
+        {
+            for (int frame = 0; frame < frames; frame++)
+            {
+                int at = VoiceMixer.Channels * frame;
+                bus[at] += _l1 * (left + (leftSlope * frame));
+                bus[at + 1] += _r1 * (right + (rightSlope * frame));
+                Shift(1);
+                if (_pastEnd >= Window)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool stereo = _channels != 1;
         for (int frame = 0; frame < frames; frame++)
         {
             float envelope = _state == State.Sounding ? 1f : StepEnvelope();
@@ -344,16 +351,15 @@ internal sealed class MixVoice
             float sampleRight;
             if ((_cursor & FractionMask) == 0)
             {
-                // On a source frame exactly. A unit step at a whole-frame start passes every sample
-                // through untouched.
+                // On a source frame exactly. A mono frame holds its sample on both sides.
                 sampleLeft = _l1;
-                sampleRight = TSource.Stereo ? _r1 : sampleLeft;
+                sampleRight = _r1;
             }
             else
             {
                 float t = (_cursor & FractionMask) * FractionScale;
                 sampleLeft = Spline(_l0, _l1, _l2, _l3, t);
-                sampleRight = TSource.Stereo ? Spline(_r0, _r1, _r2, _r3, t) : sampleLeft;
+                sampleRight = stereo ? Spline(_r0, _r1, _r2, _r3, t) : sampleLeft;
             }
 
             int at = VoiceMixer.Channels * frame;
@@ -361,7 +367,7 @@ internal sealed class MixVoice
             bus[at + 1] += sampleRight * ((right + (rightSlope * frame)) * envelope);
 
             _cursor += _step;
-            Shift<TSource>(_cursor >> 32);
+            Shift(_cursor >> 32);
             _cursor &= FractionMask;
 
             if (_pastEnd >= Window)
@@ -380,11 +386,10 @@ internal sealed class MixVoice
 
     // A silent block: the cursor moves as far as the frames would have moved it, in one shift, and a
     // fade runs on unheard.
-    private bool AdvanceSilently<TSource>(int frames)
-        where TSource : struct, IFrameSource
+    private bool AdvanceSilently(int frames)
     {
         long cursor = _cursor + (_step * frames);
-        Shift<TSource>(cursor >> 32);
+        Shift(cursor >> 32);
         _cursor = cursor & FractionMask;
 
         if (FadingOut)
@@ -440,46 +445,52 @@ internal sealed class MixVoice
         return envelope;
     }
 
-    private void Prime<TSource>()
-        where TSource : struct, IFrameSource
+    private void Prime()
     {
         _primed = true;
         if (_stream is null)
         {
-            Shift<TSource>(Window);
+            Shift(Window);
 
             return;
         }
 
         // A stream's ring starts on its first frame. The frame before it reads 0.
-        (_l0, _r0) = (0f, 0f);
-        TSource.Fetch(this, out _l1, out _r1);
-        TSource.Fetch(this, out _l2, out _r2);
-        TSource.Fetch(this, out _l3, out _r3);
+        (_l3, _r3) = (0f, 0f);
+        Shift(Window - 1);
     }
 
-    // Moves the window frames ahead.
-    private void Shift<TSource>(long frames)
-        where TSource : struct, IFrameSource
+    // Moves the window frames ahead. The frames a move past a whole window drops are skipped unread.
+    private void Shift(long frames)
     {
-        if (frames >= Window)
+        if (frames > Window)
         {
-            TSource.Skip(this, frames - Window);
-            TSource.Fetch(this, out _l0, out _r0);
-            TSource.Fetch(this, out _l1, out _r1);
-            TSource.Fetch(this, out _l2, out _r2);
-            TSource.Fetch(this, out _l3, out _r3);
+            if (_stream is null)
+            {
+                SkipResident(frames - Window);
+            }
+            else
+            {
+                SkipStream(frames - Window);
+            }
 
-            return;
+            frames = Window;
         }
 
         for (; frames > 0; frames--)
         {
             (_l0, _l1, _l2) = (_l1, _l2, _l3);
             (_r0, _r1, _r2) = (_r1, _r2, _r3);
-            TSource.Fetch(this, out _l3, out _r3);
+
+            // A frame NextResident or NextStream finds none for reads 0, and a mono frame reads its one
+            // sample on both sides.
+            long at = _stream is null ? NextResident() : NextStream();
+            _l3 = at < 0 ? 0f : Sample(at);
+            _r3 = at < 0 || _channels == 1 ? _l3 : Sample(at + 1);
         }
     }
+
+    private float Sample(long at) => _pcm16 is { } pcm16 ? pcm16[at] * PcmAudio.Pcm16Scale : _float![at];
 
     // The per-channel gains the voice's gain and pan ask for. A mono voice pans at equal power, and its
     // centre is cos(pi/4) on each side. A stereo voice balances, keeping the near side at full and
@@ -506,14 +517,15 @@ internal sealed class MixVoice
         right *= _gain;
     }
 
-    // The next resident frame's index, after its loop's jump, or -1 past the end and before the start.
+    // The next resident frame's first sample, after its loop's jump, or -1 past the end and before the
+    // start.
     private long NextResident()
     {
         long frame = _read == _loopEnd ? _loopStart : _read;
         _read = frame + 1;
         if ((ulong)frame < (ulong)_frames)
         {
-            return frame;
+            return frame * _channels;
         }
 
         if (frame >= _frames)
@@ -565,21 +577,20 @@ internal sealed class MixVoice
         }
     }
 
-    // The next streamed sample pair, or false when the ring is empty.
-    private bool NextStream(out int at)
+    // The next streamed frame's first sample in the ring, or -1 when the ring is empty.
+    private long NextStream()
     {
         if (_streamRead < _streamWritten)
         {
-            at = (int)_streamRead & (AudioStream.Capacity - 1);
+            int at = (int)_streamRead & (AudioStream.Capacity - 1);
             _streamRead += _channels;
 
-            return true;
+            return at;
         }
 
-        at = 0;
         RunDry(1);
 
-        return false;
+        return -1;
     }
 
     // Counts frames fetched at or past the source's end toward the voice's end.
@@ -597,111 +608,5 @@ internal sealed class MixVoice
         {
             Starved = true;
         }
-    }
-
-    private readonly struct Pcm16Mono : IFrameSource
-    {
-        public static bool Stereo => false;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            long frame = voice.NextResident();
-            left = frame < 0 ? 0f : voice._pcm16![frame] * PcmAudio.Pcm16Scale;
-            right = left;
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipResident(frames);
-    }
-
-    private readonly struct Pcm16Stereo : IFrameSource
-    {
-        public static bool Stereo => true;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            long frame = voice.NextResident();
-            if (frame < 0)
-            {
-                (left, right) = (0f, 0f);
-
-                return;
-            }
-
-            short[] samples = voice._pcm16!;
-            left = samples[2 * frame] * PcmAudio.Pcm16Scale;
-            right = samples[(2 * frame) + 1] * PcmAudio.Pcm16Scale;
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipResident(frames);
-    }
-
-    private readonly struct FloatMono : IFrameSource
-    {
-        public static bool Stereo => false;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            long frame = voice.NextResident();
-            left = frame < 0 ? 0f : voice._float![frame];
-            right = left;
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipResident(frames);
-    }
-
-    private readonly struct FloatStereo : IFrameSource
-    {
-        public static bool Stereo => true;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            long frame = voice.NextResident();
-            if (frame < 0)
-            {
-                (left, right) = (0f, 0f);
-
-                return;
-            }
-
-            float[] samples = voice._float!;
-            left = samples[2 * frame];
-            right = samples[(2 * frame) + 1];
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipResident(frames);
-    }
-
-    private readonly struct StreamMono : IFrameSource
-    {
-        public static bool Stereo => false;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            left = voice.NextStream(out int at) ? voice._stream!.Ring[at] : 0f;
-            right = left;
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipStream(frames);
-    }
-
-    private readonly struct StreamStereo : IFrameSource
-    {
-        public static bool Stereo => true;
-
-        public static void Fetch(MixVoice voice, out float left, out float right)
-        {
-            if (!voice.NextStream(out int at))
-            {
-                (left, right) = (0f, 0f);
-
-                return;
-            }
-
-            float[] ring = voice._stream!.Ring;
-            left = ring[at];
-            right = ring[at + 1];
-        }
-
-        public static void Skip(MixVoice voice, long frames) => voice.SkipStream(frames);
     }
 }

@@ -1,7 +1,8 @@
 namespace Capsule.Scenes;
 
 // Whether the entity steps. It resolves on attach, and again at the top of any step that follows a
-// change to the scene's pause or freeze or to any entity's StepMode, or a parent write that moved it.
+// change to the scene's pause or freeze or to any entity's StepMode, or a parent write that changed the
+// mode it resolves to.
 public partial class Entity
 {
     private StepMode _resolvedStepMode = StepMode.Pausable;
@@ -39,10 +40,13 @@ public partial class Entity
     // is one read of the parent's resolved mode.
     internal void ResolveHold(bool paused, bool frozen)
     {
-        _resolvedStepMode = StepMode == StepMode.Inherit
-            ? _parent?._resolvedStepMode ?? StepMode.Pausable
-            : StepMode;
-
+        _resolvedStepMode = ModeUnderParent;
         Held = _resolvedStepMode.Holds(paused, frozen);
     }
+
+    // Whether the mode the entity resolves to under its parent now differs from the one it resolved.
+    internal bool HoldMoved => ModeUnderParent != _resolvedStepMode;
+
+    private StepMode ModeUnderParent =>
+        StepMode == StepMode.Inherit ? _parent?._resolvedStepMode ?? StepMode.Pausable : StepMode;
 }

@@ -19,6 +19,7 @@ public readonly record struct AudioPlayback(AudioClip Clip)
     public float Volume { get; init; } = 1f;
 
     /// <summary>Playback-rate multiplier, positive and finite, and 1 by default. A one-shot at pitch 2 runs for half its clip's duration.</summary>
+    /// <remarks>A rate outside [1/1024, 1024] plays at the nearer bound.</remarks>
     public float Pitch { get; init; } = 1f;
 
     /// <summary>

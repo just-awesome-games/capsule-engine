@@ -19,7 +19,10 @@ internal enum AudioCommandKind : byte
     SetPitch,
     SetPan,
 
-    // Set the named bus's gain, applied after its effects, to the command's Gain.
+    // Add the bus at index Bus, the next index, adding into the bus at index Parent.
+    RegisterBus,
+
+    // Set the gain of the bus at index Bus, applied after its effects, to the command's Gain.
     SetBusGain,
 
     SetBusEffects,
@@ -28,20 +31,22 @@ internal enum AudioCommandKind : byte
 // One instruction from the pure mixer to whatever plays sound. Every field carries a settled value,
 // not a delta. Applying a step's commands in order leaves the device in the state the mixer holds.
 // Fields the Kind does not name are unset. Clip, Loop and StartSeconds are set on Play only, Bus on
-// Play and the bus kinds, and Effects on SetBusEffects. A null Bus is the master. A voice's Gain is linear in [0, 1], its own
-// volume times its distance attenuation. A bus's is its volume, and the master's is the master volume
+// Play and the bus kinds, Parent on RegisterBus and Effects on SetBusEffects. Bus and Parent are the
+// mixer's dense bus indices, 0 being the master. A voice's Gain is linear in [0, 1], its own volume
+// times its distance attenuation. A bus's is its volume, and the master's is the master volume
 // times the unfocused volume while the input reads unfocused. Pan is in [-1, 1] with -1 hard left.
 internal readonly record struct AudioCommand(
     AudioCommandKind Kind,
     Voice Voice,
     AudioClip Clip = default,
-    AudioBus? Bus = null,
+    int Bus = 0,
     float Gain = 0f,
     float Pitch = 0f,
     float Pan = 0f,
     bool Loop = false,
     double StartSeconds = 0.0,
-    EffectLevels Effects = default);
+    EffectLevels Effects = default,
+    int Parent = 0);
 
 // The values a bus's effects sound at after a step, in the units the host runs them in. A cutoff at
 // its off end passes everything: AudioEffects.LowestHertz for the high-pass and the echo's low cut,

@@ -175,7 +175,7 @@ internal static class AtlasStep
                     using FileStream file = File.Create(path);
                     if (compressed)
                     {
-                        DdsWriter.WriteBc7(new Texels(texels, width, height, channels), file);
+                        DdsWriter.WriteBc7(new Texels(texels, width, height, channels), file, pass.Configuration.Parallelism);
                     }
                     else
                     {

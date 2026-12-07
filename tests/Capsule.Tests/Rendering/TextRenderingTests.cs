@@ -86,4 +86,30 @@ public sealed class TextRenderingTests
 
         Assert.Equal(new RenderMetrics(Submitted: 0, Visible: 0), view.Metrics);
     }
+
+    // A non-positive or NaN scale, or no visible characters, draws nothing: no glyph inside the camera and
+    // no culled drop outside it.
+    [Theory]
+    [InlineData(0f, 1f, null)]
+    [InlineData(1f, float.NaN, null)]
+    [InlineData(1f, 1f, 0)]
+    public void TextOfNoScaleOrNoVisibleCharacters_SubmitsNothing(float scaleX, float scaleY, int? visibleCharacters)
+    {
+        FrameView view = new() { Camera = new CameraView(new Vector2(500f, 500f), new Vector2(20f, 20f)) };
+        TextIntent text = new(FontFixtures.Font(), "AB", Vector2.Zero, Vector2.Zero, new Vector2(scaleX, scaleY), ColorRgba.White)
+        {
+            VisibleCharacters = visibleCharacters,
+        };
+
+        view.OpenOffer(true);
+        view.Add(in text);
+
+        Assert.False(view.TryCloseOffer(0, out _));
+
+        view.Camera = new CameraView(Vector2.Zero, new Vector2(100f, 100f));
+        view.Add(in text);
+
+        Assert.True(view.Sprites.IsEmpty);
+        Assert.Equal(new RenderMetrics(Submitted: 0, Visible: 0), view.Metrics);
+    }
 }

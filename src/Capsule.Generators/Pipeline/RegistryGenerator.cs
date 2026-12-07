@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Capsule.Generators;
 
@@ -201,4 +202,116 @@ public sealed class RegistryGenerator : IIncrementalGenerator
         IncrementalValuesProvider<RegistryCandidate> candidates, Func<RegistryCandidate, TModel?> domain)
         where TModel : struct =>
         Collected(candidates.Where(candidate => domain(candidate) is not null).Select((candidate, _) => domain(candidate)!.Value));
+}
+
+/// <summary>What the project declares and references, which decides every file the generator writes.</summary>
+/// <param name="ScenesReferenced">Whether <c>Capsule.Scenes</c> is referenced, without which a logic assembly has no registry to hold.</param>
+/// <param name="RuntimeReferenced">Whether <c>Capsule.Runtime</c> is referenced, without which a shell has no engine to boot.</param>
+/// <param name="ShippedTables">Each <see cref="AssetForm.Table"/> the compilation sees, which a document's asset keys resolve through.</param>
+internal readonly record struct ProjectConfiguration(
+    GeneratorRole Role,
+    bool ScenesReferenced,
+    bool RuntimeReferenced,
+    EquatableArray<string> ShippedTables,
+    string AssemblyName)
+{
+    /// <summary>Whether the game's registries are generated here.</summary>
+    internal bool IsLogicAssembly => Role == GeneratorRole.Logic && ScenesReferenced;
+
+    /// <summary>Whether the game's entry point is generated here.</summary>
+    internal bool IsShellAssembly => Role == GeneratorRole.Shell && RuntimeReferenced;
+}
+
+/// <summary>What both registry resolvers read beside their own models: the project and what the build declared.</summary>
+/// <param name="Documents">Every scene document the build shipped.</param>
+/// <param name="ShippedTables">Each <see cref="AssetForm.Table"/> the compilation sees.</param>
+internal readonly record struct RegistryInputs(
+    bool IsLogicAssembly,
+    string RootNamespace,
+    EquatableArray<SceneDocumentModel> Documents,
+    EquatableArray<string> ShippedTables);
+
+/// <summary>What the entity resolver reads.</summary>
+/// <param name="EngineTileMap">The engine's tile map, which every logic assembly registers under its key.</param>
+internal readonly record struct EntityInputs(EquatableArray<EntityModel> Models, EntityModel? EngineTileMap, RegistryInputs Shared);
+
+/// <summary>What the scene resolver reads.</summary>
+/// <param name="EngineScene">The engine's plain Scene, which a document naming no class composes.</param>
+internal readonly record struct SceneInputs(EquatableArray<SceneModel> Models, SceneModel? EngineScene, RegistryInputs Shared);
+
+/// <summary>What one type declaration was read as, with every domain described from one symbol binding.</summary>
+/// <remarks>A declaration can be a scene and an input driver at once, and carries its preload reads and class traits beside.</remarks>
+/// <param name="Scene">
+/// Every Scene-deriving class, abstract included. A document's own key can compose it, or its
+/// baseScene key can name it, and the scene resolver filters which at the point of use.
+/// </param>
+internal readonly record struct RegistryCandidate(
+    EntityModel? Entity,
+    SceneModel? Scene,
+    NamedClassModel? Driver,
+    NamedClassModel? Payload,
+    PreloadModel? Preload,
+    ClassTraitsModel? Traits,
+    EquatableArray<AuthorableFault> RecordFaults)
+{
+    internal bool IsEmpty =>
+        Entity is null && Scene is null && Driver is null && Payload is null && Preload is null && Traits is null
+        && RecordFaults.Items.IsEmpty;
+}
+
+/// <summary>The role a project's file declares, which decides what the generator and analyzers do in it.</summary>
+internal enum GeneratorRole
+{
+    /// <summary>Neither role: an engine module, a test or a tool. Only the class traits table is generated.</summary>
+    None,
+
+    /// <summary><c>&lt;CapsuleGameLogic&gt;</c>: the game's registries are generated here.</summary>
+    Logic,
+
+    /// <summary><c>&lt;CapsuleGameShell&gt;</c>: the game's entry point is generated here.</summary>
+    Shell,
+
+    /// <summary>Both roles, which CAP011 refuses.</summary>
+    Conflict,
+}
+
+internal static class GeneratorRoles
+{
+    internal static GeneratorRole Read(AnalyzerConfigOptions options)
+    {
+        bool logic = Declares(options, MetadataNames.LogicRoleProperty);
+        bool shell = Declares(options, MetadataNames.ShellRoleProperty);
+
+        return logic && shell ? GeneratorRole.Conflict
+            : logic ? GeneratorRole.Logic
+            : shell ? GeneratorRole.Shell
+            : GeneratorRole.None;
+    }
+
+    /// <summary>Whether the logic boundary applies: the logic role, alone or in conflict with the shell role.</summary>
+    internal static bool DeclaresLogic(this GeneratorRole role) => role is GeneratorRole.Logic or GeneratorRole.Conflict;
+
+    // Compared case-insensitively because MSBuild passes a boolean property through verbatim.
+    private static bool Declares(AnalyzerConfigOptions options, string key) =>
+        options.TryGetValue(key, out string? value) && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+}
+
+// Refuses a project whose declared role contradicts itself or what it references.
+internal static class RoleCheck
+{
+    internal static void Report(SourceProductionContext context, ProjectConfiguration project)
+    {
+        DiagnosticDescriptor? refusal = project switch
+        {
+            { Role: GeneratorRole.Conflict } => Diagnostics.ConflictingProjectRoles,
+            { Role: GeneratorRole.Logic, ScenesReferenced: false } => Diagnostics.LogicRoleMissingScenes,
+            { Role: GeneratorRole.Shell, RuntimeReferenced: false } => Diagnostics.ShellRoleMissingRuntime,
+            _ => null,
+        };
+
+        if (refusal is not null)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(refusal, Location.None));
+        }
+    }
 }

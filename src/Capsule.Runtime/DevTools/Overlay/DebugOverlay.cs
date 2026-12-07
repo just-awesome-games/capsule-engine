@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Capsule.Diagnostics;
 using Capsule.Input;
 using Capsule.Rendering;
@@ -8,13 +7,12 @@ using Capsule.Runtime.DevTools.Recordings;
 using Capsule.Runtime.Rendering;
 using Capsule.Runtime.Scenes;
 using Capsule.Scenes;
-using Capsule.Tiles;
 using Capsule.UI;
 
 namespace Capsule.Runtime.DevTools.Overlay;
 
 // The overlay holds the run while open. The page rebuilds only after the host's own acts.
-internal sealed class DebugOverlay : IDisposable
+internal sealed partial class DebugOverlay : IDisposable
 {
     // Overlay frames before a held key repeats, and between repeats.
     internal const int RepeatDelayFrames = 60;
@@ -71,6 +69,7 @@ internal sealed class DebugOverlay : IDisposable
     // found is reused by the next.
     private readonly List<DrawRun> _drawRuns = [];
     private readonly List<Entity> _picked = [];
+    private readonly Picker _picker = new();
 
     private OverlayState _state;
     private bool _toggleDown;
@@ -109,6 +108,12 @@ internal sealed class DebugOverlay : IDisposable
 
     // The parallax of the frame the pointer was read over, which a pick moves the point into each layer by.
     private Vector2 _pointerParallax;
+
+    // What the pointer line was last read at. A held run draws the same frame until a step runs, and the line
+    // is read again only when the pointer moves or a step runs. A tick of -1 reads it on the next update.
+    private Vector2? _pointerReadAt;
+    private Vector2 _pointerReadParallax;
+    private long _pointerReadTick = -1;
 
     // Where this frame's click on the world asks for a pick, and where the last pick was, in window pixels.
     private Vector2? _click;
@@ -383,6 +388,7 @@ internal sealed class DebugOverlay : IDisposable
             if (menuChanged)
             {
                 _pageStale = true;
+                _pointerReadTick = -1;
                 _cursor.StopScroll();
             }
 
@@ -461,6 +467,8 @@ internal sealed class DebugOverlay : IDisposable
         _pageShown = false;
         _picked.Clear();
         _drawRuns.Clear();
+        _picker.Forget();
+        _pointerReadTick = -1;
         ForgetPointerOnSceneChange();
         _draws.ForgetScene();
         Scene.ClearPage();
@@ -484,24 +492,6 @@ internal sealed class DebugOverlay : IDisposable
         SetStatus(status);
     }
 
-    // A camera following the entity or anything under it cuts with it. Closing shows no sweep. A replay
-    // repeats a recorded move through this.
-    internal static void MoveTo(Entity entity, Vector2 world)
-    {
-        entity.Teleport(entity.Parent is { } parent ? parent.WorldTransform.InverseTransformPoint(world) : world);
-
-        Camera camera = entity.Scene.Camera;
-        for (Entity? carried = camera.Subject; carried is not null; carried = carried.Parent)
-        {
-            if (ReferenceEquals(carried, entity))
-            {
-                camera.Teleport(camera.Subject!.WorldPosition + camera.FollowOffset);
-
-                return;
-            }
-        }
-    }
-
     public void Dispose()
     {
         if (_disposed)
@@ -512,393 +502,6 @@ internal sealed class DebugOverlay : IDisposable
         _disposed = true;
         DebugDraw.UseBuffer(null);
         _sceneSimulation.Dispose();
-    }
-
-    // A registration is named by its class, or by its document's key when it has none.
-    private void BuildRoot(IReadOnlyList<SceneRegistration> registrations)
-    {
-        foreach (SceneRegistration registration in registrations)
-        {
-            SceneTransition target = registration.DocumentName is { } name
-                ? SceneTransition.ToName(name, null)
-                : SceneTransition.ToScene(registration.SceneType!, null);
-            _loadRows.Add(new OverlayRow(registration.Name, () => Load(in target, registration.Name)));
-        }
-
-        _loadRows.Sort(static (a, b) => OverlayRow.CompareLabels(a.Label, b.Label));
-
-        Add("Scene", () => Open(PageKind.Scene), OverlayActions.ScenePage, opensPage: true);
-        Add("Step", () => StepGame(null), OverlayActions.Step, repeats: true);
-        Add("Debug Draw", OpenDebugDraw, OverlayActions.DebugDraw, opensPage: true);
-        Add("Time Scale", () => Open(PageKind.TimeScale), OverlayActions.TimeScale, opensPage: true);
-        Add("Restart", () => Request("Restart", SceneTransition.Restart(null, false), HostAct.Restart()), OverlayActions.Restart);
-        if (_loadRows.Count > 0)
-        {
-            Add("Load Scene", () => Open(PageKind.LoadScene), OverlayActions.LoadScene, opensPage: true);
-        }
-
-        Add("Game Camera", _freeCamera.Attach, OverlayActions.GameCamera);
-        Add("Frame Pane", ToggleFramePane, OverlayActions.FramePane);
-        if (_recordings is not null)
-        {
-            Add("Save Recording", SaveRecording, OverlayActions.SaveRecording);
-        }
-
-        Add("Hide", () => _state = OverlayState.Hidden, OverlayActions.Hide);
-        Add("Help", () => Open(PageKind.Help), OverlayActions.Help, opensPage: true);
-        Add("Exit", Exit, OverlayActions.Exit);
-
-        void Add(string label, Action activate, InputAction hotkey, bool repeats = false, bool opensPage = false) =>
-            _rootRows.Add(new OverlayRow(label, activate, OverlayActions.KeyName(hotkey), hotkey, repeats, opensPage));
-    }
-
-    private void ReadRows()
-    {
-        BuildRows();
-
-        bool held = _input.IsHeld(OverlayActions.MenuUp) || _input.IsHeld(OverlayActions.MenuDown);
-        bool pressed = _input.WasPressed(OverlayActions.MenuUp) || _input.WasPressed(OverlayActions.MenuDown);
-        foreach (OverlayRow row in _rootRows)
-        {
-            if (row is { Repeats: true, Hotkey: { } hotkey })
-            {
-                held |= _input.IsHeld(hotkey);
-                pressed |= _input.WasPressed(hotkey);
-            }
-        }
-
-        bool repeat = _repeat.Next(held, pressed, RepeatDelayFrames, RepeatIntervalFrames);
-
-        if (_input.WasPressed(OverlayActions.Back))
-        {
-            Pop();
-            BuildRows();
-        }
-
-        if (Pressed(OverlayActions.MenuDown, repeat))
-        {
-            _cursor.Move(1);
-        }
-
-        if (Pressed(OverlayActions.MenuUp, repeat))
-        {
-            _cursor.Move(-1);
-        }
-
-        _cursor.Scroll(_overMenu ? _input.Axis(OverlayActions.Scroll) : 0f);
-
-        // A page rebuilt this frame is not on screen yet, and the pointer is over the last page's rows.
-        int pointed = _pageShown ? Scene.RowAt(_input.Pointer) : -1;
-        if (_cursor.Point(pointed, _input.PointerMoved, _input.WasPressed(OverlayActions.Click)))
-        {
-            Activate(_rows[_cursor.Focus]);
-        }
-
-        if (_input.WasPressed(OverlayActions.Confirm) && _cursor.Focus < _rows.Count)
-        {
-            Activate(_rows[_cursor.Focus]);
-        }
-
-        bool atRoot = _pages.Count == 1;
-        foreach (OverlayRow row in _rootRows)
-        {
-            if (row.Hotkey is { } hotkey && (atRoot || !row.OpensPage) && !(_shownByHide && hotkey == OverlayActions.Hide)
-                && Pressed(hotkey, row.Repeats && repeat))
-            {
-                Activate(row);
-            }
-        }
-    }
-
-    private bool Pressed(InputAction action, bool repeat) =>
-        _input.WasPressed(action) || (repeat && _input.IsHeld(action));
-
-    private void Activate(in OverlayRow row)
-    {
-        if (row.Activate is { } activate)
-        {
-            SetStatus(string.Empty);
-            activate();
-        }
-    }
-
-    private void BuildRows()
-    {
-        if (!_pageStale)
-        {
-            return;
-        }
-
-        _pageShown = false;
-        PopDeparted();
-
-        // Cleared after the pops, which mark the page stale, or the surviving page builds twice.
-        _pageStale = false;
-        _rows.Clear();
-        Page page = _pages[^1];
-        _title = page.Kind switch
-        {
-            PageKind.Root => Copy(_rootRows, null),
-            PageKind.Scene => _panelRows.ScenePage(_rows),
-            PageKind.Entity => _panelRows.EntityPanel(page.Subject!, _rows),
-            PageKind.Camera => _panelRows.CameraPanel(_rows),
-            PageKind.DebugDraw => BuildDebugDraw(),
-            PageKind.TimeScale => BuildTimeScale(),
-            PageKind.Help => BuildHelp(),
-            _ => Copy(_loadRows, "Load Scene"),
-        };
-
-        _cursor.Fit();
-        Scene.SetReadout(_scenes.SceneKey, _scheduler.Tick);
-    }
-
-    // Closes the entity pages on top whose entity has left the held scene.
-    private void PopDeparted()
-    {
-        while (_pages[^1] is { Kind: PageKind.Entity } departed && !_panelRows.Holds(departed.Subject!))
-        {
-            SetStatus($"{departed.Name} left the scene");
-            Pop();
-        }
-    }
-
-    // A row's act may have moved the run to another scene since the point was read.
-    private void ForgetPointerOnSceneChange()
-    {
-        if (!ReferenceEquals(_pointerScene, _scenes.Scene))
-        {
-            _pointerScene = _scenes.Scene;
-            _pointerWorld = null;
-        }
-    }
-
-    private string? Copy(List<OverlayRow> rows, string? title)
-    {
-        _rows.AddRange(rows);
-
-        return title;
-    }
-
-    private string BuildDebugDraw()
-    {
-        foreach (string channel in _draws.Channels)
-        {
-            _rows.Add(new OverlayRow(OverlayRow.Marked(_draws.IsEnabled(channel), channel), () => ToggleChannel(channel)));
-        }
-
-        if (_rows.Count == 0)
-        {
-            _rows.Add(new OverlayRow("<No channel has emitted yet>", null));
-        }
-
-        return "Debug Draw";
-    }
-
-    // Sections are set apart as the panels set theirs.
-    private string BuildHelp()
-    {
-        foreach (HelpLine line in OverlayActions.HelpLines)
-        {
-            if (line.Keys is null && _rows.Count > 0)
-            {
-                _rows.Add(new OverlayRow(string.Empty, null));
-            }
-
-            _rows.Add(line.Keys is null ? new OverlayRow($"[{line.Label}]", null) : new OverlayRow(line.Label, null, line.Keys));
-        }
-
-        return "Help";
-    }
-
-    // No row is marked when a game set a pace off the ladder.
-    private string BuildTimeScale()
-    {
-        foreach ((double scale, string label) in TimeScales)
-        {
-            _rows.Add(new OverlayRow(OverlayRow.Marked(_scenes.Run.TimeScale == scale, label, choice: true), () => SetTimeScale(scale)));
-        }
-
-        return "Time Scale";
-    }
-
-    // Set on both. A game reads the run, and the scheduler applies it at once.
-    private void SetTimeScale(double scale)
-    {
-        _scenes.Run.TimeScale = scale;
-        _scheduler.TimeScale = scale;
-        _pageStale = true;
-    }
-
-    // The scene emits first. A run held before its first step still lists its channels.
-    private void OpenDebugDraw()
-    {
-        _draws.Emit();
-        Open(PageKind.DebugDraw);
-    }
-
-    private void Open(PageKind kind) => Open(new Page(kind, null, _cursor.Focus, null));
-
-    private void Open(Entity subject) =>
-        Open(new Page(PageKind.Entity, subject, _cursor.Focus, subject.Name));
-
-    private void Open(Page page)
-    {
-        _pages.Add(page);
-        _cursor.Reset(0);
-        _pageStale = true;
-    }
-
-    private void Pop()
-    {
-        if (_pages.Count < 2)
-        {
-            return;
-        }
-
-        _cursor.Reset(_pages[^1].ReturnFocus);
-        _pages.RemoveAt(_pages.Count - 1);
-        _pageStale = true;
-    }
-
-    // The entity the overlay is highlighting: the world entity whose panel is on top while the run is held.
-    private Entity? Selection() =>
-        _state != OverlayState.Closed
-        && _pages[^1] is { Kind: PageKind.Entity, Subject: { } entity }
-        && _panelRows.Holds(entity)
-        && entity.Space == RenderSpace.World
-            ? entity
-            : null;
-
-    // Hands the selection to the draws. The held scene emits too. A selection made before any step has no
-    // draws yet.
-    private void Highlight()
-    {
-        _draws.Selected = Selection();
-        if (_draws.Selected is not null)
-        {
-            _draws.Emit();
-        }
-    }
-
-    // A click selects the topmost entity drawn under the pointer, outermost first, and another on the same spot
-    // the next one down from the selection. The pick replaces an entity panel on top.
-    private void Pick(Vector2 window)
-    {
-        ForgetPointerOnSceneChange();
-        if (_pointerWorld is not { } point)
-        {
-            return;
-        }
-
-        bool sameSpot = _lastPick is { } last && Vector2.Distance(last, window) <= SameSpotPixels;
-        _lastPick = window;
-        PickUnder(point);
-        if (_picked.Count == 0)
-        {
-            SetStatus("Nothing is drawn here");
-
-            return;
-        }
-
-        int next = sameSpot && Selection() is { } selected ? _picked.IndexOf(selected) + 1 : 0;
-        Entity entity = _picked[next % _picked.Count];
-        SetStatus(string.Empty);
-        if (_pages[^1].Kind == PageKind.Entity)
-        {
-            Pop();
-        }
-
-        Open(entity);
-    }
-
-    // Asks the held frame for its attribution, which rebuilds it once, then reads what it draws at point.
-    private void PickUnder(Vector2 point)
-    {
-        if (!ReferenceEquals(_scenes.DrawRuns, _drawRuns))
-        {
-            _scenes.DrawRuns = _drawRuns;
-        }
-
-        Picker.Pick(_scenes.View, CollectionsMarshal.AsSpan(_drawRuns), point, _pointerParallax, _picked);
-    }
-
-    // The pointer line names the entity on top, which a first click selects, and the cell of a tile map on top.
-    private void ReadPointer()
-    {
-        Entity? under = null;
-        (int X, int Y) cell = default;
-        if (_pointerWorld is { } point)
-        {
-            PickUnder(point);
-            under = _picked.Count > 0 ? _picked[0] : null;
-            if (under is TileMap map)
-            {
-                cell = map.CellAt(ScrollLayout.InLayer(point, _pointerParallax, map.ScrollFactor, map.ScrollOffset));
-            }
-        }
-
-        Scene.SetPointer(_pointerWorld, under, cell);
-    }
-
-    // The entity whose panel is on top moves to the world point last under the pointer, inside one stepped
-    // tick. With no entity panel on top nothing moves.
-    private void MoveSelection()
-    {
-        ForgetPointerOnSceneChange();
-        if (_pages[^1] is not { Kind: PageKind.Entity, Subject: { } entity, Name: { } name } || !_panelRows.Holds(entity))
-        {
-            SetStatus("Move needs an entity. Open its panel from the Scene page");
-
-            return;
-        }
-
-        if (entity.Space == RenderSpace.Screen)
-        {
-            SetStatus($"{name} is on the screen layer and has no world position");
-
-            return;
-        }
-
-        if (_pointerWorld is not { } point)
-        {
-            SetStatus("Move needs a world point. Point at the world first");
-
-            return;
-        }
-
-        // Set first. A failure the step reports replaces it.
-        SetStatus(string.Create(CultureInfo.InvariantCulture, $"Moved {name} to {point.X:0.##}, {point.Y:0.##}"));
-        _scheduler.Recorder?.Act(HostAct.Move(entity, point));
-        StepGameReporting("Move", () => MoveTo(entity, point));
-    }
-
-    // The view flies to the union of the open entity's renderer and collider bounds, grown by a margin. An
-    // entity with none is centred at the span the view has. The game's camera is not written.
-    private void FrameSelection()
-    {
-        if (_pages[^1] is not { Kind: PageKind.Entity, Subject: { } entity, Name: { } name } || !_panelRows.Holds(entity))
-        {
-            SetStatus("Frame needs an entity. Open its panel from the Scene page");
-
-            return;
-        }
-
-        if (entity.Space == RenderSpace.Screen)
-        {
-            SetStatus($"{name} is on the screen layer and has no world position");
-
-            return;
-        }
-
-        if (SelectionBounds.TryUnion(entity, out Rect bounds))
-        {
-            Vector2 size = bounds.Size;
-            _freeCamera.Frame(bounds.Position + (size / 2f), size * (1f + (2f * FrameMargin)));
-        }
-        else
-        {
-            _freeCamera.Frame(entity.WorldPosition, null);
-        }
     }
 
     // The run so far, into the recordings directory. A failed write is shown and the run goes on.

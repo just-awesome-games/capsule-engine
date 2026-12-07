@@ -1,3 +1,4 @@
+using Capsule.Build;
 using Capsule.Build.Caching;
 
 namespace Capsule.Tests.Build;
@@ -135,6 +136,40 @@ public sealed class DerivationCacheTests
         Assert.Contains("Assets/Audio/hum.wav", errors, StringComparison.Ordinal);
         Assert.Empty(workspace.Built);
         Assert.DoesNotContain("audio", Cache(workspace).Derivations.Keys);
+    }
+
+    // A write that cannot replace the cache file leaves no temporary file beside it, and leaves a concurrent
+    // writer's temporary alone.
+    [Fact]
+    public void AFailedWrite_RemovesItsTemporaryFile()
+    {
+        using TempWorkspace workspace = new("capsule-cache-write-");
+        string cachePath = Path.Combine(workspace.Root, DerivationCache.FileName);
+        Directory.CreateDirectory(cachePath);
+        string other = cachePath + ".tmp";
+        File.WriteAllText(other, "another writer's");
+        DerivationCache cache = DerivationCache.Read(workspace.Root, workspace.Root, DateTime.UtcNow, [], CapsuleBuild.Configure([]));
+
+        Assert.ThrowsAny<Exception>(cache.Write);
+        Assert.Equal([other], Directory.GetFiles(workspace.Root, "*.tmp"));
+        Assert.Equal("another writer's", File.ReadAllText(other));
+    }
+
+    // Derivations completed at once from many threads within one step are each recorded.
+    [Fact]
+    public void ConcurrentCompletions_RecordEveryDerivation()
+    {
+        using TempWorkspace workspace = new("capsule-cache-concurrent-");
+        DerivationCache cache = DerivationCache.Read(workspace.Root, workspace.Root, DateTime.UtcNow, [], CapsuleBuild.Configure([]));
+        const int Count = 256;
+
+        Parallel.For(0, Count, i => cache.Complete("textures", $"Assets/t{i}.png", new DerivationJson { Stamp = $"stamp-{i}" }));
+        cache.Write();
+
+        using FileStream file = File.OpenRead(Path.Combine(workspace.Root, DerivationCache.FileName));
+        Dictionary<string, DerivationJson> entries = System.Text.Json.JsonSerializer.Deserialize(file, DerivationCacheJsonContext.Default.DerivationCacheJson)!.Derivations["textures"];
+        Assert.Equal(Count, entries.Count);
+        Assert.All(Enumerable.Range(0, Count), i => Assert.Equal($"stamp-{i}", entries[$"Assets/t{i}.png"].Stamp));
     }
 
     // A texture and a scene, each shipping one file.

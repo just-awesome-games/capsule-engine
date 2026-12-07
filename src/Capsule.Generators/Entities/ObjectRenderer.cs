@@ -200,7 +200,7 @@ internal static class ObjectRenderer
 
                     private static {{model.QualifiedName}} {{Fill(model.QualifiedName)}}({{model.QualifiedName}} target, {{Members}} members)
                     {
-            {{inherited}}{{PropertyReadRenderer.Assignments(own, "target", model.QualifiedName, StatementIndent)}}            return target;
+            {{inherited}}{{PropertyReadRenderer.Assignments(own, "target", model.QualifiedName, StatementIndent)}}{{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}            return target;
                     }
 
             """;

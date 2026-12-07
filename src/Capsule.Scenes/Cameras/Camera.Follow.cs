@@ -169,8 +169,8 @@ public partial class Camera
         }
     }
 
-    // The hard edge measures the span the frame draws on output, before the offset and the shake move it.
-    private void StepFollow(float seconds, Vector2 output)
+    // The hard edge measures the span the frame draws, before the offset and the shake move it.
+    private void StepFollow(float seconds, Vector2 span)
     {
         _paceMove = Vector2.Zero;
 
@@ -179,9 +179,6 @@ public partial class Camera
             _followed = false;
             return;
         }
-
-        CameraView view = ToView();
-        Vector2 span = HostLayout(view, output)?.Span ?? view.Size;
 
         // A teleported subject collapses its previous transform and reports no velocity.
         Vector2 position = subject.WorldPosition;

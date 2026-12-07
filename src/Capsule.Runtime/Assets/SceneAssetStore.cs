@@ -88,8 +88,8 @@ internal sealed class SceneAssetStore<THandle, TAsset> : IDisposable
         DiscardOutside(_prefetch);
     }
 
-    // Once a frame on the game thread. A prefetch that fails is dropped, and the boundary that wants it
-    // loads it again.
+    // Once a frame on the game thread. A prefetch that fails is logged and discarded, and the boundary that
+    // wants it loads it again, where the failure throws.
     internal void Pump()
     {
         long budget = _uploadBudget;
@@ -103,16 +103,20 @@ internal sealed class SceneAssetStore<THandle, TAsset> : IDisposable
                     return;
                 }
 
+                // Still uploading until Finish returns. A Finish that fails is discarded below.
+                TAsset asset = pending.Finish();
                 _uploading = null;
-                _warm.Add(handle, pending.Finish());
+                _warm.Add(handle, asset);
             }
-            catch
+            catch (Exception failure)
             {
                 if (_uploading is not null)
                 {
                     _uploading = null;
                     pending.Discard();
                 }
+
+                Log.Warning($"prefetching {handle} failed: {failure.Message}");
             }
         }
     }
@@ -292,22 +296,7 @@ internal sealed class SceneAssetStore<THandle, TAsset> : IDisposable
             if (!kept.Contains(handle))
             {
                 _decoding.Remove(handle);
-                decode.Release();
-                decode.Task.ContinueWith(
-                    static finished =>
-                    {
-                        if (finished.IsCompletedSuccessfully)
-                        {
-                            finished.Result.Discard();
-                        }
-                        else
-                        {
-                            _ = finished.Exception;
-                        }
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
+                decode.Abandon();
             }
         }
     }
@@ -326,12 +315,11 @@ internal sealed class SceneAssetStore<THandle, TAsset> : IDisposable
     {
         internal Task<IPendingAsset<TAsset>> Task { get; } = task;
 
-        // Cancels the decode if it is still waiting for its turn. One already running finishes.
-        internal void Release()
-        {
-            cancel.Cancel();
-            cancel.Dispose();
-        }
+        // Once the decode has ended.
+        internal void Release() => cancel.Dispose();
+
+        // A decode nobody waits for. One already running finishes and is discarded.
+        internal void Abandon() => AssetDecodes.Abandon(Task, cancel, static pending => pending.Discard());
     }
 }
 
@@ -360,4 +348,30 @@ internal static class AssetDecodes
                 }
             },
             cancel);
+
+    // Lets go of a decode nobody will wait for. One still waiting for its turn never runs. The source is disposed
+    // once the decode ends, since its worker may still wait on the token. A result goes to discard, and a fault is
+    // observed rather than left for the finalizer.
+    internal static void Abandon<T>(Task<T> task, CancellationTokenSource cancel, Action<T>? discard = null)
+    {
+        cancel.Cancel();
+        _ = task.ContinueWith(
+            static (finished, state) =>
+            {
+                (CancellationTokenSource source, Action<T>? discard) = ((CancellationTokenSource, Action<T>?))state!;
+                source.Dispose();
+                if (finished.IsCompletedSuccessfully)
+                {
+                    discard?.Invoke(finished.Result);
+                }
+                else
+                {
+                    _ = finished.Exception;
+                }
+            },
+            (cancel, discard),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
 }

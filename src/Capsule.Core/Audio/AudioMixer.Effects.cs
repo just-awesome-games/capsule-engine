@@ -235,7 +235,7 @@ public sealed partial class AudioMixer
             HertzOf(state.EchoHighCut, HighestLog, AudioEffects.HighestHertz),
             state.EchoInvertLeft);
 
-        _commands.Add(new AudioCommand(AudioCommandKind.SetBusEffects, Voice.None, Bus: BusOf(index), Effects: levels));
+        _commands.Add(new AudioCommand(AudioCommandKind.SetBusEffects, Voice.None, Bus: index, Effects: levels));
     }
 
     private static float LogOf(float? hertz, float offLog) => hertz is { } value ? DeterministicMath.Log2(value) : offLog;

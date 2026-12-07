@@ -3,6 +3,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Capsule.Generators;
 
+/// <summary>One entity or component class and the traits the engine reads from it.</summary>
+/// <remarks>Each part of a partial class with a base list makes the same model, and the renderer writes it once.</remarks>
+/// <param name="Name">The class's fully qualified name, which orders the file.</param>
+/// <param name="Registration">The expression naming the class to the engine, unbound where it is generic.</param>
+/// <param name="Traits">The trait bits, as <c>ClassTraitsDescriber</c> defines them.</param>
+internal readonly record struct ClassTraitsModel(string Name, string Registration, int Traits);
+
 // Reads what the engine needs to know of each entity and component class before it builds one, by symbol. Every
 // project runs it, whatever its role, since the engine's own classes need their traits too.
 internal static class ClassTraitsDescriber
@@ -86,4 +93,44 @@ internal static class ClassTraitsDescriber
 
     private const string NestedFlags =
         "global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic";
+}
+
+// Writes CapsuleClassTraits.g.cs. Its module initializer records each class's traits with the engine as the assembly
+// initializes. A class built before then, by another module initializer, takes the fallback. The class is named for
+// its assembly: the engine's assemblies share their internals with the tests, and two classes of one name would collide
+// there. Its comments are plain, which keeps it out of an engine assembly's shipped documentation.
+// ClassTraits/CapsuleClassTraits.sample.g.cs shows the file.
+internal static class ClassTraitsRenderer
+{
+    internal const string FileName = "CapsuleClassTraits.g.cs";
+
+    internal static void Emit(SourceProductionContext context, (EquatableArray<ClassTraitsModel> Classes, string AssemblyName) inputs)
+    {
+        if (!inputs.Classes.Items.IsEmpty)
+        {
+            GeneratedFile.Add(context, FileName, Render(inputs.Classes, inputs.AssemblyName));
+        }
+    }
+
+    internal static string Render(EquatableArray<ClassTraitsModel> classes, string assemblyName) => GeneratedFile.Write([], $$"""
+            // What the engine reads from each entity and component class in this assembly before building one.
+            // Generated code. Do not edit.
+            {{GeneratedFile.ExcludeFromCodeCoverage}}
+            internal static class {{TypeNaming.ClassTraitsName(assemblyName)}}
+            {
+                [global::System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Register()
+                {
+        {{string.Concat(classes.Items.Distinct().OrderBy(static model => model.Name, StringComparer.Ordinal).Select(Entry))}}        }
+            }
+        """);
+
+    private static string Entry(ClassTraitsModel model) =>
+        $"            global::Capsule.Scenes.ClassTraits.Register({model.Registration}, {model.Traits}); // {Spelled(model.Traits)}\n";
+
+    private static string Spelled(int traits) =>
+        traits == 0 ? "none"
+        : string.Join(", ", new[] { (Bit: ClassTraitsDescriber.Step, Hook: "OnStep"), (Bit: ClassTraitsDescriber.LateStep, Hook: "OnLateStep") }
+            .Where(trait => (traits & trait.Bit) != 0)
+            .Select(static trait => trait.Hook));
 }

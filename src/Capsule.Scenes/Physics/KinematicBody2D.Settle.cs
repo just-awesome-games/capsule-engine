@@ -8,20 +8,24 @@ namespace Capsule.Physics;
 // below that pose the entity stands.
 public sealed partial class KinematicBody2D
 {
+    internal float Sink => _sink;
+
     // Where the body's sweeps start, the entity's place raised by the sink. A position the game set
-    // itself takes the sink that lifts the box clear of a floor it stands in, found against `blocking`.
+    // itself or moved through an ancestor takes the sink that lifts the box clear of a floor it stands in,
+    // found against `blocking`.
     private Vector2 Swept(Entity entity) => Swept(entity, Filter);
 
     private Vector2 Swept(Entity entity, CollisionFilter blocking)
     {
-        if (entity.Position != _written || (_placedWith is { } placed && placed != blocking))
+        Vector2 worldPosition = entity.WorldPosition;
+        if (worldPosition != _written || (_placedWith is { } placed && placed != blocking))
         {
-            _written = entity.Position;
+            _written = worldPosition;
             _placedWith = blocking;
-            _sink = RestsOnCenter && _mode == BodyMode.Grounded ? Placed(entity.WorldPosition, blocking) : 0f;
+            _sink = RestsOnCenter && _mode == BodyMode.Grounded ? Placed(worldPosition, blocking) : 0f;
         }
 
-        return entity.WorldPosition - new Vector2(0f, _sink);
+        return worldPosition - new Vector2(0f, _sink);
     }
 
     // The sink of an entity the game put at `pose`. A pose with the box in a floor, such as one standing on

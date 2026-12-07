@@ -237,6 +237,21 @@ public sealed class DebugDrawTests
         Assert.Empty(rig.Overlay.Draws.Channels);
     }
 
+    // Runs on parallel threads name channels of their own at once, and each keeps its colour.
+    [Fact]
+    public void ChannelsColouredFromParallelThreads_EachKeepTheirColour()
+    {
+        const int Channels = 2000;
+        string prefix = $"parallel-{Guid.NewGuid():N}-";
+
+        Parallel.For(0, Channels, channel => DebugDraw.SetColor($"{prefix}{channel}", new ColorRgba((byte)channel, (byte)(channel >> 8), 200, 255)));
+
+        for (int channel = 0; channel < Channels; channel++)
+        {
+            Assert.Equal(new ColorRgba((byte)channel, (byte)(channel >> 8), 200, 255), DebugDraw.ColorOf($"{prefix}{channel}"));
+        }
+    }
+
     private static SceneHost CreateHost(Scene scene) =>
         new(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run());
 

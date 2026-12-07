@@ -29,7 +29,7 @@ internal static class AudioPlaybackFixtures
         float pan = 0f,
         bool loop = false,
         double startSeconds = 0.0,
-        AudioBus? bus = null) => new(kind, voice, clip, bus, gain, pitch, pan, loop, startSeconds);
+        int bus = 0) => new(kind, voice, clip, bus, gain, pitch, pan, loop, startSeconds);
 
     // A mixer and the two rings it talks through, with nothing on the other end. A test posts what the
     // game thread would and reads what the mixer reports.
@@ -51,8 +51,8 @@ internal static class AudioPlaybackFixtures
         return mix;
     }
 
-    // A bus's gain or effects as the game thread raises them.
-    internal static AudioCommand BusCommand(AudioCommandKind kind, AudioBus bus, float gain, EffectLevels effects) =>
+    // A bus's gain or effects as the game thread raises them, to the bus at index bus.
+    internal static AudioCommand BusCommand(AudioCommandKind kind, int bus, float gain, EffectLevels effects) =>
         new(kind, Voice.None, default, bus, gain, 0f, 0f, false, 0.0, effects);
 
     // A resident play of samples on slot 0 at generation 1, looping over the whole clip unless a region

@@ -47,6 +47,13 @@ public class ScrollContainer : ScreenEntity
     // as the previous one, which spares a per-step save over every entity.
     private int _writtenInStep;
 
+    // The last widest and tallest visible child measures, keyed by the layout version, text version, inside and
+    // cap they read. A default key matches no read, because the layout version starts at one.
+    private (long, int, float) _widthKey;
+    private float _contentWidth;
+    private (long, int, float, float) _heightKey;
+    private float _contentHeight;
+
     /// <summary>
     /// How far the content is moved back, in canvas pixels. Zero by default, which shows the content's
     /// start.
@@ -72,6 +79,7 @@ public class ScrollContainer : ScreenEntity
             }
 
             _offset = Vector2.Max(value, Vector2.Zero);
+            InvalidateOrigins();
         }
     }
 
@@ -126,6 +134,12 @@ public class ScrollContainer : ScreenEntity
     // The widest visible child's preferred width.
     internal float ContentWidth(float cap)
     {
+        (long, int, float) key = (Volatile.Read(ref LayoutVersion), SceneOrNull?.RunOrNull?.TextVersion ?? 0, cap);
+        if (key == _widthKey)
+        {
+            return _contentWidth;
+        }
+
         float content = 0f;
 
         foreach (Entity entity in Children)
@@ -136,12 +150,20 @@ public class ScrollContainer : ScreenEntity
             }
         }
 
+        (_widthKey, _contentWidth) = (key, content);
+
         return content;
     }
 
     // The tallest visible child's preferred height in a padded inside `inside` wide.
     internal float ContentHeight(float inside, float cap)
     {
+        (long, int, float, float) key = (Volatile.Read(ref LayoutVersion), SceneOrNull?.RunOrNull?.TextVersion ?? 0, inside, cap);
+        if (key == _heightKey)
+        {
+            return _contentHeight;
+        }
+
         float content = 0f;
 
         foreach (Entity entity in Children)
@@ -151,6 +173,8 @@ public class ScrollContainer : ScreenEntity
                 content = Math.Max(content, Height(child, inside, cap));
             }
         }
+
+        (_heightKey, _contentHeight) = (key, content);
 
         return content;
     }
@@ -235,7 +259,7 @@ public class ScrollContainer : ScreenEntity
         foreach (Component component in entity.Components)
         {
             if (component is Focusable { IsFocused: true, Adjusts: { } axis } item && item.Entity is ScreenEntity &&
-                FocusNavigator.Live(item) && item.Bounds.Contains(point) && ClipRect.Admits(item.Entity, point))
+                FocusNavigator.Live(item) && ClipRect.Admits(item.Entity, point) && item.Bounds.Contains(point))
             {
                 vertical = false;
                 horizontal &= axis != Axis.Horizontal;

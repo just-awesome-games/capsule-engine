@@ -81,7 +81,10 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
         if (_read is { } read && !string.Equals(read.Name, name, StringComparison.Ordinal))
         {
             _read = null;
-            read.Release();
+            if (read.Task is { } task)
+            {
+                AssetDecodes.Abandon(task, read.Cancel!);
+            }
         }
     }
 
@@ -148,7 +151,7 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
             }
             finally
             {
-                read.Release();
+                read.Cancel?.Dispose();
             }
         }
         else
@@ -163,13 +166,6 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
 
     private readonly record struct Held(string Name, SceneDocument Document);
 
-    private readonly record struct Read(string Name, Task<SceneDocument>? Task, CancellationTokenSource? Cancel)
-    {
-        // A read that has not taken its turn never runs. One under way runs to its end, and nothing reads it.
-        internal void Release()
-        {
-            Cancel?.Cancel();
-            Cancel?.Dispose();
-        }
-    }
+    // Task and Cancel are null where the game thread reads the document itself.
+    private readonly record struct Read(string Name, Task<SceneDocument>? Task, CancellationTokenSource? Cancel);
 }

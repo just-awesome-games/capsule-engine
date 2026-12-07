@@ -148,6 +148,10 @@ public abstract class Renderer : Component
     // The extent a drawn size axis asks for, which a mirrored axis asks for too and a non-finite one does not.
     private protected static float Extent(float axis) => float.IsFinite(axis) ? Math.Abs(axis) : 0f;
 
+    // Whether reach lies wholly inside region, where nothing drawn within it needs the view's own cull.
+    private protected static bool Encloses(in Rect region, in Rect reach) =>
+        !reach.IsEmpty && reach.Left >= region.Left && reach.Top >= region.Top && reach.Right <= region.Right && reach.Bottom <= region.Bottom;
+
     // A renderer joining or leaving an entity changes what the entity fits.
     internal override void OnAttachedTo(Entity entity)
     {

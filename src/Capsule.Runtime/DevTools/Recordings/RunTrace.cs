@@ -105,15 +105,23 @@ internal sealed class RunTrace : IDisposable
             WriteRow(tick, string.Empty, string.Empty, ScenePanel, scenes.SceneKey);
         }
 
-        foreach ((long at, string subject, string act) in _acts)
+        // Writes this tick's acts and keeps the later ones. A predicate capturing tick would allocate every tick.
+        int kept = 0;
+        for (int index = 0; index < _acts.Count; index++)
         {
+            (long at, string subject, string act) = _acts[index];
             if (at == tick)
             {
                 WriteRow(tick, subject, string.Empty, "Act", act);
             }
+
+            if (at > tick)
+            {
+                _acts[kept++] = _acts[index];
+            }
         }
 
-        _acts.RemoveAll(held => held.Tick <= tick);
+        _acts.RemoveRange(kept, _acts.Count - kept);
 
         _previousTick = tick;
         _scene = scene;

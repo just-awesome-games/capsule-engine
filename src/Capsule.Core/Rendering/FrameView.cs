@@ -165,6 +165,11 @@ public sealed class FrameView
     // the clip's reach. World intent is never clipped.
     internal void BeginClip()
     {
+        if (_clipCount > 0)
+        {
+            _screenRoute.ClipSerial++;
+        }
+
         _clipStart = _clipLevels.Count;
         _clipCount = 0;
     }
@@ -177,7 +182,11 @@ public sealed class FrameView
 
     internal void EndClip()
     {
-        _screenRoute.ClipSerial++;
+        if (_clipCount > 0)
+        {
+            _screenRoute.ClipSerial++;
+        }
+
         UpdateScreenBounds();
     }
 
@@ -564,15 +573,8 @@ public sealed class FrameView
             return;
         }
 
-        // A light is placed by the world's run, never by a sorted screen root's canvas run before it.
-        if (WorldList.RunCanvas)
-        {
-            OpenPlacementRun(canvas: false);
-        }
-
+        EnterLight();
         _lights.Add(_tinted ? light with { Color = ColorRgba.Multiply(light.Color, _tint) } : light);
-        _stores++;
-        LitWorld = true;
     }
 
     /// <summary>
@@ -602,25 +604,22 @@ public sealed class FrameView
                 "A light is world-only: the screen layer is never lit. Add the polygon light from a renderer on a world entity, such as a PolygonLight.");
         }
 
-        ReadOnlySpan<Vector2> previous = polygon.PreviousPoints;
-        ReadOnlySpan<Vector2> current = polygon.Points;
-        Rect swept = Rect.FromCorners(current[0], current[0]);
-        bool bounded = intensity > 0f && float.IsFinite(intensity) && TryWiden(ref swept, previous) && TryWiden(ref swept, current);
-        if (!bounded || (_worldRoute.Culls && !swept.Intersects(_worldRoute.Bounds)))
+        if (TryStorePoints(in polygon, _worldRoute, intensity > 0f && float.IsFinite(intensity), out int first, out _))
         {
-            Drop(_worldRoute, bounded, in swept);
-            return;
+            EnterLight();
+            _lightPolygons.Add(new StoredLightPolygon(first, polygon.Points.Length, Tinted(polygon.Color), intensity));
         }
+    }
 
+    // Counts the light stored next and lights the frame. A light is placed by the world's run, never by a sorted
+    // screen root's canvas run before it.
+    private void EnterLight()
+    {
         if (WorldList.RunCanvas)
         {
             OpenPlacementRun(canvas: false);
         }
 
-        int first = _points.Count;
-        _points.AddRange(previous);
-        _points.AddRange(current);
-        _lightPolygons.Add(new StoredLightPolygon(first, current.Length, Tinted(polygon.Color), intensity));
         _stores++;
         LitWorld = true;
     }
@@ -662,73 +661,25 @@ public sealed class FrameView
         // Only the copies that reach the region are offered, and the rest have no account here.
         _offerUnbounded = true;
 
+        Route route = RouteOf(space);
         if (sprite.PreviousRotation != 0f || sprite.Rotation != 0f)
         {
-            AddTurnedTiled(in sprite, tiling, space);
+            AddTurnedTiled(in sprite, tiling, route);
             return;
         }
 
-        Route route = RouteOf(space);
         bool culls = route.Culls;
         Rect against = route.Bounds;
-
-        TextureRegion region = sprite.Sprite.Region;
-        Vector2 texelSize = new(sprite.Size.X / region.Width, sprite.Size.Y / region.Height);
-
-        // The drawn rect's corner. Copies are placed from it at both ends of the step.
-        Vector2 corner = sprite.Position - (sprite.DrawOrigin * texelSize);
-        Vector2 travel = sprite.PreviousPosition - sprite.Position;
-
         TileRange columns = TileRange.ForAxis(tiling.X, sprite.Size.X, swept.Left, swept.Right, culls, against.Left, against.Right);
         TileRange rows = TileRange.ForAxis(tiling.Y, sprite.Size.Y, swept.Top, swept.Bottom, culls, against.Top, against.Bottom);
-
-        for (int row = rows.First; row <= rows.Last; row++)
-        {
-            (int sourceY, int sourceHeight) = rows.Crop(row, region.Y, region.Height, texelSize.Y, sprite.MirrorsY);
-            if (sourceHeight <= 0)
-            {
-                continue;
-            }
-
-            for (int column = columns.First; column <= columns.Last; column++)
-            {
-                (int sourceX, int sourceWidth) = columns.Crop(column, region.X, region.Width, texelSize.X, sprite.MirrorsX);
-                if (sourceWidth <= 0)
-                {
-                    continue;
-                }
-
-                // Anchor at the drawn rect's corner whichever way the frame faces. Anchoring at the
-                // position instead would swing copies across it on a flipped axis.
-                Vector2 at = corner + new Vector2(column * sprite.Size.X, row * sprite.Size.Y);
-                Sprite copy = new(
-                    sprite.Sprite.Texture,
-                    new TextureRegion(sourceX, sourceY, sourceWidth, sourceHeight),
-                    new Vector2(sprite.MirrorsX ? sourceWidth : 0, sprite.MirrorsY ? sourceHeight : 0));
-
-                Add(
-                    new SpriteIntent(
-                        copy,
-                        at + travel,
-                        at,
-                        PreviousRotation: 0f,
-                        Rotation: 0f,
-                        new Vector2(sourceWidth * texelSize.X, sourceHeight * texelSize.Y),
-                        sprite.MirrorsX,
-                        sprite.MirrorsY,
-                        sprite.Color,
-                        sprite.Blend),
-                    space);
-            }
-        }
+        EmitTiled(in sprite, route, space, (columns, rows), turned: false);
     }
 
     // Tiles a turned sprite in its own frame, with the pivot at the origin, and turns the run about the pivot.
     // Every copy shares the sprite's positions and rotations and carries its own pivot. The run then turns as one
     // rigid piece at every point of the step. The copies are culled together, in the frame's own axes.
-    private void AddTurnedTiled(in SpriteIntent sprite, Vector2 tiling, RenderSpace space)
+    private void AddTurnedTiled(in SpriteIntent sprite, Vector2 tiling, Route route)
     {
-        Route route = RouteOf(space);
         if (!route.Culls)
         {
             EmitTurned(in sprite, route, TurnedRanges(in sprite, tiling, culls: false, default));
@@ -769,12 +720,20 @@ public sealed class FrameView
                 : TileRange.ForAxis(extent, period, low, low + period, culls, cullLow, cullHigh);
     }
 
-    // Stores the copies in ranges, passing over those skip already stored.
-    private void EmitTurned(in SpriteIntent sprite, Route route, (TileRange Columns, TileRange Rows) ranges, (TileRange Columns, TileRange Rows)? skip = null)
+    private void EmitTurned(in SpriteIntent sprite, Route route, (TileRange Columns, TileRange Rows) ranges, (TileRange Columns, TileRange Rows)? skip = null) =>
+        EmitTiled(in sprite, route, default, ranges, turned: true, skip);
+
+    // Stores the copies in ranges, passing over those skip already stored. An unturned copy sits at its own place in
+    // the run and is culled on its own in space. A turned copy shares the sprite's pivot and was culled with the run.
+    private void EmitTiled(in SpriteIntent sprite, Route route, RenderSpace space, (TileRange Columns, TileRange Rows) ranges, bool turned, (TileRange Columns, TileRange Rows)? skip = null)
     {
         TextureRegion region = sprite.Sprite.Region;
         Vector2 texelSize = new(sprite.Size.X / region.Width, sprite.Size.Y / region.Height);
         (TileRange columns, TileRange rows) = ranges;
+
+        // The drawn rect's corner, which places an unturned copy at both ends of the step.
+        Vector2 corner = sprite.Position - (sprite.DrawOrigin * texelSize);
+        Vector2 travel = sprite.PreviousPosition - sprite.Position;
 
         for (int row = rows.First; row <= rows.Last; row++)
         {
@@ -797,28 +756,35 @@ public sealed class FrameView
                     continue;
                 }
 
-                // Where the shared pivot falls in this copy's drawn rect, in texels. A copy drawn mirrored
-                // measures its pivot from the far side, and the anchor is mirrored back to land there.
-                Vector2 origin = sprite.DrawOrigin - new Vector2(column * (float)region.Width, row * (float)region.Height);
-                Sprite copy = new(
-                    sprite.Sprite.Texture,
-                    new TextureRegion(sourceX, sourceY, sourceWidth, sourceHeight),
-                    new Vector2(sprite.MirrorsX ? sourceWidth - origin.X : origin.X, sprite.MirrorsY ? sourceHeight - origin.Y : origin.Y));
+                // Where the pivot falls in this copy's drawn rect, in texels: the shared pivot for a turned copy, and
+                // the drawn rect's corner otherwise, which anchoring at the position would swing across it on a
+                // flipped axis. A copy drawn mirrored measures its pivot from the far side, and the anchor is
+                // mirrored back to land there.
+                Vector2 origin = turned ? sprite.DrawOrigin - new Vector2(column * (float)region.Width, row * (float)region.Height) : Vector2.Zero;
+                Vector2 at = corner + new Vector2(column * sprite.Size.X, row * sprite.Size.Y);
+                SpriteIntent copy = new(
+                    new Sprite(
+                        sprite.Sprite.Texture,
+                        new TextureRegion(sourceX, sourceY, sourceWidth, sourceHeight),
+                        new Vector2(sprite.MirrorsX ? sourceWidth - origin.X : origin.X, sprite.MirrorsY ? sourceHeight - origin.Y : origin.Y)),
+                    turned ? sprite.PreviousPosition : at + travel,
+                    turned ? sprite.Position : at,
+                    sprite.PreviousRotation,
+                    sprite.Rotation,
+                    new Vector2(sourceWidth * texelSize.X, sourceHeight * texelSize.Y),
+                    sprite.MirrorsX,
+                    sprite.MirrorsY,
+                    sprite.Color,
+                    sprite.Blend);
+
+                if (!turned)
+                {
+                    Add(in copy, space);
+                    continue;
+                }
 
                 _submitted++;
-                Store(
-                    route,
-                    new SpriteIntent(
-                        copy,
-                        sprite.PreviousPosition,
-                        sprite.Position,
-                        sprite.PreviousRotation,
-                        sprite.Rotation,
-                        new Vector2(sourceWidth * texelSize.X, sourceHeight * texelSize.Y),
-                        sprite.MirrorsX,
-                        sprite.MirrorsY,
-                        sprite.Color,
-                        sprite.Blend));
+                Store(route, in copy);
             }
         }
     }
@@ -881,14 +847,9 @@ public sealed class FrameView
     {
         _submitted++;
 
-        ReadOnlySpan<Vector2> previous = polygon.PreviousPoints;
-        ReadOnlySpan<Vector2> current = polygon.Points;
-        Rect swept = Rect.FromCorners(current[0], current[0]);
         Route route = RouteOf(space);
-        bool bounded = TryWiden(ref swept, previous) && TryWiden(ref swept, current);
-        if (!bounded || (route.Culls && !swept.Intersects(route.Bounds)))
+        if (!TryStorePoints(in polygon, route, valid: true, out int first, out Rect swept))
         {
-            Drop(route, bounded, in swept);
             return;
         }
 
@@ -896,43 +857,53 @@ public sealed class FrameView
         OpenMaterialRun(layer);
         Enter(route);
         _stores++;
-
-        int first = _points.Count;
-        _points.AddRange(previous);
-        _points.AddRange(current);
         layer.Polygons.Add(new StoredPolygon(
             layer.Sprites.Count,
             first,
-            current.Length,
+            polygon.Points.Length,
             Tinted(polygon.Color),
             polygon.Blend,
             _flashing ? _flash : default,
             swept));
     }
 
-    // Grows swept over every point of outline, or returns false at a point that is not finite.
-    private static bool TryWiden(ref Rect swept, ReadOnlySpan<Vector2> outline)
+    // Appends polygon's outline at both ends of the step to the frame's points, from first, where it is valid, its
+    // points are finite and route keeps the rect it sweeps. Otherwise drops it and returns false.
+    private bool TryStorePoints(in PolygonIntent polygon, Route route, bool valid, out int first, out Rect swept)
     {
-        float left = swept.Left;
-        float top = swept.Top;
-        float right = swept.Right;
-        float bottom = swept.Bottom;
-        foreach (Vector2 point in outline)
+        ReadOnlySpan<Vector2> previous = polygon.PreviousPoints;
+        ReadOnlySpan<Vector2> current = polygon.Points;
+        Vector2 low = current[0];
+        Vector2 high = current[0];
+        bool bounded = valid && TryWiden(ref low, ref high, previous) && TryWiden(ref low, ref high, current);
+        swept = Rect.FromEdges(low.X, low.Y, high.X, high.Y);
+        first = _points.Count;
+        if (!bounded || (route.Culls && !swept.Intersects(route.Bounds)))
         {
-            if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))
-            {
-                return false;
-            }
-
-            left = MathF.Min(left, point.X);
-            top = MathF.Min(top, point.Y);
-            right = MathF.Max(right, point.X);
-            bottom = MathF.Max(bottom, point.Y);
+            Drop(route, bounded, in swept);
+            return false;
         }
 
-        swept = Rect.FromEdges(left, top, right, bottom);
+        _points.AddRange(previous);
+        _points.AddRange(current);
 
         return true;
+
+        static bool TryWiden(ref Vector2 low, ref Vector2 high, ReadOnlySpan<Vector2> outline)
+        {
+            foreach (Vector2 point in outline)
+            {
+                if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))
+                {
+                    return false;
+                }
+
+                low = Vector2.Min(low, point);
+                high = Vector2.Max(high, point);
+            }
+
+            return true;
+        }
     }
 
     /// <summary>
@@ -948,7 +919,11 @@ public sealed class FrameView
     /// <summary>Lays <paramref name="text"/> out onto <paramref name="space"/>'s list.</summary>
     public void Add(in TextIntent text, RenderSpace space)
     {
-        if (!text.TryPlace(out TextPlacement placed)
+        // Negated comparisons reject a NaN scale with the non-positive ones, and a non-positive visible count draws nothing.
+        if (!(text.Scale.X > 0f)
+            || !(text.Scale.Y > 0f)
+            || text.VisibleCharacters <= 0
+            || !text.TryPlace(out TextPlacement placed)
             || Rejects(TextBox.Reach(text.PreviousPosition, text.Position, text.Size, text.Scale, placed.Font.Overhang, placed.Box), space))
         {
             return;

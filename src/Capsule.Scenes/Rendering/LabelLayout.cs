@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
 using Capsule.Assets;
 using Capsule.Physics;
 
@@ -23,6 +24,48 @@ internal readonly record struct LabelLayoutKey(
     int? MaxLines,
     int LineSpacing,
     ImmutableArray<Shape2D> Exclusions);
+
+// The casing rules of the language a label last cased for, looked up once per language.
+internal struct TextCasing
+{
+    private string? _language;
+    private TextInfo? _rules;
+
+    // The rules for language while textCase changes the text, and null while it draws as written. A null language,
+    // outside a running scene, and one .NET has no rules for take the invariant rules.
+    internal TextInfo? For(TextCase textCase, string? language)
+    {
+        if (textCase == TextCase.AsWritten)
+        {
+            return null;
+        }
+
+        if (_rules is null || language != _language)
+        {
+            _language = language;
+            _rules = CultureOf(language).TextInfo;
+        }
+
+        return _rules;
+    }
+
+    private static CultureInfo CultureOf(string? language)
+    {
+        if (language is null)
+        {
+            return CultureInfo.InvariantCulture;
+        }
+
+        try
+        {
+            return CultureInfo.GetCultureInfo(language);
+        }
+        catch (CultureNotFoundException)
+        {
+            return CultureInfo.InvariantCulture;
+        }
+    }
+}
 
 // Where one glyph of a laid-out label sits, in font pixels from the run's origin, and the span colour it takes.
 internal readonly record struct LabelGlyph(int Page, TextureRegion Region, int X, int Y, int Index, ColorRgba Tint);
@@ -99,10 +142,9 @@ internal sealed class LabelLayout
         }
     }
 
-    // The unwrapped run's width in font pixels, which no glyph placement or line walk reads. A rich or cased
-    // text is shown into the same buffers a rebuild fills, and the same text shown the same way fills the same
-    // contents. Any other text carries another version, which rebuilds before its next read. A text shown another
-    // way than the layout's leaves the buffers out of step with it, and the next read rebuilds.
+    // The unwrapped run's width in font pixels, which places no glyph. A rich or cased text is shown into the
+    // buffers a line walk reads. A text shown another way than the layout's leaves them out of step with it, and
+    // the next read rebuilds. A label measures on a layout it never draws, and its drawn run keeps its buffers.
     internal int Natural(ReadOnlySpan<char> text, BitmapFont font, bool rich, TextCase textCase, TextInfo? casing, int firstLine, int? maxLines)
     {
         ReadOnlySpan<char> shown = Shown(text, rich, textCase, casing);
@@ -257,7 +299,7 @@ internal sealed class LabelLayout
                 continue;
             }
 
-            shape.Extent(top, bottom, out float left, out float right);
+            Extent(in shape, top, bottom, out float left, out float right);
             if (!(left < box && right > 0f))
             {
                 continue;
@@ -301,6 +343,81 @@ internal sealed class LabelLayout
         int from = (int)MathF.Ceiling(start);
 
         return new TextSpan(from, Math.Max((int)MathF.Floor(end) - from, 0));
+    }
+
+    // A shape's extent across the horizontal band from top to bottom, which its bounds overlap. A shape is the
+    // union of its hull, a disk at each point and a strip along each edge, each within Radius of the hull. The
+    // extent is exact as theirs combined.
+    internal static void Extent(in Shape2D shape, float top, float bottom, out float left, out float right)
+    {
+        if (shape.Kind == ShapeKind2D.Box)
+        {
+            left = shape.Bounds.Min.X;
+            right = shape.Bounds.Max.X;
+
+            return;
+        }
+
+        left = float.PositiveInfinity;
+        right = float.NegativeInfinity;
+
+        for (int index = 0; index < shape.PointCount; index++)
+        {
+            Vector2 start = shape.PointAt(index);
+            Disk(start, shape.Radius, top, bottom, ref left, ref right);
+            if (shape.PointCount == 1)
+            {
+                continue;
+            }
+
+            Vector2 end = shape.PointAt((index + 1) % shape.PointCount);
+            Clip(start, end, top, bottom, ref left, ref right);
+            if (shape.Radius > 0f)
+            {
+                Vector2 edge = end - start;
+                Vector2 normal = Vector2.Normalize(new Vector2(edge.Y, -edge.X)) * shape.Radius;
+                Clip(start + normal, end + normal, top, bottom, ref left, ref right);
+                Clip(end + normal, end - normal, top, bottom, ref left, ref right);
+                Clip(end - normal, start - normal, top, bottom, ref left, ref right);
+                Clip(start - normal, start + normal, top, bottom, ref left, ref right);
+            }
+        }
+    }
+
+    // Widens left and right by the disk's chord across the band.
+    private static void Disk(Vector2 center, float radius, float top, float bottom, ref float left, ref float right)
+    {
+        float off = MathF.Max(MathF.Max(top - center.Y, center.Y - bottom), 0f);
+        if (radius > 0f && off <= radius)
+        {
+            float half = MathF.Sqrt((radius * radius) - (off * off));
+            left = MathF.Min(left, center.X - half);
+            right = MathF.Max(right, center.X + half);
+        }
+    }
+
+    // Widens left and right by the part of the edge from start to end inside the band. Each edge adds only its
+    // start, and a closed outline adds every corner once.
+    private static void Clip(Vector2 start, Vector2 end, float top, float bottom, ref float left, ref float right)
+    {
+        if (start.Y >= top && start.Y <= bottom)
+        {
+            left = MathF.Min(left, start.X);
+            right = MathF.Max(right, start.X);
+        }
+
+        Cross(start, end, top, ref left, ref right);
+        Cross(start, end, bottom, ref left, ref right);
+    }
+
+    private static void Cross(Vector2 start, Vector2 end, float y, ref float left, ref float right)
+    {
+        if ((start.Y < y) != (end.Y < y))
+        {
+            float x = start.X + ((y - start.Y) / (end.Y - start.Y) * (end.X - start.X));
+            left = MathF.Min(left, x);
+            right = MathF.Max(right, x);
+        }
     }
 
     // The text as it draws. A rich text's markup is stripped into _chars, a plain one is copied there to be cased,

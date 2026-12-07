@@ -1,3 +1,5 @@
+using Capsule.Localization;
+
 namespace Capsule.Tests.Localization;
 
 public sealed class RunTextTests
@@ -52,8 +54,36 @@ public sealed class RunTextTests
             run.GetText(StringTableFixtures.Pair, new Formatted(() => run.GetText(StringTableFixtures.Score, 7)), "Avatar"));
     }
 
+    // A formatted argument has room up to its cap, and one that fits no room within it, a TryFormat refusing every
+    // size among them, is taken by its ToString rather than growing the buffer without end.
+    [Theory]
+    [InlineData(KeyedText.MaxFormatted, 'a')]
+    [InlineData(KeyedText.MaxFormatted + 1, 'b')]
+    public void GetText_FormatsAnArgumentWithinItsCap_AndTakesItsToStringPastIt(int length, char shown)
+    {
+        Run run = new();
+
+        Assert.Equal("Score: " + new string(shown, length), run.GetText(StringTableFixtures.Score, new Sized(length)));
+    }
+
     private sealed class Formatted(Func<string> text)
     {
         public override string ToString() => text();
+    }
+
+    // Formats as length 'a's wherever they fit, and as length 'b's through ToString.
+    private readonly struct Sized(int length) : ISpanFormattable
+    {
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            charsWritten = destination.Length >= length ? length : 0;
+            destination[..charsWritten].Fill('a');
+
+            return charsWritten == length;
+        }
+
+        public string ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+        public override string ToString() => new('b', length);
     }
 }

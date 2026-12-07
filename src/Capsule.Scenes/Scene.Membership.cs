@@ -6,12 +6,10 @@ namespace Capsule.Scenes;
 public partial class Scene
 {
     private readonly EntityTree _tree;
+
+    // The deferred adds and removes, which each entity also marks with PendingScene and RemovalQueued.
     private readonly List<Entity> _pendingAdds = [];
     private readonly List<Entity> _pendingRemoves = [];
-
-    // Membership checked by reference identity, not by Equals.
-    private readonly HashSet<Entity> _pendingAddSet = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<Entity> _pendingRemoveSet = new(ReferenceEqualityComparer.Instance);
 
     // Attached but not started. Entities start as a batch, and each can search the scene as it starts.
     private readonly List<Entity> _pendingStarts = [];
@@ -92,15 +90,16 @@ public partial class Scene
         ThrowIfStopped();
         Drawing.ThrowIfDrawing("removed an entity");
 
-        if (!ReferenceEquals(entity.SceneOrNull, this) && !_pendingAddSet.Contains(entity))
+        if (!ReferenceEquals(entity.SceneOrNull, this) && !ReferenceEquals(entity.PendingScene, this))
         {
             throw new InvalidOperationException($"This scene does not hold the {entity.GetType().Name} being removed.");
         }
 
         if (_stepping)
         {
-            if (_pendingRemoveSet.Add(entity))
+            if (!entity.RemovalQueued)
             {
+                entity.RemovalQueued = true;
                 _pendingRemoves.Add(entity);
             }
 
@@ -114,7 +113,7 @@ public partial class Scene
     internal bool Contains(Entity entity) => ReferenceEquals(entity.SceneOrNull, this) && !IsRemovalPending(entity);
 
     // Whether Remove was called on the entity itself this step.
-    internal bool IsRemovalRequested(Entity entity) => _pendingRemoveSet.Count > 0 && _pendingRemoveSet.Contains(entity);
+    internal bool IsRemovalRequested(Entity entity) => entity.RemovalQueued;
 
     internal bool IsDetaching(Entity entity)
     {
@@ -140,14 +139,14 @@ public partial class Scene
     // Whether a removal queued this step takes the entity, directly or through an ancestor.
     internal bool IsRemovalPending(Entity entity)
     {
-        if (_pendingRemoveSet.Count == 0)
+        if (_pendingRemoves.Count == 0)
         {
             return false;
         }
 
         for (Entity? above = entity; above is not null; above = above.Parent)
         {
-            if (_pendingRemoveSet.Contains(above))
+            if (above.RemovalQueued)
             {
                 return true;
             }
@@ -161,11 +160,8 @@ public partial class Scene
         _tree.Reserve(entities);
         _detachingRoots.EnsureCapacity(entities);
         _pendingAdds.EnsureCapacity(entities);
-        _pendingAddSet.EnsureCapacity(entities);
         _pendingStarts.EnsureCapacity(entities);
         _pendingRemoves.EnsureCapacity(entities);
-        _pendingRemoveSet.EnsureCapacity(entities);
-        _movedHolds.EnsureCapacity(entities);
         if (_written.Length < entities)
         {
             Array.Resize(ref _written, entities);
@@ -192,12 +188,13 @@ public partial class Scene
 
                     // Counted before the attach. A failed attach is then not retried.
                     processed++;
+                    pending.PendingScene = null;
                     Attach(pending);
                 }
             }
             finally
             {
-                DropProcessed(_pendingAdds, _pendingAddSet, processed);
+                _pendingAdds.RemoveRange(0, processed);
             }
 
             processed = 0;
@@ -212,7 +209,12 @@ public partial class Scene
             }
             finally
             {
-                DropProcessed(_pendingRemoves, _pendingRemoveSet, processed);
+                for (int index = 0; index < processed; index++)
+                {
+                    _pendingRemoves[index].RemovalQueued = false;
+                }
+
+                _pendingRemoves.RemoveRange(0, processed);
             }
 
             // Start pending after draining both queues so the batch starts together.
@@ -228,7 +230,6 @@ public partial class Scene
         if (_stepping)
         {
             _pendingAdds.Add(entity);
-            _pendingAddSet.Add(entity);
             entity.PendingScene = this;
             return;
         }
@@ -248,22 +249,17 @@ public partial class Scene
                 $"This {entity.GetType().Name} is idle in its pool. Take it from the pool instead of adding it.");
         }
 
-        if (entity.SceneOrNull is not null || _pendingAddSet.Contains(entity))
+        if (entity.SceneOrNull is not null)
         {
             throw new InvalidOperationException(
                 $"A {entity.GetType().Name} is already in a scene. Remove it before adding it elsewhere.");
         }
-    }
 
-    private static void DropProcessed(List<Entity> queue, HashSet<Entity> membership, int processed)
-    {
-        for (int index = 0; index < processed; index++)
+        if (entity.PendingScene is { } pending)
         {
-            membership.Remove(queue[index]);
-            queue[index].PendingScene = null;
+            throw new InvalidOperationException(
+                $"A {entity.GetType().Name} is queued to join the {pending.GetType().Name}, and the {GetType().Name} cannot add it. Remove it from the {pending.GetType().Name}, and add it here once it has left.");
         }
-
-        queue.RemoveRange(0, processed);
     }
 
     private void Attach(Entity entity)
@@ -419,13 +415,18 @@ public partial class Scene
         }
     }
 
-    // A parent write moves the entity's subtree as one run of the tree order. Its draw keys and holds are
-    // worked out again for that run alone. The step walk reads the list, which follows at the drain.
+    // A parent write moves the entity's subtree as one run of the tree order, and its draw keys are worked
+    // out again for that run alone. A write that changed the mode the entity resolves to, which its subtree
+    // follows, makes the next step resolve every hold. The step walk reads the list, which follows at the drain.
     internal void Reparented(Entity entity)
     {
         Entity last = _tree.LastHeldUnder(entity);
         Drawing.Moving(entity, last);
-        MovedHolds(entity);
+        if (entity.HoldMoved)
+        {
+            InvalidateHolds();
+        }
+
         _tree.Reparented(entity, last);
 
         if (!_stepping || _drained)
@@ -584,9 +585,6 @@ public partial class Scene
         Entity entity = _tree.Vacate(index);
 
         Drawing.Left(entity);
-
-        // Its entry among the moved holds is skipped. Another scene it joins keeps one of its own.
-        entity.AwaitsHold = false;
         entity.AwaitsSave = false;
         StepList.Left(entity);
         LateStepList.Left(entity);
@@ -673,14 +671,16 @@ public partial class Scene
             waiting.WaitsToStart = false;
         }
 
+        foreach (Entity removing in _pendingRemoves)
+        {
+            removing.RemovalQueued = false;
+        }
+
         _leftWaiting = 0;
         _waitUnsorted = false;
         _pendingStarts.Clear();
         _pendingAdds.Clear();
-        _pendingAddSet.Clear();
         _pendingRemoves.Clear();
-        _pendingRemoveSet.Clear();
-        ForgetMovedHolds();
         ForgetWritten();
         _tree.Reset();
         StepList.Clear();

@@ -3,12 +3,13 @@ using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
 namespace Capsule.Tests.Audio;
 
-// How the host's mix starts, holds, replaces and ends a voice, driven block by block with no device
-// and no thread.
+// How the host's mix starts, holds, suspends, replaces and ends a voice, driven block by block with no
+// device and no thread.
 public sealed class MixVoiceLifetimeTests
 {
     private const int Fade = VoiceMixer.FadeFrames;
     private const int Block = VoiceMixer.BlockFrames;
+    private const short Value = 1000;
 
     // A voice played onto a paused bus arrives as a play and a pause together. Heard, it would sound a
     // fade's worth of its first frames. Silent, it would pass a whole block and end before it held.
@@ -132,5 +133,97 @@ public sealed class MixVoiceLifetimeTests
         Assert.Equal(expected, block);
         Assert.True(ended.TryRead(out VoiceEnded report));
         Assert.Equal((0, 1), (report.Slot, report.Generation));
+    }
+
+    // The host's suspension is a layer over each voice's own pause. A hold pauses what plays and a release
+    // resumes it. A voice the game paused stays paused throughout, and one played during the hold starts held
+    // and sounds only on release.
+    [Fact]
+    public void TheSuspension_HoldsEveryVoice_AndItsReleaseResumesOnlyWhatTheGameHasPlaying()
+    {
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+        commands.TryWrite(Voice(slot: 0, gain: 1f));
+        commands.TryWrite(Voice(slot: 1, gain: 2f));
+        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 1, 1));
+        Assert.Equal(1f, Sounding(mixer));
+
+        commands.TryWrite(new MixCommand(MixCommandKind.SuspendAll, 0, 0));
+        commands.TryWrite(Voice(slot: 2, gain: 4f));
+        Assert.Equal(0f, Sounding(mixer));
+
+        commands.TryWrite(new MixCommand(MixCommandKind.ResumeAll, 0, 0));
+        Assert.Equal(5f, Sounding(mixer));
+    }
+
+    // What the game asks during a hold is remembered, not heard: a resume lands on release, and a
+    // pause outlives it.
+    [Fact]
+    public void AGamePauseOrResumeDuringTheSuspension_TakesEffectOnRelease()
+    {
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+        commands.TryWrite(Voice(slot: 0, gain: 1f));
+        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 0, 1));
+        commands.TryWrite(Voice(slot: 1, gain: 2f));
+        commands.TryWrite(new MixCommand(MixCommandKind.SuspendAll, 0, 0));
+        Assert.Equal(0f, Sounding(mixer));
+
+        commands.TryWrite(new MixCommand(MixCommandKind.Resume, 0, 1));
+        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 1, 1));
+        Assert.Equal(0f, Sounding(mixer));
+
+        commands.TryWrite(new MixCommand(MixCommandKind.ResumeAll, 0, 0));
+        Assert.Equal(1f, Sounding(mixer));
+    }
+
+    // A fast-forward's end stops every voice, paused or held, and a later release resumes none.
+    [Fact]
+    public void StopAll_EndsEveryVoicePausedOrHeld_AndLeavesNothingToResume()
+    {
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, AudioRing<VoiceEnded> ended) = Mixer();
+        commands.TryWrite(Voice(slot: 0, gain: 1f));
+        commands.TryWrite(Voice(slot: 1, gain: 2f));
+        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 1, 1));
+        commands.TryWrite(new MixCommand(MixCommandKind.SuspendAll, 0, 0));
+        commands.TryWrite(Voice(slot: 2, gain: 4f));
+        Sounding(mixer);
+
+        commands.TryWrite(new MixCommand(MixCommandKind.StopAll, 0, 0));
+        commands.TryWrite(new MixCommand(MixCommandKind.ResumeAll, 0, 0));
+        Assert.Equal(0f, Sounding(mixer));
+
+        List<int> slots = [];
+        while (ended.TryRead(out VoiceEnded report))
+        {
+            slots.Add(report.Slot);
+        }
+
+        Assert.Equal([0, 1, 2], slots.Order());
+    }
+
+    // A generation the slot no longer holds names a voice that was stolen, expired or stopped, and
+    // reaches nothing.
+    [Fact]
+    public void ACommandForAGenerationTheSlotNoLongerHolds_ReachesNothing()
+    {
+        (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+        commands.TryWrite(Voice(slot: 0, gain: 1f));
+        commands.TryWrite(Voice(slot: 0, gain: 2f) with { Generation = 2 });
+        Sounding(mixer);
+
+        commands.TryWrite(new MixCommand(MixCommandKind.SetGain, 0, 1, Gain: 0f));
+        commands.TryWrite(new MixCommand(MixCommandKind.Stop, 0, 1));
+        Assert.Equal(2f, Sounding(mixer));
+    }
+
+    // A voice holding one level at a gain of its own power of two. A block's last frame sums the gains sounding.
+    private static MixCommand Voice(int slot, float gain) => Play(Level(Value), loop: true, slot: slot, gain: gain);
+
+    // The summed gain of the voices sounding at the end of the next block.
+    private static float Sounding(VoiceMixer mixer)
+    {
+        float[] block = new float[Block * VoiceMixer.Channels];
+        mixer.Mix(block);
+
+        return MathF.Round(block[^1] / (Value * PcmAudio.Pcm16Scale));
     }
 }

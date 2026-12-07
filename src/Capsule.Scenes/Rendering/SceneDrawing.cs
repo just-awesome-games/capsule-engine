@@ -393,7 +393,8 @@ internal sealed class SceneDrawing
     // which reaches every descendant without the rebuild a band change alone would need.
     internal void Moving(Entity entity, Entity last)
     {
-        for (Entity at = entity; ; at = at.OrderNext!)
+        // A stale order rebuilds whole on its next read and reads no word of any entity.
+        for (Entity at = entity; !_renderersStale; at = at.OrderNext!)
         {
             Changing(at, band: false);
             if (ReferenceEquals(at, last))

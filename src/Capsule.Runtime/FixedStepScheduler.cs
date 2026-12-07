@@ -32,7 +32,6 @@ internal sealed class FixedStepScheduler
     private readonly bool _readsHostLayout;
 
     private double _accumulatorSeconds;
-    private double _timeScale = 1;
     private bool _driverFinished;
     private bool _held;
 
@@ -68,6 +67,16 @@ internal sealed class FixedStepScheduler
     // acts on and a frame may run several, and a per-frame call would lose all but the last. Null
     // unless the host set one.
     internal Action? StepCompleted { get; set; }
+
+    // Host pace: the simulation seconds a wall second is worth, finite and greater than zero. It
+    // changes only how many steps a frame's elapsed time buys. The step length, the tick and the
+    // time a step is handed stay the same. A run at 0.25x is the 1x run played slower, and the
+    // simulation cannot read or record it. A frame still stops catching up at the step bound or the
+    // step budget, and drops its backlog there instead of running faster.
+    internal double TimeScale { get; set => field = RequirePace(value); } = 1;
+
+    // The overlay's multiplier on TimeScale, which the run never sees.
+    internal double OverlayTimeScale { get; set => field = RequirePace(value); } = 1;
 
     internal FixedStepScheduler(
         double stepSeconds,
@@ -136,25 +145,6 @@ internal sealed class FixedStepScheduler
             {
                 HandOverFinishedReplay();
             }
-        }
-    }
-
-    // Host pace: the simulation seconds a wall second is worth, finite and greater than zero. It
-    // changes only how many steps a frame's elapsed time buys. The step length, the tick and the
-    // time a step is handed stay the same. A run at 0.25x is the 1x run played slower, and the
-    // simulation cannot read or record it. A frame still stops catching up at the step bound or the
-    // step budget, and drops its backlog there instead of running faster.
-    internal double TimeScale
-    {
-        get => _timeScale;
-        set
-        {
-            if (!double.IsFinite(value) || value <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The time scale must be finite and greater than zero.");
-            }
-
-            _timeScale = value;
         }
     }
 
@@ -231,14 +221,15 @@ internal sealed class FixedStepScheduler
             return true;
         }
 
-        _accumulatorSeconds += elapsedSeconds * _timeScale;
+        double pace = TimeScale * OverlayTimeScale;
+        _accumulatorSeconds += elapsedSeconds * pace;
 
         double stepEpsilon = _stepSeconds * 1e-12;
         int stepsRun = 0;
         long started = _timestamp();
 
         // One step past the steps the period buys, for a frame that woke a little late.
-        int maxSteps = Math.Max(_maxStepsPerFrame, (int)Math.Ceiling(FramePeriodSeconds * _timeScale / _stepSeconds) + 1);
+        int maxSteps = Math.Max(_maxStepsPerFrame, (int)Math.Ceiling(FramePeriodSeconds * pace / _stepSeconds) + 1);
         long budgetTicks = Math.Max(_budgetTicks, (long)(FramePeriodSeconds * Stopwatch.Frequency));
         while (_accumulatorSeconds >= _stepSeconds ||
                Math.Abs(_accumulatorSeconds - _stepSeconds) <= stepEpsilon)
@@ -448,4 +439,9 @@ internal sealed class FixedStepScheduler
             Replay?.Stepped(Tick);
         }
     }
+
+    private static double RequirePace(double value) =>
+        double.IsFinite(value) && value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The time scale must be finite and greater than zero.");
 }

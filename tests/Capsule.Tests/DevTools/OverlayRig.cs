@@ -131,6 +131,9 @@ internal sealed class OverlayRig : IDisposable
         _ticks = _frameStart;
         Clock.BeginUpdate(DrawMs);
         DeviceSnapshot stripped = Overlay.Intercept(sampled, world: World);
+
+        // As a host does each frame: the run owns the pace the scheduler applies.
+        Scheduler.TimeScale = Host.Run.TimeScale;
         Scheduler.Advance(elapsedSeconds, stripped, Host);
         Overlay.Update();
         _ticks += Ticks(updateMs);

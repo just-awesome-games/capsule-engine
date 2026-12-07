@@ -314,17 +314,34 @@ public readonly struct DeviceSnapshot : IEquatable<DeviceSnapshot>
 
     // Unions held buttons, window focus loss and a remap of the pointer with a newer sample, sums the
     // wheel notches, and takes the newer axis values, pointer, pad connection, pad family and pad buttons.
-    // A click, notch, window focus loss or remap between two fixed steps survives to the next step. A pad
-    // gone and back between two steps is the driver finding it again, and no loss.
-    internal DeviceSnapshot LatchedWith(in DeviceSnapshot newer) => newer with
+    // A stick pushed past InputButton.StickPressPoint on either axis keeps its whole position while the newer
+    // sample has both its axes back inside it. A latched position never mixes two samples. A click, stick
+    // flick, notch, window focus loss or remap between two fixed steps then survives to the next step, in
+    // fields a recording already holds. A pad gone and back between two steps is the driver finding it again,
+    // and no loss.
+    internal DeviceSnapshot LatchedWith(in DeviceSnapshot newer)
     {
-        KeyBits = KeyBits | newer.KeyBits,
-        PadBits = PadBits | newer.PadBits,
-        MouseBits = MouseBits | newer.MouseBits,
-        Scroll = Scroll + newer.Scroll,
-        Unfocused = Unfocused | newer.Unfocused,
-        PointerRemapped = PointerRemapped | newer.PointerRemapped,
-    };
+        AxisSet axes = newer.Axes;
+        // The sticks come before the triggers, each as its X axis then its Y axis.
+        for (int x = 0; x < (int)PadAxis.LeftTrigger - 1; x += 2)
+        {
+            if (Pushed(Axes, x) && !Pushed(axes, x))
+            {
+                (axes[x], axes[x + 1]) = (Axes[x], Axes[x + 1]);
+            }
+        }
+
+        return newer with
+        {
+            KeyBits = KeyBits | newer.KeyBits,
+            PadBits = PadBits | newer.PadBits,
+            MouseBits = MouseBits | newer.MouseBits,
+            Scroll = Scroll + newer.Scroll,
+            Unfocused = Unfocused | newer.Unfocused,
+            PointerRemapped = PointerRemapped | newer.PointerRemapped,
+            Axes = axes,
+        };
+    }
 
     /// <summary>
     /// Whether window focus, the pad's connection, family and buttons are the same, the same keys and buttons
@@ -409,6 +426,10 @@ public readonly struct DeviceSnapshot : IEquatable<DeviceSnapshot>
 
         return index;
     }
+
+    // Whether the stick whose X axis is at index x is pushed past the press point on either axis.
+    private static bool Pushed(in AxisSet axes, int x) =>
+        MathF.Abs(axes[x]) >= InputButton.StickPressPoint || MathF.Abs(axes[x + 1]) >= InputButton.StickPressPoint;
 
     [InlineArray(AxisCount)]
     private struct AxisSet

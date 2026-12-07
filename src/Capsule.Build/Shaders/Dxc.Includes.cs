@@ -123,7 +123,7 @@ internal static unsafe partial class Dxc
         {
             public nint QueryInterface;
             public nint AddRef;
-            public delegate* unmanaged<IDxcUtils*, uint> Release;
+            public delegate* unmanaged<IDxcUtils*, nuint> Release;
             public nint CreateBlobFromBlob;
             public nint CreateBlobFromPinned;
             public nint MoveToBlob;

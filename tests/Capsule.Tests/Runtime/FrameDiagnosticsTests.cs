@@ -5,9 +5,8 @@ using Capsule.Runtime;
 namespace Capsule.Tests.Runtime;
 
 // The CSV is a documented contract: a commented boot trace, then a header, then a row per frame.
-// Nothing here needs a window or a device. A row's process bytes read the process's estimate. A thread ending
-// elsewhere can hold that estimate back by its unused allocation. These specs run alone.
-[Collection(ProcessAllocationCollection.Name)]
+// Nothing here needs a window or a device. A row's thread bytes read the test thread's own counter. Its process
+// bytes read a counter the spec advances, since another thread ending can hold the process's estimate back.
 public sealed class FrameDiagnosticsTests
 {
     internal const string Header = "tick,intervalMs,updateMs,viewMs,drawMs,steps,gen0,bytes,processBytes,heapBytes,uploadBytes,textureBytes";
@@ -94,10 +93,12 @@ public sealed class FrameDiagnosticsTests
     public void ARow_TimesEachSectionApartAndCountsTheBytesAllocatedUntilTheNextFrame()
     {
         ManualClock clock = new();
-        using Capture capture = new(clock: clock);
+        long processAllocated = 0;
+        using Capture capture = new(clock: clock, processAllocated: () => processAllocated);
 
         capture.Frame(updateSeconds: 0.001, viewSeconds: 0.002, drawSeconds: 0.004, uploadBytes: 4096, textureBytes: 1 << 26);
         byte[] allocated = new byte[100_000];
+        processAllocated += allocated.Length;
         capture.Frame();
         GC.KeepAlive(allocated);
 
@@ -105,12 +106,13 @@ public sealed class FrameDiagnosticsTests
 
         Assert.Equal(["7.000", "1.000", "2.000", "4.000"], rows[0][1..5]);
         Assert.InRange(long.Parse(rows[0][7], CultureInfo.InvariantCulture), allocated.Length, long.MaxValue);
-        Assert.InRange(long.Parse(rows[0][8], CultureInfo.InvariantCulture), allocated.Length, long.MaxValue);
+        Assert.Equal("100000", rows[0][8]);
         Assert.InRange(long.Parse(rows[0][9], CultureInfo.InvariantCulture), 1, long.MaxValue);
         Assert.Equal("4096", rows[0][10]);
         Assert.Equal("67108864", rows[0][11]);
         Assert.Equal("0.000", rows[1][1]);
         Assert.InRange(long.Parse(rows[1][7], CultureInfo.InvariantCulture), 0, allocated.Length - 1);
+        Assert.Equal("0", rows[1][8]);
     }
 
     // The window host ends the frames as it quits. What the run allocates after that, as its end and the
@@ -219,13 +221,13 @@ public sealed class FrameDiagnosticsTests
         private FrameDiagnostics? _diagnostics;
         private long _tick;
 
-        internal Capture(double? exitAfterSeconds = null, ManualClock? clock = null)
+        internal Capture(double? exitAfterSeconds = null, ManualClock? clock = null, Func<long>? processAllocated = null)
         {
             _path = _workspace.PathTo("frames.csv");
             _clock = clock;
             _diagnostics = clock is null
                 ? new FrameDiagnostics(_path, Stopwatch.GetTimestamp(), exitAfterSeconds, Stopwatch.GetTimestamp)
-                : new FrameDiagnostics(_path, clock.Timestamp, exitAfterSeconds, clock.Read);
+                : new FrameDiagnostics(_path, clock.Timestamp, exitAfterSeconds, clock.Read, processAllocated);
 
             // The host marks each of these before it submits a frame. The rest are taken here.
             _diagnostics.Mark(FrameDiagnostics.Stage.HostConstructed);

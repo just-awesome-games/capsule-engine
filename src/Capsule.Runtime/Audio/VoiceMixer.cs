@@ -45,6 +45,10 @@ internal sealed class VoiceMixer
     // Each block in which a playing stream found its ring empty before its end, counted once per stream.
     private long _starved;
 
+    // The host's suspension. While it is on every voice is held whatever the game asked, and a game
+    // pause or resume meanwhile is remembered instead of applied.
+    private bool _suspended;
+
     internal VoiceMixer(AudioRing<MixCommand> commands, AudioRing<VoiceEnded> ended)
     {
         _commands = commands;
@@ -163,6 +167,18 @@ internal sealed class VoiceMixer
             case MixCommandKind.SetBusEffects:
                 BusAt(command.Bus)?.SetEffects(command.Effects, command.Line);
                 return;
+
+            case MixCommandKind.SuspendAll or MixCommandKind.ResumeAll:
+                Suspend(command.Kind == MixCommandKind.SuspendAll);
+                return;
+
+            case MixCommandKind.StopAll:
+                for (int slot = 0; slot < _slots.Length; slot++)
+                {
+                    Release(slot, fade: true);
+                }
+
+                return;
         }
 
         if ((uint)command.Slot >= (uint)_slots.Length)
@@ -175,11 +191,12 @@ internal sealed class VoiceMixer
             // A play reaching a live voice with no stop before it means the game let that one-shot
             // expire. The mix runs up to a block behind, and its last samples play out untouched.
             Release(command.Slot, fade: false);
-            _slots[command.Slot].Start(command);
+            _slots[command.Slot].Start(command, held: _suspended);
 
             return;
         }
 
+        // A generation the slot does not hold addresses a voice that was stolen, expired or stopped.
         MixVoice voice = _slots[command.Slot];
         if (!voice.Live || voice.Generation != command.Generation)
         {
@@ -193,11 +210,21 @@ internal sealed class VoiceMixer
                 break;
 
             case MixCommandKind.Pause:
-                voice.Pause();
+                voice.GamePaused = true;
+                if (!_suspended)
+                {
+                    voice.Pause();
+                }
+
                 break;
 
             case MixCommandKind.Resume:
-                voice.Resume();
+                voice.GamePaused = false;
+                if (!_suspended)
+                {
+                    voice.Resume();
+                }
+
                 break;
 
             case MixCommandKind.SetGain:
@@ -241,6 +268,31 @@ internal sealed class VoiceMixer
 
         _fading[_fadingCount++] = voice;
         _slots[slot] = _spare[--_spareCount];
+    }
+
+    // A voice the game paused is held either way, and its pause outlives the suspension.
+    private void Suspend(bool suspended)
+    {
+        if (_suspended == suspended)
+        {
+            return;
+        }
+
+        _suspended = suspended;
+        foreach (MixVoice voice in _slots)
+        {
+            if (voice.Live && !voice.GamePaused)
+            {
+                if (suspended)
+                {
+                    voice.Pause();
+                }
+                else
+                {
+                    voice.Resume();
+                }
+            }
+        }
     }
 
     private MixBus ParentOf(MixBus bus) => bus.Parent == 0 ? _master : _buses[bus.Parent - 1];

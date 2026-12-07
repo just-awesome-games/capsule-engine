@@ -239,16 +239,19 @@ public partial class Entity
         set => _traits = value ? _traits | Traits.AwaitsSlot : _traits & ~Traits.AwaitsSlot;
     }
 
-    // Whether a parent write moved the entity's subtree since its scene's last step began, and the next
-    // resolves the subtree's holds again. The scene keeps one entry for it while this is set.
-    internal bool AwaitsHold { get; set; }
-
     // Whether a write reached the entity's transform since its scene's last step began, and the next saves
     // it as the previous transform. The scene keeps one entry for it while this is set.
     internal bool AwaitsSave
     {
         get => Marked(StepMarks.AwaitsSave);
         set => Mark(StepMarks.AwaitsSave, value);
+    }
+
+    // Whether Remove was called on this entity during a step and the drain has not yet taken it.
+    internal bool RemovalQueued
+    {
+        get => Marked(StepMarks.RemovalQueued);
+        set => Mark(StepMarks.RemovalQueued, value);
     }
 
     // The marks a step list keeps on the entity.
@@ -1106,6 +1109,8 @@ public partial class Entity
 
         // Whether the running preload collection has reached the entity.
         Collected = 512,
+
+        RemovalQueued = 1024,
     }
 
     [Flags]

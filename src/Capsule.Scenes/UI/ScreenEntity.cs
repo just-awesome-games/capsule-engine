@@ -45,6 +45,20 @@ namespace Capsule.UI;
 /// </example>
 public class ScreenEntity : Entity
 {
+    // Bumped by every layout write and every scroll offset write, in any scene. A cached extent or origin read
+    // under an older version recomputes. A write then takes effect on the next read, with no layout pass between.
+    private protected static long LayoutVersion = 1;
+    private static long OriginVersion = 1;
+
+    // The last Measure result and the inputs it read.
+    private MeasureKey _measureKey;
+    private Vector2 _measureExtent;
+    private float _measureGiven;
+
+    // The last Origin results for the current step and the previous one, apart because a draw reads both in turn.
+    private OriginCache _origin;
+    private OriginCache _previousOrigin;
+
     /// <summary>
     /// Where this entity sits in the slot its parent gives it, or in the canvas for a root,
     /// <see cref="Anchor.TopLeft"/> by default.
@@ -202,24 +216,34 @@ public class ScreenEntity : Entity
     // entity in no scene places its root in a canvas of zero.
     internal Vector2 Extent => Measure(out _);
 
-    // The slot a rect placed by no screen entity sits in: the canvas for a root, and the point at its plain
-    // parent's origin otherwise.
-    private Vector2 OuterSlot => Parent is null ? SceneOrNull?.RunOrNull?.Canvas ?? Vector2.Zero : Vector2.Zero;
-
     // The rect's extent, and the width cap its parent hands it, which is unbounded for a root.
     internal Vector2 Measure(out float given)
     {
+        Run? run = SceneOrNull?.RunOrNull;
+        MeasureKey key = new(Volatile.Read(ref LayoutVersion), run, run?.Canvas ?? Vector2.Zero, run?.TextVersion ?? 0, Parent, World.Scale);
+        if (key == _measureKey)
+        {
+            given = _measureGiven;
+
+            return _measureExtent;
+        }
+
+        Vector2 extent;
         if (Parent is not ScreenEntity parent)
         {
             given = float.PositiveInfinity;
-
-            return Within(OuterSlot, given);
+            extent = Within(Parent is null ? key.Canvas : Vector2.Zero, given);
+        }
+        else
+        {
+            Vector2 outer = parent.Measure(out float above);
+            given = parent.Inner(above);
+            extent = Within(parent.SlotExtent(this, outer, above), given);
         }
 
-        Vector2 outer = parent.Measure(out float above);
-        given = parent.Inner(above);
+        (_measureKey, _measureExtent, _measureGiven) = (key, extent, given);
 
-        return Within(parent.SlotExtent(this, outer, above), given);
+        return extent;
     }
 
     // The rect's extent in `slot`. A spanned axis takes its share of the slot, and a point axis what the entity
@@ -352,11 +376,16 @@ public class ScreenEntity : Entity
     // container keeps no solve and passes the walk on.
     internal static void Reflow(Entity? from)
     {
+        Interlocked.Increment(ref LayoutVersion);
+
         while (from is ScreenEntity screen && (screen.Layout is { } tracks ? tracks.Invalidate() : screen is ScrollContainer))
         {
             from = screen.Parent;
         }
     }
+
+    // Announces a scroll offset write, which moves children without changing any rect's extent.
+    internal static void InvalidateOrigins() => Interlocked.Increment(ref OriginVersion);
 
     // Reflows what reads `entity`'s fit after a write that changes it: the entity itself where it fits its
     // children, as a container and a scroll container do, and its parent otherwise.
@@ -395,26 +424,52 @@ public class ScreenEntity : Entity
     // about the anchor point.
     private Vector2 Origin(bool previous, out Vector2 extent, out float given)
     {
-        if (Parent is not ScreenEntity parent)
-        {
-            given = float.PositiveInfinity;
-            Vector2 room = OuterSlot;
-            Vector2 own = Anchor.Place(Vector2.Zero, room, Within(room, given), out extent) - Lean(previous, extent);
+        Scene? scene = SceneOrNull;
+        Run? run = scene?.RunOrNull;
+        Vector2 canvas = run?.Canvas ?? Vector2.Zero;
+        ScreenEntity? parent = Parent as ScreenEntity;
+        Vector2 outer = Vector2.Zero;
+        float cap = float.PositiveInfinity;
+        Transform2D placed = parent is null ? default : previous ? parent.PreviousWorld : parent.World;
+        ref readonly Transform2D own = ref previous ? ref PreviousWorld : ref World;
 
-            // A plain parent's origin is placed by whatever space origin it has itself, and is none in the world.
-            return Parent is null ? own : own + (previous ? Parent.PreviousSpaceOrigin : Parent.SpaceOrigin);
+        // A plain parent's origin is placed by whatever space origin it has itself, and is none in the world.
+        Vector2 above = parent is not null ? parent.Origin(previous, out outer, out cap)
+            : Parent is null ? Vector2.Zero
+            : previous ? Parent.PreviousSpaceOrigin : Parent.SpaceOrigin;
+
+        OriginKey key = new(Volatile.Read(ref LayoutVersion), Volatile.Read(ref OriginVersion), run, canvas, run?.TextVersion ?? 0,
+            previous ? scene?.StepsBegun ?? 0 : 0, Parent, above, outer, cap, placed.Rotation, placed.Scale, own.Rotation, own.Scale);
+        ref OriginCache cache = ref previous ? ref _previousOrigin : ref _origin;
+        if (key == cache.Key)
+        {
+            extent = cache.Extent;
+            given = cache.Given;
+
+            return cache.Origin;
         }
 
-        Vector2 above = parent.Origin(previous, out Vector2 outer, out float cap);
-        Vector2 corner = parent.Slot(this, outer, cap, previous, out Vector2 slot);
-        given = parent.Inner(cap);
-        Vector2 point = Anchor.Place(corner, slot, Within(slot, given), out extent);
+        Vector2 origin;
+        if (parent is null)
+        {
+            given = float.PositiveInfinity;
+            Vector2 room = Parent is null ? canvas : Vector2.Zero;
+            origin = above + Anchor.Place(Vector2.Zero, room, Within(room, given), out extent) - Lean(previous, extent);
+        }
+        else
+        {
+            Vector2 corner = parent.Slot(this, outer, cap, previous, out Vector2 slot);
+            given = parent.Inner(cap);
+            Vector2 point = Anchor.Place(corner, slot, Within(slot, given), out extent);
 
-        // The anchor point is in the parent's units. The parent's turn and scale carry it onto the canvas, and
-        // the lean is already in canvas pixels.
-        ref readonly Transform2D placed = ref previous ? ref parent.PreviousWorld : ref parent.World;
+            // The anchor point is in the parent's units. The parent's turn and scale carry it onto the canvas, and
+            // the lean is already in canvas pixels.
+            origin = above + placed.TransformPoint(point) - placed.Position - Lean(previous, extent);
+        }
 
-        return above + placed.TransformPoint(point) - placed.Position - Lean(previous, extent);
+        cache = new OriginCache(key, origin, extent, given);
+
+        return origin;
     }
 
     // The anchor point's offset from the rect's top-left corner after this entity's world turn and scale,
@@ -425,4 +480,14 @@ public class ScreenEntity : Entity
 
         return own.TransformPoint(Anchor.Pivot(extent)) - own.Position;
     }
+
+    // Everything a Measure reads that no Reflow announces. A default key matches no read, because the versions start at one.
+    private readonly record struct MeasureKey(long Layout, Run? Run, Vector2 Canvas, int Text, Entity? Parent, Vector2 Scale);
+
+    // Everything an Origin reads that no Reflow announces. Steps is zero for the current step's read.
+    private readonly record struct OriginKey(
+        long Layout, long Scroll, Run? Run, Vector2 Canvas, int Text, int Steps, Entity? Parent, Vector2 ParentOrigin,
+        Vector2 ParentExtent, float ParentGiven, float ParentRotation, Vector2 ParentScale, float OwnRotation, Vector2 OwnScale);
+
+    private readonly record struct OriginCache(OriginKey Key, Vector2 Origin, Vector2 Extent, float Given);
 }

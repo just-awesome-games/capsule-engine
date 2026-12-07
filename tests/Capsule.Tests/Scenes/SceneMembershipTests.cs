@@ -34,6 +34,20 @@ public sealed class SceneMembershipTests
         SceneSimulation simulation = Simulation(new SceneFixtures.HookScene(), drifter);
 
         Assert.Throws<InvalidOperationException>(() => simulation.Scene.Add(drifter));
+
+        // An add queued in one scene is refused by another until it lands, and the first scene still holds it.
+        SceneFixtures.Drifter queued = new();
+        SceneFixtures.HookScene other = new();
+        Exception? refusal = null;
+        using SceneSimulation first = new(new SceneFixtures.HookScene(step: (Scene scene, in StepContext _) =>
+        {
+            scene.Add(queued);
+            refusal = Record.Exception(() => other.Add(queued));
+        }));
+        first.Step(Step());
+
+        Assert.Contains("queued to join the HookScene", Assert.IsType<InvalidOperationException>(refusal).Message);
+        Assert.Same(first.Scene, queued.SceneOrNull);
     }
 
     [Fact]

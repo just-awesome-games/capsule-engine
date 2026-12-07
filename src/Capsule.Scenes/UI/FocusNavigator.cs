@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Capsule.Diagnostics;
 using Capsule.Input;
-using Capsule.Rendering;
 using Capsule.Scenes;
 
 namespace Capsule.UI;
@@ -35,7 +34,7 @@ namespace Capsule.UI;
 /// entity leaves its scene there is dropped quietly.
 /// </para>
 /// </remarks>
-public sealed class FocusNavigator : Component
+public sealed partial class FocusNavigator : Component
 {
     private readonly List<Focusable> _items = [];
     private readonly FocusActions _actions;
@@ -376,9 +375,9 @@ public sealed class FocusNavigator : Component
 
         // One hit test per step. Pointer focusing requires the pointer to have moved, but a click does
         // not. Clicking without nudging the mouse still picks the item under it.
-        bool clicking = Clicked(input);
+        ReadPresses(input, out InputAction? mousePress, out InputAction? keyPress);
         bool hovering = input.PointerMoved && !captured;
-        Focusable? under = hovering || clicking ? Under(input.Pointer) : null;
+        Focusable? under = hovering || mousePress is not null ? Under(input.Pointer) : null;
 
         if (hovering && under is not null)
         {
@@ -403,7 +402,8 @@ public sealed class FocusNavigator : Component
             }
         }
 
-        InputAction? pressing = Pressing(input, under, out bool clicked);
+        bool clicked = under is not null && mousePress is not null;
+        InputAction? pressing = clicked ? mousePress : keyPress;
 
         if (clicked)
         {
@@ -450,6 +450,17 @@ public sealed class FocusNavigator : Component
         Cancel(input);
     }
 
+    /// <inheritdoc/>
+    protected internal override void OnRemovedFromScene()
+    {
+        base.OnRemovedFromScene();
+
+        _dragging = null;
+        _repeat = default;
+        _notches = 0f;
+        _turnedInteractableOn = null;
+    }
+
     private static InputAction[] Presses(FocusActions actions)
     {
         ImmutableArray<InputAction> secondary = actions.Secondary.IsDefault ? [] : actions.Secondary;
@@ -457,70 +468,6 @@ public sealed class FocusNavigator : Component
         return secondary.Contains(actions.Confirm)
             ? throw new ArgumentException($"{nameof(FocusActions.Secondary)} holds the confirm action. List only the other actions that press an item.", nameof(actions))
             : [actions.Confirm, .. secondary];
-    }
-
-    private bool Clicked(InputState input)
-    {
-        foreach (InputAction action in _presses)
-        {
-            if (input.WasPressed(action, mouse: true))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // A click over empty space falls through to the action's other buttons.
-    private InputAction? Pressing(InputState input, Focusable? under, out bool clicked)
-    {
-        foreach (InputAction action in _presses)
-        {
-            clicked = under is not null && input.WasPressed(action, mouse: true);
-
-            if (clicked || input.WasPressed(action, mouse: false))
-            {
-                return action;
-            }
-        }
-
-        clicked = false;
-
-        return null;
-    }
-
-    // Raises one adjust per whole notch the wheel turned over the focused adjusting item. A turn
-    // anywhere else clears the notches it had gathered.
-    private void Wheel(InputState input)
-    {
-        Vector2 scroll = input.Scroll;
-
-        if (scroll == Vector2.Zero)
-        {
-            return;
-        }
-
-        // A handler earlier in the step may have stopped this navigator reading, and the turn is dropped with the rest.
-        if (!Reading || Focused is not { Adjusts: { } axis } item || !Live(item) || !Pointable(item) ||
-            !item.Bounds.Contains(input.Pointer) || !ClipRect.Admits(item.Entity!, input.Pointer))
-        {
-            _notches = 0f;
-
-            return;
-        }
-
-        _notches += scroll.Y + (axis == Axis.Horizontal ? scroll.X : 0f);
-
-        int whole = (int)_notches;
-        _notches -= whole;
-
-        int step = Math.Sign(whole);
-
-        for (int i = 0; i < Math.Abs(whole) && Reading && ReferenceEquals(Focused, item) && Live(item); i++)
-        {
-            Adjust(item, step);
-        }
     }
 
     // Appends an item that joined the scene under a gathering navigator after it started. Its named
@@ -642,141 +589,6 @@ public sealed class FocusNavigator : Component
         }
     }
 
-    // Returns the first of up, down, left and right the step reports, or null. One walk serves both
-    // edges: a press moves the focus and a hold drives the repeat counter.
-    private Side? Direction(InputState input, bool pressed)
-    {
-        for (Side side = Side.Up; side <= Side.Right; side++)
-        {
-            InputAction action = side switch
-            {
-                Side.Up => _actions.Up,
-                Side.Down => _actions.Down,
-                Side.Left => _actions.Left,
-                _ => _actions.Right,
-            };
-
-            if (pressed ? input.WasPressed(action) : input.IsHeld(action))
-            {
-                return side;
-            }
-        }
-
-        return null;
-    }
-
-    // Returns the item `side` reaches from `from`: the neighbour it names for that side, falling back
-    // to geometry when it names none. Returns null when the side is blocked or the chain ends without
-    // a live item this navigator holds.
-    private Focusable? Reached(Focusable from, Side side)
-    {
-        if (Named(from, side) is not { } named)
-        {
-            return Neighbour(from, Toward(side));
-        }
-
-        Focusable step = named;
-
-        // The item count bounds the walk, because a longer chain must have revisited an item and a
-        // cycle reaches nothing a shorter walk would not.
-        for (int i = 0; i < _items.Count; i++)
-        {
-            if (ReferenceEquals(step, from) || !_items.Contains(step))
-            {
-                return null;
-            }
-
-            if (Live(step))
-            {
-                return step;
-            }
-
-            if (Named(step, side) is not { } next)
-            {
-                return null;
-            }
-
-            step = next;
-        }
-
-        return null;
-    }
-
-    private static Focusable? Named(Focusable item, Side side) =>
-        side switch
-        {
-            Side.Up => item.Up,
-            Side.Down => item.Down,
-            Side.Left => item.Left,
-            _ => item.Right,
-        };
-
-    private static Vector2 Toward(Side side) =>
-        side switch
-        {
-            Side.Up => -Vector2.UnitY,
-            Side.Down => Vector2.UnitY,
-            Side.Left => -Vector2.UnitX,
-            _ => Vector2.UnitX,
-        };
-
-    // Returns the live item `direction` reaches from `from`, or the wrap target when nothing lies that
-    // way. An item lying that way and overlapping `from` across it ranks first, by the gap between their
-    // edges, then by the nearer centre. Others rank by dot(direction, delta) / |delta|² between centres, which lets a near diagonal
-    // beat a far aligned item. Ties go to list order, and the wrap target is the item farthest the other way.
-    private Focusable? Neighbour(Focusable from, Vector2 direction)
-    {
-        Rect origin = from.Bounds;
-        Vector2 axis = Vector2.Abs(direction);
-        Vector2 across = new(axis.Y, axis.X);
-
-        Focusable? best = null;
-        bool bestInLine = false;
-        float bestRank = 0f;
-        float bestAlong = 0f;
-        Focusable? wrap = null;
-        float wrapDistance = 0f;
-
-        foreach (Focusable item in Items)
-        {
-            if (ReferenceEquals(item, from) || !Live(item))
-            {
-                continue;
-            }
-
-            Rect bounds = item.Bounds;
-            Vector2 delta = bounds.Center - origin.Center;
-            float along = Vector2.Dot(direction, delta);
-
-            if (along > 0f)
-            {
-                Vector2 extents = origin.Size + bounds.Size;
-                bool inLine = MathF.Abs(Vector2.Dot(across, delta)) * 2f < Vector2.Dot(across, extents);
-
-                // Higher ranks first. In line, the rank is the negated gap between edges, which overlapping items
-                // share at zero and the nearer centre breaks. Out of line, it is the alignment score.
-                float gap = along - (Vector2.Dot(axis, extents) * 0.5f);
-                float rank = inLine ? -MathF.Max(0f, gap) : along / delta.LengthSquared();
-                bool nearer = rank > bestRank || (inLine && rank == bestRank && along < bestAlong);
-
-                if (best is null || (inLine && !bestInLine) || (inLine == bestInLine && nearer))
-                {
-                    best = item;
-                    bestInLine = inLine;
-                    bestRank = rank;
-                    bestAlong = along;
-                }
-            }
-            else if (along < 0f && (wrap is null || -along > wrapDistance))
-            {
-                wrap = item;
-                wrapDistance = -along;
-            }
-        }
-
-        return best ?? wrap;
-    }
-
     // An entity queued to leave, by itself or with an ancestor, drops out of focus in the same step
     // instead of one step later. An entity queued to join counts as live, which lets a menu
     // rebuilt during a step focus the row it just added when that step's queue drains.
@@ -785,27 +597,6 @@ public sealed class FocusNavigator : Component
         (entity.SceneOrNull is not null || entity.PendingScene is not null) &&
         !entity.IsRemovalPending &&
         entity.ShownInTree;
-
-    // Whether the pointer can reach the item: it is on a screen entity on the screen layer.
-    private static bool Pointable(Focusable item) => item.Entity is ScreenEntity { Space: RenderSpace.Screen };
-
-    // Returns the first screen item containing the pointer, or null. World items are skipped, because
-    // the pointer is in canvas pixels and their bounds are in world units. A clip above an item cuts
-    // it from the pointer where it cuts it from view, and a direction still reaches it.
-    private Focusable? Under(Vector2 pointer)
-    {
-        for (int i = 0; i < _items.Count; i++)
-        {
-            Focusable item = _items[i];
-
-            if (Live(item) && Pointable(item) && item.Bounds.Contains(pointer) && ClipRect.Admits(item.Entity!, pointer))
-            {
-                return item;
-            }
-        }
-
-        return null;
-    }
 
     private Focusable? FirstLive() => _items.Find(Live);
 
@@ -933,16 +724,6 @@ public sealed class FocusNavigator : Component
             throw new InvalidOperationException(
                 "A FocusNavigator cannot change its items or its focus while its own focus events are being raised.");
         }
-    }
-
-    private static Axis AxisOf(Side side) => side is Side.Left or Side.Right ? Axis.Horizontal : Axis.Vertical;
-
-    private enum Side
-    {
-        Up,
-        Down,
-        Left,
-        Right,
     }
 
     /// <inheritdoc/>

@@ -193,7 +193,8 @@ internal sealed class CommandLine
                     parsed.RecordingsPath = Value(args, ref index, gameName, development, "--recordings needs a directory.");
                     break;
 
-                case "--trace" when development:
+                // The switch's check lets a trimmed publish drop the tick parser that --trace and --capture share.
+                case "--trace" when development && Development.IsSupported:
                     parsed.TracePath = Value(args, ref index, gameName, development, TraceUsage);
                     string ticks = Value(args, ref index, gameName, development, TraceUsage);
                     parsed.TraceTicks = Ticks("--trace", ticks, gameName, development);
@@ -206,7 +207,7 @@ internal sealed class CommandLine
 
                     break;
 
-                case "--capture" when development:
+                case "--capture" when development && Development.IsSupported:
                     parsed.CapturePath = Value(args, ref index, gameName, development, CaptureUsage);
                     parsed.CaptureTicks = Ticks("--capture", Value(args, ref index, gameName, development, CaptureUsage), gameName, development);
                     break;

@@ -43,7 +43,7 @@ internal static class TextureStep
                     files.Write(source.Key + ".dds", temporary =>
                     {
                         using FileStream file = File.Create(temporary);
-                        DdsWriter.WriteBc7(texels, file);
+                        DdsWriter.WriteBc7(texels, file, pass.Configuration.Parallelism);
                     });
                 }
                 else if (pass.TextureSettings[source.Key].Format == TextureFormatSetting.R8)

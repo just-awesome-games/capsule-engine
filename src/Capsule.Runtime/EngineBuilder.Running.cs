@@ -184,7 +184,7 @@ public sealed partial class EngineBuilder
 
             string[]? languages = replayed is null ? PreferredLanguages(played) : replayed.Header.PreferredLanguages;
             string? language = replayed is null ? _commandLineLanguage : replayed.Header.LanguageOverride;
-            ISaveStorage storage = replayed is null
+            ISaveStorage storage = !Development.IsSupported || replayed is null
                 ? NamedSaveStorage() ?? Platform.OpenSaveStorage(_localFolderName)
                 : new RecordedSaveStorage(replayed.Header.Saves);
 
@@ -266,7 +266,7 @@ public sealed partial class EngineBuilder
 
         // The switch's check lets a trimmed publish drop the replay.
         RecordingHeader? header = Development.IsSupported ? recording?.Header : null;
-        using SceneHost scenes = header is null
+        using SceneHost scenes = !Development.IsSupported || header is null
             ? CreateHost(opening, NamedSaveStorage(), RunSeed(played: false), preferredLanguages: null, _commandLineLanguage)
             : CreateHost(opening, new RecordedSaveStorage(header.Saves), header.Seed, header.PreferredLanguages, header.LanguageOverride);
         diagnostics?.Mark(FrameDiagnostics.Stage.HostConstructed);
@@ -321,7 +321,7 @@ public sealed partial class EngineBuilder
             opening,
             composer.Resolve,
             new Run(new RandomSource(seed)) { Canvas = Canvas, PixelPerfect = PixelPerfect, Input = Input, Display = Display, RenderResolution = RenderResolution, Strings = _strings },
-            storage is null || recorder is null ? storage : new TeeSaveStorage(storage, recorder.Restored),
+            !Development.IsSupported || storage is null || recorder is null ? storage : new TeeSaveStorage(storage, recorder.Restored),
             RunStart(preferredLanguages, language),
             Scenes,
             composer);

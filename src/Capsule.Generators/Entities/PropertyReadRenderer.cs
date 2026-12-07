@@ -30,6 +30,12 @@ internal static class PropertyReadRenderer
         return statements.ToString();
     }
 
+    // Names every key the class takes. It comes last, and a subclass's list replaces the one its base's method named.
+    internal static string Declares(IEnumerable<PropertyModel> authored, string indent) =>
+        string.Join(", ", authored.Select(static property => property.Key)) is { Length: > 0 } keys
+            ? $"{indent}members.Declares({CodeText.Literal(keys)});\n"
+            : string.Empty;
+
     /// <summary>
     /// The ancestor whose own method sets the most of <paramref name="authored"/>'s leading members, the nearest of
     /// equals, and the members left for the class to set itself after calling it.

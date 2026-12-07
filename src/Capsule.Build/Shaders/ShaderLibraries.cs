@@ -26,6 +26,9 @@ internal static class ShaderLibraries
 
     private static string? Package;
 
+    [ThreadStatic]
+    private static bool DeepStack;
+
     static ShaderLibraries() => NativeLibrary.SetDllImportResolver(typeof(ShaderLibraries).Assembly, Resolve);
 
     /// <summary>Names the package the libraries load from, before the first call into either.</summary>
@@ -58,11 +61,17 @@ internal static class ShaderLibraries
     /// <summary>Calls into a library on a thread whose stack is as deep as its command-line tool's.</summary>
     internal static T OnDeepStack<T>(Func<T> call)
     {
+        if (DeepStack)
+        {
+            return call();
+        }
+
         T result = default!;
         ExceptionDispatchInfo? thrown = null;
         Thread thread = new(
             () =>
             {
+                DeepStack = true;
                 try
                 {
                     result = call();
@@ -70,6 +79,10 @@ internal static class ShaderLibraries
                 catch (Exception ex)
                 {
                     thrown = ExceptionDispatchInfo.Capture(ex);
+                }
+                finally
+                {
+                    DeepStack = false;
                 }
             },
             StackSize);

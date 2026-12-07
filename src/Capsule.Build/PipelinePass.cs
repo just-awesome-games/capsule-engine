@@ -75,14 +75,18 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     internal BuildRequests Requests
     {
         get => Ran(_requests, nameof(Requests), nameof(BuildRequests) + "." + nameof(BuildRequests.Walk));
-        set => _requests = value;
+        set
+        {
+            _requests = value;
+            _developmentOnly = value.Shipping ? Keys.DevelopmentOnlyDirectories(value) : [];
+        }
     }
 
     /// <summary>
     /// Every directory a shipping pass leaves out, as <see cref="Keys.DevelopmentOnlyDirectories"/> finds
     /// them, or none in any other pass.
     /// </summary>
-    internal string[] DevelopmentOnly => _developmentOnly ??= Requests.Shipping ? Keys.DevelopmentOnlyDirectories(Requests) : [];
+    internal string[] DevelopmentOnly => Ran(_developmentOnly, nameof(DevelopmentOnly), nameof(BuildRequests) + "." + nameof(BuildRequests.Walk));
 
     /// <summary>What the last run derived, which every cached step reuses from. Set once the tree is walked.</summary>
     internal DerivationCache Cache

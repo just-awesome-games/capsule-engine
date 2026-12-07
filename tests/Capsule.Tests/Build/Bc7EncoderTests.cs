@@ -108,6 +108,24 @@ public sealed class Bc7EncoderTests
         Assert.Equal(source, decoded);
     }
 
+    // The encoder splits block rows across threads, and one thread makes the same bytes. Noise of every alpha, with
+    // opaque rows and clear texels.
+    [Fact]
+    public void EncodingOnOneThread_MatchesTheDefaultParallelism()
+    {
+        const int Size = 64;
+        byte[] texels = new byte[Size * Size * 4];
+        new Random(20261206).NextBytes(texels);
+        for (int texel = 0; texel < Size * 32; texel++)
+        {
+            texels[(texel * 4) + 3] = texel < Size * 16 ? (byte)255 : texel % 3 == 0 ? (byte)0 : texels[(texel * 4) + 3];
+        }
+
+        PremultipliedAlpha.Apply(texels);
+
+        Assert.Equal(Bc7Encoder.Encode(texels, Size, Size), Bc7Encoder.Encode(texels, Size, Size, parallelism: 1));
+    }
+
     [Fact]
     public void Encode_RefusesTexelsThatAreNotWholeBlocks() =>
         Assert.Throws<ArgumentException>(() => Bc7Encoder.Encode(new byte[6 * 4 * 4], 6, 4));

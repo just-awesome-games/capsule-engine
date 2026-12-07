@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Reflection;
@@ -442,6 +441,19 @@ public readonly struct AuthoredMembers
         _owner!.Defer(target, set, this);
     }
 
+    /// <summary>
+    /// Names every key the authorable members of the class reading these values take, which the failure for a key
+    /// no read asked for lists.
+    /// </summary>
+    /// <param name="keys">The keys, comma-joined in declaration order.</param>
+    public void Declares(string keys)
+    {
+        if (_level >= 0 && _index < 0)
+        {
+            _owner!.LevelAt(_level).Declared = keys;
+        }
+    }
+
     // Finishes the composition these members belong to.
     internal void Finish() => _owner?.Finish();
 
@@ -508,9 +520,9 @@ public readonly struct AuthoredMembers
     private bool Find(string key, out ReadOnlyMemory<byte> value)
     {
         int index = _members?.IndexOf(key) ?? -1;
-        if (_level >= 0)
+        if (_level >= 0 && index >= 0)
         {
-            _owner?.Ask(_level, key, index);
+            _owner!.LevelAt(_level).Mark(index);
         }
 
         value = index >= 0 ? _members!.ValueAt(index) : default;
@@ -571,10 +583,11 @@ public readonly struct AuthoredMembers
     // A deferred reference: the object whose member Set assigns, and the values it reads the reference from.
     private readonly record struct Deferred(object Target, Action<object, AuthoredMembers> Set, AuthoredMembers From);
 
-    // One level of an owner's values that authors keys: which of its own keys a read asked for, and every key asked,
-    // each once in the order first asked. A key the level authors is marked by its place among the level's keys, and
-    // a repeated read of it costs no search. The composition keeps the level to refuse a key no read asked for.
-    private struct Level(int entry, AuthoredObject members, string path, AskedKey none)
+    // One level of an owner's values that authors keys: which of its keys a read asked for, and the authorable members
+    // its class declares, which the generated applier names. A key the level authors is marked by its place among the
+    // level's keys, and a repeated read of it costs no search. The composition keeps the level to refuse a key no read
+    // asked for.
+    internal struct Level(int entry, AuthoredObject members, string path)
     {
         internal readonly int Entry = entry;
 
@@ -582,20 +595,11 @@ public readonly struct AuthoredMembers
         private readonly ulong[]? _beyond = members.Keys.Length > 64 ? new ulong[(members.Keys.Length - 1) >> 6] : null;
         private ulong _read;
 
-        // The last key asked for, which leads back through every key asked before it.
-        private AskedKey _asked = none;
+        // Every key the class's authorable members take, comma-joined, or null when its applier named none.
+        internal string? Declared;
 
-        // Notes key asked for, where index is its place among the level's keys or -1 when the level does not author it.
-        internal void Add(string key, int index)
-        {
-            if (index >= 0 ? Mark(index) : !_asked.Holds(key))
-            {
-                _asked = _asked.Then(key);
-            }
-        }
-
-        // Throws when a key the level authors was never asked for, naming every key that was.
-        internal void RefuseUnread(Composition owner)
+        // Throws when a key the level authors was never asked for, naming every key the class declares.
+        internal readonly void RefuseUnread(Composition owner)
         {
             string[] keys = members.Keys;
 
@@ -629,118 +633,15 @@ public readonly struct AuthoredMembers
                     $"{owner.Name(Entry)} sets '{path}{TypeKey}', but '{path.TrimEnd('.')}' fills the object its member holds and has no setter to take another. Drop the type, or give the member a setter.");
             }
 
-            string declares = _asked.Key is null ? "none" : string.Join(", ", _asked.Keys());
-
             throw new SceneDocumentFormatException(
                 $"{owner.Name(Entry)} sets {string.Join(", ", unread)}, which no authorable member takes. "
-                + $"{(path.Length == 0 ? "Its" : $"'{path.TrimEnd('.')}'s")} authorable members are: {declares}. Correct the key, or mark the member [Authorable].");
+                + $"{(path.Length == 0 ? "Its" : $"'{path.TrimEnd('.')}'s")} authorable members are: {Declared ?? "none"}. Correct the key, or mark the member [Authorable].");
         }
 
-        private bool IsRead(int index) => (Word(index) & (1UL << index)) != 0;
+        // Marks the key at index read. A shift takes its count modulo 64, which is the key's bit within its word.
+        internal void Mark(int index) => (index < 64 ? ref _read : ref _beyond![(index >> 6) - 1]) |= 1UL << index;
 
-        // Marks the key at index read, and returns false when it already was.
-        private bool Mark(int index)
-        {
-            ref ulong word = ref Word(index);
-            ulong bit = 1UL << index;
-            bool unread = (word & bit) == 0;
-            word |= bit;
-
-            return unread;
-        }
-
-        // The word holding key index's bit. A shift takes its count modulo 64, which is the key's bit within it.
-        [UnscopedRef]
-        private ref ulong Word(int index) => ref index < 64 ? ref _read : ref _beyond![(index >> 6) - 1];
-    }
-
-    // A key a level asked for after the keys of the node before it, where the composition's first node stands for
-    // none. Levels that ask the same keys in the same order share every node. The many entries of one class note
-    // their keys once between them.
-    private sealed class AskedKey(string? key, AskedKey? previous)
-    {
-        internal readonly string? Key = key;
-        private readonly AskedKey? _previous = previous;
-
-        // The first key asked after this one, and the next key asked after the node before this one in its place.
-        private AskedKey? _then;
-        private AskedKey? _sibling;
-
-        // The node for key asked after this one.
-        internal AskedKey Then(string asked)
-        {
-            for (AskedKey? next = _then; next is not null; next = next._sibling)
-            {
-                if (next.Key == asked)
-                {
-                    return next;
-                }
-            }
-
-            return _then = new AskedKey(asked, this) { _sibling = _then };
-        }
-
-        // Whether this node or one before it asked for asked.
-        internal bool Holds(string asked)
-        {
-            for (AskedKey? node = this; node?.Key is { } held; node = node._previous)
-            {
-                if (held == asked)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // Every key asked through this node, in the order asked.
-        internal List<string> Keys()
-        {
-            List<string> keys = [];
-            for (AskedKey? node = this; node?.Key is { } held; node = node._previous)
-            {
-                keys.Add(held);
-            }
-
-            keys.Reverse();
-            return keys;
-        }
-    }
-
-    // A list that grows a block at a time and never copies what it holds once past its first block, which a large
-    // composition fills with no doubled array.
-    private sealed class Table<T>
-    {
-        private const int BlockBits = 8;
-        private const int Block = 1 << BlockBits;
-
-        // Every block holds Block items but the first, which doubles from a few up to Block.
-        private readonly List<T[]> _blocks = [];
-
-        internal int Count { get; private set; }
-
-        internal ref T this[int index] => ref _blocks[index >> BlockBits][index & (Block - 1)];
-
-        // Appends item and returns its index.
-        internal int Add(in T item)
-        {
-            int block = Count >> BlockBits;
-            if (block == _blocks.Count)
-            {
-                _blocks.Add(new T[block == 0 ? 4 : Block]);
-            }
-            else if (block == 0 && Count == _blocks[0].Length)
-            {
-                T[] first = _blocks[0];
-                System.Array.Resize(ref first, Count * 2);
-                _blocks[0] = first;
-            }
-
-            this[Count] = item;
-
-            return Count++;
-        }
+        private readonly bool IsRead(int index) => ((index < 64 ? _read : _beyond![(index >> 6) - 1]) & (1UL << index)) != 0;
     }
 
     // What every owner of one composition shares: how a message names an owner, what references resolve against, the
@@ -751,7 +652,7 @@ public readonly struct AuthoredMembers
         // The document whose entries own the values.
         private readonly SceneDocument _document;
 
-        private readonly AskedKey _none = new(null, null);
+        // A large document's levels grow in chunks, with no copy and no large-object array.
         private readonly Table<Level> _levels = new();
         private readonly Table<Deferred> _links = new();
 
@@ -783,9 +684,9 @@ public readonly struct AuthoredMembers
         internal string Name(int entry) =>
             entry < 0 ? "the scene document" : string.Create(CultureInfo.InvariantCulture, $"entities[{entry}] ('{_document.Entries[entry].Type}')");
 
-        internal int AddLevel(int entry, AuthoredObject members, string path) => _levels.Add(new Level(entry, members, path, _none));
+        internal int AddLevel(int entry, AuthoredObject members, string path) => _levels.Add(new Level(entry, members, path));
 
-        internal void Ask(int level, string key, int index) => _levels[level].Add(key, index);
+        internal ref Level LevelAt(int level) => ref _levels[level];
 
         internal void Defer(object target, Action<object, AuthoredMembers> set, AuthoredMembers from) => _links.Add(new Deferred(target, set, from));
 
@@ -799,8 +700,7 @@ public readonly struct AuthoredMembers
         }
 
         // Sets every deferred reference, then throws when any level carries a key no read asked for, one owner at a
-        // time in document order. The keys asked for are every authorable member the class declares, since the
-        // applier asks for each one.
+        // time in document order.
         internal void Finish()
         {
             int link = 0;
@@ -821,6 +721,39 @@ public readonly struct AuthoredMembers
                     _levels[level].RefuseUnread(this);
                 }
             }
+        }
+    }
+
+    private sealed class Table<T>
+    {
+        private const int BlockBits = 8;
+        private const int Block = 1 << BlockBits;
+
+        // Every block holds Block items but the first, which doubles from a few up to Block.
+        private readonly List<T[]> _blocks = [];
+
+        internal int Count { get; private set; }
+
+        internal ref T this[int index] => ref _blocks[index >> BlockBits][index & (Block - 1)];
+
+        // Appends item and returns its index.
+        internal int Add(in T item)
+        {
+            int block = Count >> BlockBits;
+            if (block == _blocks.Count)
+            {
+                _blocks.Add(new T[block == 0 ? 4 : Block]);
+            }
+            else if (block == 0 && Count == _blocks[0].Length)
+            {
+                T[] first = _blocks[0];
+                System.Array.Resize(ref first, Count * 2);
+                _blocks[0] = first;
+            }
+
+            this[Count] = item;
+
+            return Count++;
         }
     }
 }

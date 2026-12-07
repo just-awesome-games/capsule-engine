@@ -106,8 +106,9 @@
   </Target>
 
   <!-- A platform module declares its formats on the shell, and the logic library it references builds
-       the assets. The shell hands every reference the formats as CapsuleShaderFormatTools, name=tool
-       pairs separated by |. -->
+       the assets. The shell hands every project reference outside the engine clone's src/ the formats as
+       CapsuleShaderFormatTools, name=tool pairs separated by |. The engine's modules, known by that path
+       and never by file name, stay out. No engine project then builds under two global-property sets. -->
   <Target Name="CapsuleForwardShaderFormats"
           Condition="'$(CapsuleGameShell)' == 'true' and '@(CapsuleShaderFormat)' != ''"
           BeforeTargets="AssignProjectConfiguration">
@@ -115,7 +116,7 @@
       <_CapsuleForwardedShaderFormats>@(CapsuleShaderFormat->'%(Identity)=%(Tool)', '|')</_CapsuleForwardedShaderFormats>
     </PropertyGroup>
     <ItemGroup>
-      <ProjectReference>
+      <ProjectReference Condition="'$(CapsuleSourceModulesDirectory)' == '' or !$([System.String]::new('%(FullPath)').StartsWith('$(CapsuleSourceModulesDirectory)', System.StringComparison.OrdinalIgnoreCase))">
         <AdditionalProperties>%(ProjectReference.AdditionalProperties);CapsuleShaderFormatTools=$(_CapsuleForwardedShaderFormats)</AdditionalProperties>
       </ProjectReference>
     </ItemGroup>

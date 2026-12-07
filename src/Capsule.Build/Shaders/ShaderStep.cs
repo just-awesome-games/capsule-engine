@@ -25,7 +25,12 @@ internal static class ShaderStep
 
     internal static void Run(PipelinePass pass)
     {
+        Source[] shaders = [.. pass.Of(AssetType.Shaders)];
         ShaderTools tools = pass.Requests.ShaderTools;
+        if (shaders.Length == 0 && tools.Further.Count == 0)
+        {
+            return;
+        }
 
         // The tools are stamped by their folder, which a package names for its version, and by their
         // libraries' last writes, which tools built in place change. A further format's tool is stamped by
@@ -35,7 +40,7 @@ internal static class ShaderStep
 
         foreach ((Source shader, ShaderFacts compiled) in pass.Each(
             Step,
-            pass.Of(AssetType.Shaders),
+            shaders,
             source => Derivation.Of(source, versions),
             (source, files) => Compile(pass, tools, source, files),
             DerivationCacheJsonContext.Default.ShaderFacts))

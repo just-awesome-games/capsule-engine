@@ -135,7 +135,7 @@ internal static class SceneRenderer
 
                     private static void {{ApplierName(model.QualifiedName)}}(global::Capsule.Scenes.Scene composed, global::Capsule.Scenes.AuthoredMembers members)
                     {
-            {{inherited}}{{cast}}{{PropertyReadRenderer.Assignments(set, "scene", model.QualifiedName, StatementIndent)}}        }
+            {{inherited}}{{cast}}{{PropertyReadRenderer.Assignments(set, "scene", model.QualifiedName, StatementIndent)}}{{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}        }
 
             """;
     }

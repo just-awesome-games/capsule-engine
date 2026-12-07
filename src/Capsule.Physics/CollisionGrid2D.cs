@@ -26,31 +26,19 @@ internal sealed class CollisionGrid2D
     private readonly int _stride;
     private CellBlocks _cells;
 
-    private readonly CollisionLayer?[] _layers;
+    // What each palette entry collides as, indexed by profile.
+    private readonly ProfileData[] _profiles;
 
-    // Per palette entry. A solid full-cell box takes the closed-form path and derives no edges. Every
-    // other colliding entry has a slot in _edges per corner from _edgeStarts on, of which _edgeCounts says
-    // how many are used.
-    private readonly bool[] _boxes;
-    private readonly bool[] _oneWay;
-    private readonly bool[] _solidSides;
-    private readonly int[] _edgeStarts;
-    private readonly int[] _edgeCounts;
+    // The edges of every entry that is not a solid full-cell box, one slot per corner.
     private readonly CellEdge2D[] _edges;
 
-    // The solid polygons of the entries in cell space, read by overlap queries, and each entry's index
-    // among them. Index 0 holds the default shape, which a box, a one-way entry and an entry that
-    // collides as nothing name.
+    // The solid polygons of the entries in cell space, read by overlap queries. Index 0 holds the
+    // default shape, which a box, a one-way entry and an entry that collides as nothing name.
     private readonly Shape2D[] _polygons;
-    private readonly int[] _polygonOf;
 
     // Four per entry, one per cell side in SideIndex order: the stretch of that side the entry covers
     // with a solid shape. An edge a neighbour lies flush against within a covered stretch is culled.
     private readonly SideSpan2D[] _covers;
-
-    // Per entry, the face bits of the sides its solid shape covers whole, which a box cell's derivation
-    // reads in place of the spans.
-    private readonly CellState2D[] _wholeSides;
 
     // The same for the left and right walls of a solid-sided one-way entry. Only another such entry
     // culls its own wall against them, and a palette with none holds no walls.
@@ -98,18 +86,13 @@ internal sealed class CollisionGrid2D
         _stride = stride;
 
         int count = profiles.Length;
-        _layers = new CollisionLayer?[count];
-        _boxes = new bool[count];
-        _oneWay = new bool[count];
-        _solidSides = new bool[count];
-        _edgeStarts = new int[count];
-        _edgeCounts = new int[count];
+        _profiles = new ProfileData[count];
         int edgeSlots = 0;
         int polygons = 1;
         bool walled = false;
         for (int index = 0; index < count; index++)
         {
-            _edgeStarts[index] = edgeSlots;
+            _profiles[index].EdgeStart = edgeSlots;
             CellProfile2D profile = profiles[index];
             if (profile.Layer is null)
             {
@@ -124,12 +107,10 @@ internal sealed class CollisionGrid2D
 
         _edges = new CellEdge2D[edgeSlots];
         _polygons = new Shape2D[polygons];
-        _polygonOf = new int[count];
         _covers = new SideSpan2D[count * 4];
         _walls = walled ? new SideSpan2D[count * 4] : [];
         Array.Fill(_covers, SideSpan2D.None);
         Array.Fill(_walls, SideSpan2D.None);
-        _wholeSides = new CellState2D[count];
         polygons = 1;
         for (int index = 0; index < count; index++)
         {
@@ -138,7 +119,7 @@ internal sealed class CollisionGrid2D
             {
                 if (_covers[(index * 4) + side].Covers(0f, cellSize))
                 {
-                    _wholeSides[index] |= (CellState2D)(2 << side);
+                    _profiles[index].WholeSides |= (CellState2D)(2 << side);
                 }
             }
         }
@@ -158,19 +139,14 @@ internal sealed class CollisionGrid2D
 
     // The layer of a cell the caller already found to collide. A cell whose palette entry names no
     // layer derives to CellState2D.None and never reaches a query.
-    internal CollisionLayer LayerOf(int x, int y) => _layers[Profile(x, y)].GetValueOrDefault();
+    internal CollisionLayer LayerOf(int x, int y) => _profiles[Profile(x, y)].Layer.GetValueOrDefault();
 
     // The edges of an edge cell in cell space, live or culled. StateAt says which are live.
-    internal ReadOnlySpan<CellEdge2D> EdgesAt(int x, int y)
-    {
-        int profile = Profile(x, y);
-
-        return _edges.AsSpan(_edgeStarts[profile], _edgeCounts[profile]);
-    }
+    internal ReadOnlySpan<CellEdge2D> EdgesAt(int x, int y) => EdgesOf(_profiles[Profile(x, y)]);
 
     // The solid polygon of an edge cell in cell space. A one-way cell has none, and neither has a solid
     // full-cell box, which is a box cell and not an edge cell.
-    internal Shape2D PolygonAt(int x, int y) => _polygons[_polygonOf[Profile(x, y)]];
+    internal Shape2D PolygonAt(int x, int y) => _polygons[_profiles[Profile(x, y)].PolygonOf];
 
     // The world position of a cell's top-left corner, the origin of its cell space.
     internal Vector2 CellCorner(int x, int y) => new(x * (float)CellSize, y * (float)CellSize);
@@ -265,9 +241,10 @@ internal sealed class CollisionGrid2D
     // Derives an entry's edges once, each with its outward normal and the cell side it spans, if any.
     private void DerivePalette(int index, in CellProfile2D profile, ref int polygons)
     {
-        _layers[index] = profile.Layer;
-        _oneWay[index] = profile.OneWay;
-        _solidSides[index] = profile.SolidSides;
+        ref ProfileData data = ref _profiles[index];
+        data.Layer = profile.Layer;
+        data.OneWay = profile.OneWay;
+        data.SolidSides = profile.SolidSides;
 
         if (profile.Layer is null)
         {
@@ -282,12 +259,11 @@ internal sealed class CollisionGrid2D
 
         if (fullBox && !profile.OneWay)
         {
-            _boxes[index] = true;
+            data.Box = true;
             _covers.AsSpan(index * 4, 4).Fill(new SideSpan2D(0f, size));
             return;
         }
 
-        int count = 0;
         for (int corner = 0; corner < shape.PointCount; corner++)
         {
             Vector2 start = shape.PointAt(corner);
@@ -313,14 +289,12 @@ internal sealed class CollisionGrid2D
                 _walls[(index * 4) + SideIndex(side)] = span;
             }
 
-            _edges[_edgeStarts[index] + count] = new CellEdge2D(start, end, normal, side, span.Low, span.High);
-            count++;
+            _edges[data.EdgeStart + data.EdgeCount++] = new CellEdge2D(start, end, normal, side, span.Low, span.High);
         }
 
-        _edgeCounts[index] = count;
         if (!profile.OneWay)
         {
-            _polygonOf[index] = polygons;
+            data.PolygonOf = polygons;
             _polygons[polygons++] = shape;
         }
     }
@@ -380,7 +354,7 @@ internal sealed class CollisionGrid2D
                 }
 
                 // With validates the layer, which a crowd of cells on one layer then pays once.
-                CollisionLayer layer = _layers[profile].GetValueOrDefault();
+                CollisionLayer layer = _profiles[profile].Layer.GetValueOrDefault();
                 if (!Layers.Admits(layer))
                 {
                     Layers = Layers.With(layer);
@@ -418,7 +392,7 @@ internal sealed class CollisionGrid2D
 
         if (state != CellState2D.None)
         {
-            Layers = Layers.With(_layers[profile].GetValueOrDefault());
+            Layers = Layers.With(_profiles[profile].Layer.GetValueOrDefault());
         }
     }
 
@@ -426,12 +400,13 @@ internal sealed class CollisionGrid2D
     // past the grid's edge.
     private CellState2D Derive(int profile, int minX, int maxX, int minY, int maxY)
     {
-        if (_layers[profile] is null)
+        ref readonly ProfileData data = ref _profiles[profile];
+        if (data.Layer is null)
         {
             return CellState2D.None;
         }
 
-        if (_boxes[profile])
+        if (data.Box)
         {
             return CellState2D.Solid
                 | Exposed(minX, CellState2D.FaceMinX)
@@ -440,11 +415,11 @@ internal sealed class CollisionGrid2D
                 | Exposed(maxY, CellState2D.FaceMaxY);
         }
 
-        bool solidSides = _solidSides[profile];
-        CellState2D state = !_oneWay[profile] ? CellState2D.Edges
+        bool solidSides = data.SolidSides;
+        CellState2D state = !data.OneWay ? CellState2D.Edges
             : solidSides ? CellState2D.Edges | CellState2D.OneWay | CellState2D.SolidSides
             : CellState2D.Edges | CellState2D.OneWay;
-        foreach (CellEdge2D edge in _edges.AsSpan(_edgeStarts[profile], _edgeCounts[profile]))
+        foreach (CellEdge2D edge in EdgesOf(data))
         {
             if (edge.Side == CellState2D.None)
             {
@@ -471,7 +446,7 @@ internal sealed class CollisionGrid2D
     // A box cell's face itself when the profile across it does not cover it whole with a solid shape,
     // and None when it does. Only an edge cell can be one-way, and a box cell never counts a wall.
     private CellState2D Exposed(int across, CellState2D face) =>
-        across != OffGrid && (_wholeSides[across] & Opposite(face)) != 0 ? CellState2D.None : face;
+        across != OffGrid && (_profiles[across].WholeSides & Opposite(face)) != 0 ? CellState2D.None : face;
 
     // The layer of the cell across a side when that cell covers the stretch from `low` to `high` of it
     // with a solid shape, or null. Only a colliding entry covers a side. A solid-sided one-way cell also
@@ -481,7 +456,7 @@ internal sealed class CollisionGrid2D
     {
         Vector2 step = FaceNormal(face);
 
-        return CoverBy(ProfileOrOff(x + (int)step.X, y + (int)step.Y), face, low, high, _solidSides[Profile(x, y)]);
+        return CoverBy(ProfileOrOff(x + (int)step.X, y + (int)step.Y), face, low, high, _profiles[Profile(x, y)].SolidSides);
     }
 
     // CoverAcross for the profile across the side, OffGrid past the grid's edge. solidSides says
@@ -495,8 +470,10 @@ internal sealed class CollisionGrid2D
 
         int slot = (across * 4) + SideIndex(Opposite(face));
 
-        return _covers[slot].Covers(low, high) || (solidSides && _walls[slot].Covers(low, high)) ? _layers[across] : null;
+        return _covers[slot].Covers(low, high) || (solidSides && _walls[slot].Covers(low, high)) ? _profiles[across].Layer : null;
     }
+
+    private ReadOnlySpan<CellEdge2D> EdgesOf(in ProfileData data) => _edges.AsSpan(data.EdgeStart, data.EdgeCount);
 
     private int ProfileOrOff(int x, int y) =>
         (uint)x < (uint)Width && (uint)y < (uint)Height ? Profile(x, y) : OffGrid;
@@ -509,6 +486,22 @@ internal sealed class CollisionGrid2D
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
+    }
+
+    // One palette entry. A solid full-cell box takes the closed-form path and derives no edges. Any
+    // other colliding entry owns EdgeCount slots of _edges from EdgeStart, and PolygonOf indexes its
+    // solid polygon. WholeSides holds the face bits of the sides its solid shape covers whole, which a
+    // box cell's derivation reads in place of the spans.
+    private struct ProfileData
+    {
+        internal CollisionLayer? Layer;
+        internal bool Box;
+        internal bool OneWay;
+        internal bool SolidSides;
+        internal int EdgeStart;
+        internal int EdgeCount;
+        internal int PolygonOf;
+        internal CellState2D WholeSides;
     }
 }
 

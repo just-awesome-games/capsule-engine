@@ -54,6 +54,11 @@ internal sealed class ScenePhysics
     // kept at the most every running shove has held at once.
     private ColliderHandle[] _shoved = new ColliderHandle[StartingShoved];
 
+    // Handles already judged by any running shove that had to re-gather mid-loop, scoped by JudgedUsed
+    // for nested shoves. It is kept as large as the shove buffer. A shove that re-gathers judges at most
+    // the bodies it ever gathered, which can outnumber either gather, and past that it grows here.
+    private ColliderHandle[] _judged = new ColliderHandle[StartingShoved];
+
     // The bodies the running shoves have gathered, read by index from a shove's own start. A gather that
     // grows the buffer replaces it, and a shove reads it through here after each body it moves.
     internal ref ColliderHandle[] Shoved => ref _shoved;
@@ -61,6 +66,10 @@ internal sealed class ScenePhysics
     // How many entries of Shoved the running shoves hold. A shove gathers from here and restores it as
     // it ends.
     internal int ShovedUsed { get; set; }
+
+    internal ref ColliderHandle[] Judged => ref _judged;
+
+    internal int JudgedUsed { get; set; }
 
     // Raises every contact the step's final positions produce. A collider whose entity is held settles nothing.
     internal void SettleContacts()
@@ -125,10 +134,13 @@ internal sealed class ScenePhysics
         }
     }
 
+    // A shove gathers and judges at most every collider the scene holds, unless shoves nest or a slot respawns mid-shove.
     internal void Reserve(int colliders, int grids, int reporters)
     {
         World.Reserve(colliders, grids, reporters);
         _contactReporters.Reserve(reporters);
+        Collider2D.Grow(ref _shoved, colliders);
+        Collider2D.Grow(ref _judged, colliders);
     }
 
     internal void ClearContactReporters() => _contactReporters.Clear();

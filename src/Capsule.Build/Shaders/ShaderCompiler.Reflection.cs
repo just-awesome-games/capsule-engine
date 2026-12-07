@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Capsule.Rendering;
 
@@ -7,14 +8,14 @@ namespace Capsule.Build.Shaders;
 // around one sampler, and names the textures the bound compile pairs samplers with.
 internal static partial class ShaderCompiler
 {
-    // Compiles the composed source at basePath + ".fx" to SPIR-V and reflects its parameters. DXC reports
-    // the game's errors here, against the lines the game wrote.
-    private static FragmentReflection ReflectFragment(ShaderTools tools, string basePath, List<ShaderDiagnostic> diagnostics)
+    // Compiles the composed source to SPIR-V and reflects its parameters. DXC reports the game's
+    // errors here, against the lines the game wrote.
+    private static FragmentReflection ReflectFragment(ShaderTools tools, string basePath, string composed, List<ShaderDiagnostic> diagnostics)
     {
         string directory = Path.GetDirectoryName(basePath)!;
         string source = Path.GetFileName(basePath) + ".fx";
 
-        (byte[]? module, string messages) = Dxc.Compile(tools, directory, source, "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint);
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, source, Encoding.UTF8.GetBytes(composed), "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint);
         diagnostics.AddRange(Diagnostics(messages));
         if (module is null)
         {

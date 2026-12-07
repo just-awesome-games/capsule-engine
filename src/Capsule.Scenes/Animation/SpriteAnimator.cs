@@ -465,9 +465,9 @@ public sealed class SpriteAnimator : Component
             Finished?.Invoke();
         }
 
-        if (RemovesEntityWhenFinished && _playback.IsFinished)
+        if (RemovesEntityWhenFinished && _playback.IsFinished && Entity is { SceneOrNull: { } scene } entity)
         {
-            Entity!.Scene.Remove(Entity);
+            scene.Remove(entity);
         }
     }
 

@@ -10,25 +10,19 @@ namespace Capsule.Audio;
 /// </remarks>
 public readonly record struct Voice
 {
-    // Slot in the low bits and generation above it. The generation advances when a slot is freed. A
-    // handle to the voice that used to live there cannot address the voice living there now.
-    private const int SlotBits = 8;
-    private const int SlotMask = (1 << SlotBits) - 1;
+    private readonly SlotHandle _handle;
 
-    private readonly int _handle;
-
-    private Voice(int handle) => _handle = handle;
+    private Voice(SlotHandle handle) => _handle = handle;
 
     /// <summary>No voice. A mixer with nothing to steal returns this, and it is the default value.</summary>
     public static Voice None => default;
 
     /// <summary>Whether this is <see cref="None"/> instead of a voice a mixer issued.</summary>
-    public bool IsNone => _handle == 0;
+    public bool IsNone => _handle.IsNone;
 
-    // Generations start at 1. A live voice never packs to zero.
-    internal static Voice Of(int slot, int generation) => new((generation << SlotBits) | slot);
+    internal int Slot => _handle.Slot;
 
-    internal int Slot => _handle & SlotMask;
+    internal int Generation => _handle.Generation;
 
-    internal int Generation => _handle >>> SlotBits;
+    internal static Voice Of(int slot, int generation) => new(SlotHandle.Of(slot, generation));
 }

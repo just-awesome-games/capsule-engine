@@ -9,8 +9,8 @@ internal sealed class SnapshotLatch
     private DeviceSnapshot _latched;
     private bool _observedSinceStep;
 
-    // Records one sampled frame. Buttons stay latched until a step consumes them, and wheel notches
-    // accumulate until then.
+    // Records one sampled frame. Buttons and stick pushes stay latched until a step consumes them, and
+    // wheel notches accumulate until then.
     internal void Observe(in DeviceSnapshot snapshot)
     {
         _latched = _observedSinceStep ? _latched.LatchedWith(snapshot) : snapshot;

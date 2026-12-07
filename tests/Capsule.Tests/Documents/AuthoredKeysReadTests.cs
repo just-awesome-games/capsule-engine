@@ -5,8 +5,8 @@ using Capsule.Tests.Allocation;
 
 namespace Capsule.Tests.Documents;
 
-// Once an owner is composed, a key no read asked for fails it. A read marks an authored key by its place among the
-// object's keys, which runs past 64 in an object that authors that many.
+// Once an owner is composed, a key no read asked for fails it, naming the keys its class declares. A read marks an
+// authored key by its place among the object's keys, which runs past 64 in an object that authors that many.
 public sealed class AuthoredKeysReadTests
 {
     private const int Keys = 70;
@@ -15,7 +15,7 @@ public sealed class AuthoredKeysReadTests
     [InlineData(null)]
     [InlineData(3)]
     [InlineData(66)]
-    public void AKeyNoReadAskedFor_FailsTheOwner_NamingEveryKeyAsked(int? unread)
+    public void AKeyNoReadAskedFor_FailsTheOwner_NamingEveryKeyDeclared(int? unread)
     {
         string[] keys = [.. Enumerable.Range(0, Keys).Select(static index => $"k{index}")];
         JsonElement members = JsonDocument.Parse("{" + string.Join(", ", keys.Select(static key => $"\"{key}\": 1")) + "}").RootElement;
@@ -28,6 +28,7 @@ public sealed class AuthoredKeysReadTests
             _ = read.Has(key);
         }
 
+        read.Declares(string.Join(", ", asked));
         if (unread is null)
         {
             read.Finish();
@@ -40,10 +41,10 @@ public sealed class AuthoredKeysReadTests
             error.Message);
     }
 
-    // The entries of one composition note what they asked for together, and each failure names only its own entry's
-    // keys, in the order its reads asked for them.
+    // The entries of one composition note what they asked for together, and each failure names only the keys its own
+    // entry's class declares. An entry whose class declares none names none.
     [Fact]
-    public void AnEntryOfAComposition_NamesOnlyTheKeysItsOwnReadsAskedFor()
+    public void AnEntryOfAComposition_NamesOnlyTheKeysItsOwnClassDeclares()
     {
         SceneDocumentEntry first = new("thing", JsonDocument.Parse("""{"a": 1, "b": 2}""").RootElement);
         SceneDocumentEntry second = new("other", JsonDocument.Parse("""{"a": 1, "b": 2, "c": 3}""").RootElement);
@@ -55,15 +56,23 @@ public sealed class AuthoredKeysReadTests
             _ = firstRead.Has(key);
         }
 
+        firstRead.Declares("a, absent, b");
         foreach (string key in (string[])["a", "b", "absent"])
         {
             _ = secondRead.Has(key);
         }
 
+        secondRead.Declares("a, b, absent");
         SceneDocumentFormatException error = Assert.Throws<SceneDocumentFormatException>(composition.Finish);
         Assert.Equal(
             "entities[1] ('other') sets 'c', which no authorable member takes. Its authorable members are: a, b, absent. Correct the key, or mark the member [Authorable].",
             error.Message);
+
+        AuthoredMembers undeclared = new(new AuthoredMembers.Composition(new SceneDocument([second]), [], new()), second, 0);
+        Assert.EndsWith(
+            "Its authorable members are: none. Correct the key, or mark the member [Authorable].",
+            Assert.Throws<SceneDocumentFormatException>(undeclared.Finish).Message,
+            StringComparison.Ordinal);
     }
 
     // A composition reports its first defect in document order, whether an entry's reference or a later entry's

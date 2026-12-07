@@ -160,7 +160,6 @@ internal sealed class SpriteDrawList : IDisposable
             Viewport = new Area(0, 0, target.Width, target.Height),
             Transform = Matrix4x4.Identity,
             Sampler = _samplers.Get(TextureSampling.Point),
-            Blend = ShaderStore.Premultiplied,
         };
         _open = false;
     }
@@ -233,12 +232,6 @@ internal sealed class SpriteDrawList : IDisposable
         GpuSampler sampler = _samplers.Get(sampling);
         _open &= ReferenceEquals(sampler, _state.Sampler);
         _state.Sampler = sampler;
-    }
-
-    internal void SetBlend(in GpuBlendState blend)
-    {
-        _open &= blend == _state.Blend;
-        _state.Blend = blend;
     }
 
     // The light the sprites drawn next see at their pixel, at the target's extent, or null for none, which binds
@@ -433,8 +426,14 @@ internal sealed class SpriteDrawList : IDisposable
             {
                 Area area = recorded.Copied;
                 GpuCopyPass copying = commands.BeginCopyPass();
-                copying.CopyTexture(target, screen.Texture, area.X, area.Y, area.Width, area.Height);
-                copying.End();
+                try
+                {
+                    copying.CopyTexture(target, screen.Texture, area.X, area.Y, area.Width, area.Height);
+                }
+                finally
+                {
+                    copying.End();
+                }
             }
 
             GpuRenderPass pass = commands.BeginRenderPass(recorded.Clear is { } clear
@@ -533,7 +532,7 @@ internal sealed class SpriteDrawList : IDisposable
 
             // Each binds only when it changes. A material's samplers and uniforms outlive a pipeline bind, and
             // a pipeline bind makes the GPU rebind every table, which a material change alone does not.
-            GpuPipeline next = _shaders.Pipeline(state.Material, state.Blend, recorded.Target.Format, state.Lit);
+            GpuPipeline next = _shaders.Pipeline(state.Material, recorded.Target.Format, state.Lit);
             if (!ReferenceEquals(next, pipeline))
             {
                 pass.BindGraphicsPipeline(next);
@@ -559,7 +558,7 @@ internal sealed class SpriteDrawList : IDisposable
             if (binding != sprite)
             {
                 sprite = binding;
-                pass.BindFragmentSamplers(0, new ReadOnlySpan<GpuTextureSamplerBinding>(in sprite));
+                pass.BindFragmentSamplers(ShaderSlots.SpriteTexture, new ReadOnlySpan<GpuTextureSamplerBinding>(in sprite));
             }
 
             // Point sampling reads the light's texel at the pixel's own place, unmixed with its neighbours.
@@ -568,7 +567,7 @@ internal sealed class SpriteDrawList : IDisposable
             {
                 boundLight = light;
                 GpuTextureSamplerBinding lightBinding = new(light.Texture, _samplers.Get(TextureSampling.Point));
-                pass.BindFragmentSamplers(1, new ReadOnlySpan<GpuTextureSamplerBinding>(in lightBinding));
+                pass.BindFragmentSamplers(ShaderSlots.LightTexture, new ReadOnlySpan<GpuTextureSamplerBinding>(in lightBinding));
             }
 
             if (state.Transform != transform || state.Viewport != projectedFor)
@@ -624,7 +623,7 @@ internal sealed class SpriteDrawList : IDisposable
         values[2] = area.X + area.Width - 0.5f;
         values[3] = area.Y + area.Height - 0.5f;
         values[4] = scale;
-        commands.PushFragmentUniformData(2, MemoryMarshal.AsBytes(values));
+        commands.PushFragmentUniformData(ShaderSlots.ScreenUniforms, MemoryMarshal.AsBytes(values));
     }
 
     private static uint Bytes(int r, int g, int b, int a) => (uint)r | ((uint)g << 8) | ((uint)b << 16) | ((uint)a << 24);
@@ -754,7 +753,6 @@ internal sealed class SpriteDrawList : IDisposable
         internal Area? Clip;
         internal Matrix4x4 Transform;
         internal GpuSampler Sampler;
-        internal GpuBlendState Blend;
         internal Material? Material;
         internal GridPlacement Placement;
         internal float ReadScale;

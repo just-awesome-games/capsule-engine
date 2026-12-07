@@ -50,9 +50,11 @@ internal sealed class RestGrid
     // the size of the region it was culled against.
     internal void File(Renderer renderer, in Rect reach, int layer, int offers, Vector2 regionSize)
     {
+        // A cell is a unit wide at least. A region of zero size would otherwise give cells of zero, file every reach
+        // under the large cell and divide by zero on every look.
         if (Count == 0)
         {
-            _cellSize = Math.Max(regionSize.X, regionSize.Y) / 2f;
+            _cellSize = MathF.Max(Math.Max(regionSize.X, regionSize.Y) / 2f, 1f);
         }
 
         if (_free == None && _used == _entries.Length)

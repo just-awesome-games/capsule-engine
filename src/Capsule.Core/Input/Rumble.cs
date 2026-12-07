@@ -23,8 +23,6 @@ public sealed class Rumble
     // its own value. This relative tolerance keeps such a duration from lasting one more step.
     private const double DurationTolerance = 1e-6;
 
-    private const int MaxGeneration = 0xFFFFFF;
-
     private readonly Slot[] _slots = new Slot[MaxPulses];
 
     private long _tick;
@@ -303,7 +301,7 @@ public sealed class Rumble
     private static void Free(ref Slot slot)
     {
         slot.Live = false;
-        slot.Generation = slot.Generation >= MaxGeneration ? 1 : slot.Generation + 1;
+        slot.Generation = SlotHandle.NextGeneration(slot.Generation);
     }
 
     private bool TryResolve(RumbleHandle handle, out int index)

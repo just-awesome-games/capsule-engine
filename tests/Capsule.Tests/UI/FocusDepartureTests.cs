@@ -1,8 +1,11 @@
 using System.Numerics;
+using Capsule.Input;
 using Capsule.Scenes;
 using Capsule.UI;
 
 using static Capsule.Tests.UI.FocusFixtures;
+
+using Menu = Capsule.Tests.UI.FocusFixtures.Menu;
 
 namespace Capsule.Tests.UI;
 
@@ -94,6 +97,48 @@ public sealed class FocusDepartureTests
 
         Assert.Same(second, navigator.Focused);
         Assert.DoesNotContain(first, navigator.Items.ToArray());
+    }
+
+    // A navigator that leaves its scene mid-gesture rejoins with none: no drag holds an item, no held direction is part
+    // way to its repeat, and no part notch waits to complete.
+    [Theory]
+    [InlineData(Gesture.Drag)]
+    [InlineData(Gesture.Repeat)]
+    [InlineData(Gesture.Notch)]
+    public void ANavigatorRejoiningItsScene_CarriesNoGestureFromBeforeItLeft(Gesture gesture)
+    {
+        using Menu menu = Column();
+        menu.At(0).Adjusts = Axis.Horizontal;
+        menu.Navigator.RepeatDelay = 2;
+        menu.Navigator.RepeatInterval = 1;
+        int drags = 0;
+        menu.At(0).Dragged += _ => drags++;
+        menu.Open().Pointer(InFirst);
+        Entity holder = menu.Navigator.Entity!;
+        Scene scene = holder.Scene;
+
+        _ = gesture switch
+        {
+            Gesture.Drag => menu.Hold(MouseButton.Left),
+            Gesture.Repeat => menu.Hold(Key.Right),
+            _ => menu.Wheel(0.5f),
+        };
+        int dragsBefore = drags;
+
+        scene.Remove(holder);
+        menu.Rest();
+        scene.Add(holder);
+        _ = gesture == Gesture.Notch ? menu.Wheel(0.5f) : menu.Pointer(InSecond).Rest();
+
+        Assert.Equal(dragsBefore, drags);
+        Assert.DoesNotContain(menu.Log, entry => entry.StartsWith("adjusted", StringComparison.Ordinal));
+    }
+
+    public enum Gesture
+    {
+        Drag,
+        Repeat,
+        Notch,
     }
 
     // Removes the entity it is handed from inside its own step, as a menu's close does.

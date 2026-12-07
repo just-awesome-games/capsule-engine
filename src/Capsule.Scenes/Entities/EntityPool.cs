@@ -212,10 +212,10 @@ public sealed class EntityPool<T> : IEntityPool
         return entity;
     }
 
-    // Runs once, at the first take. A probe collection leaves the pools it reaches unforwarded.
+    // Runs once in a development build, at the first take. A probe collection leaves the pools it reaches unforwarded.
     private void CheckForwarded()
     {
-        if (_checkedForward)
+        if (!Development.IsSupported || _checkedForward)
         {
             return;
         }

@@ -28,13 +28,22 @@ public sealed partial class AudioMixer
 
     private const long LongestSpanTicks = long.MaxValue / 2;
 
-    private const int MaxGeneration = 0xFFFFFF;
+    // The rates a voice plays at, 10 octaves either side of unit pitch. A pitch beyond them plays at the
+    // nearer one, and the voice's clock runs at the rate the host plays.
+    internal const float MinPitch = 1f / 1024f;
+    internal const float MaxPitch = 1024f;
 
     // Room for a step that starts every voice. A busier step grows it, and it keeps each increase.
     private readonly List<AudioCommand> _commands = new(MaxVoices);
 
     // How many of _commands the host has taken this step.
     private int _taken;
+
+    // How many buses a take has handed the host, and how many were registered before this step began.
+    // A registration raised between them was cleared untaken.
+    private int _busesTaken = 1;
+
+    private int _busesBeforeStep = 1;
 
     // Index 0 is the master bus. It sits in the table like any other bus, and a voice reaches its bus by
     // index with no name comparison.
@@ -90,9 +99,18 @@ public sealed partial class AudioMixer
     internal ReadOnlySpan<AudioCommand> Commands => CollectionsMarshal.AsSpan(_commands);
 
     // The step's commands no earlier take returned, which the host applies once each. The next
-    // step starts the count over.
+    // step starts the count over. A step the host never took, such as a scene start that threw, cleared its
+    // registrations unheard. They lead the next take, parents first, and the host's bus indices stay these.
     internal ReadOnlySpan<AudioCommand> TakeCommands()
     {
+        for (int bus = _busesTaken; bus < _busesBeforeStep; bus++)
+        {
+            _commands.Insert(
+                _taken + bus - _busesTaken,
+                new AudioCommand(AudioCommandKind.RegisterBus, Voice.None, Bus: bus, Parent: _buses[bus].Parent));
+        }
+
+        _busesTaken = _buses.Count;
         ReadOnlySpan<AudioCommand> taken = CollectionsMarshal.AsSpan(_commands)[_taken..];
         _taken = _commands.Count;
 
@@ -238,7 +256,7 @@ public sealed partial class AudioMixer
         slot.Clip = playback.Clip;
         slot.Bus = bus;
         slot.Volume = playback.Volume;
-        slot.Pitch = playback.Pitch;
+        slot.Pitch = Math.Clamp(playback.Pitch, MinPitch, MaxPitch);
         slot.Pan = playback.Pan;
         slot.Range = playback.Range;
         slot.Position = playback.Position;
@@ -256,7 +274,7 @@ public sealed partial class AudioMixer
             AudioCommandKind.Play,
             Voice.Of(index, slot.Generation),
             slot.Clip,
-            BusOf(bus),
+            bus,
             Gain(in slot),
             slot.Pitch,
             PanOf(in slot),
@@ -401,9 +419,10 @@ public sealed partial class AudioMixer
     /// Sets this voice's playback rate. The clip
     /// time a one-shot has left carries across, and its end tick is recomputed at the new rate.
     /// </summary>
+    /// <remarks>A rate outside [1/1024, 1024] plays at the nearer bound, which <see cref="GetPitch(Voice)"/> then reads.</remarks>
     public void SetPitch(Voice voice, float pitch)
     {
-        Guard.Positive(pitch, nameof(pitch));
+        pitch = Math.Clamp(Guard.Positive(pitch, nameof(pitch)), MinPitch, MaxPitch);
 
         if (!TryResolve(voice, out int index))
         {
@@ -573,6 +592,7 @@ public sealed partial class AudioMixer
     {
         _commands.Clear();
         _taken = 0;
+        _busesBeforeStep = _buses.Count;
         _tick = context.Tick;
 
         if (context.StepSeconds > 0.0 && context.StepSeconds != _stepSeconds)
@@ -837,8 +857,6 @@ public sealed partial class AudioMixer
             Pitch: pitch,
             Pan: kind == AudioCommandKind.SetPan ? PanOf(in slot) : 0f));
 
-    private AudioBus BusOf(int index) => _buses[index].Value;
-
     // Whether this slot holds nothing addressable, freeing it if it holds a one-shot that has run out. An
     // expired slot keeps Live until something reaches it. Walks over the table ask this instead of Live.
     // An expired voice left in place would respond to a bus-wide change.
@@ -907,7 +925,7 @@ public sealed partial class AudioMixer
         slot.Anchor = null;
         slot.Ramp.Active = false;
         slot.FadeStops = false;
-        slot.Generation = slot.Generation >= MaxGeneration ? 1 : slot.Generation + 1;
+        slot.Generation = SlotHandle.NextGeneration(slot.Generation);
     }
 
     private bool TryResolve(Voice voice, out int index)
@@ -1012,7 +1030,7 @@ public sealed partial class AudioMixer
     private void RaiseBusGain(int index)
     {
         float gain = index == 0 ? (_unfocused ? UnfocusedVolume : 1f) * _buses[0].Volume : _buses[index].Volume;
-        _commands.Add(new AudioCommand(AudioCommandKind.SetBusGain, Voice.None, Bus: BusOf(index), Gain: gain));
+        _commands.Add(new AudioCommand(AudioCommandKind.SetBusGain, Voice.None, Bus: index, Gain: gain));
     }
 
     // Throws as Play would for a declaration that conflicts, without changing anything.
@@ -1069,6 +1087,7 @@ public sealed partial class AudioMixer
 
         // A parent is registered before its child. Its index is always below its children's.
         _buses.Add(new Bus(bus) { Parent = parent });
+        _commands.Add(new AudioCommand(AudioCommandKind.RegisterBus, Voice.None, Bus: _buses.Count - 1, Parent: parent));
 
         return _buses.Count - 1;
     }

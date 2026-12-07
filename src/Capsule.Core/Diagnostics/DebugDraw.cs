@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using Capsule.Rendering;
@@ -41,8 +42,9 @@ public static class DebugDraw
     [field: ThreadStatic]
     private static DebugDrawBuffer? Buffer { get; set; }
 
-    // Write-only from the game's side. The host resolves a colour at draw time.
-    private static readonly Dictionary<string, ColorRgba> Colors = new(StringComparer.Ordinal)
+    // Write-only from the game's side. The host resolves a colour at draw time, and parallel runs may
+    // register channels concurrently.
+    private static readonly ConcurrentDictionary<string, ColorRgba> Colors = new(StringComparer.Ordinal)
     {
         [Colliders] = ColorRgba.Lime,
         [Camera] = ColorRgba.Cyan,

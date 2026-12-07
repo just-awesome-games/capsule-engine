@@ -25,7 +25,12 @@ internal static unsafe partial class Dxc
     /// </summary>
     /// <returns>The compiled object or preprocessed text, or null when it failed, and the errors and warnings as the command-line tool prints them.</returns>
     /// <exception cref="FormatException">The file name is not ASCII, which crashes the library where the command-line tool only garbled it.</exception>
-    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, params string[] options)
+    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, params string[] options) =>
+        Compile(tools, directory, source, null, options);
+
+    /// <summary>Compiles <paramref name="text"/> as the file <paramref name="source"/>, which is read where text is null.</summary>
+    /// <exception cref="FormatException">The file name is not ASCII, which crashes the library where the command-line tool only garbled it.</exception>
+    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, byte[]? text, params string[] options)
     {
         if (!Ascii.IsValid(source))
         {
@@ -33,9 +38,9 @@ internal static unsafe partial class Dxc
         }
 
         ShaderLibraries.Use(tools);
-        byte[] text = File.ReadAllBytes(Path.Combine(directory, source));
+        byte[] read = text ?? File.ReadAllBytes(Path.Combine(directory, source));
 
-        return ShaderLibraries.OnDeepStack(() => Compile(directory, text, [.. options, source]));
+        return ShaderLibraries.OnDeepStack(() => Compile(directory, read, [.. options, source]));
     }
 
     private static (byte[]? Object, string Messages) Compile(string directory, byte[] text, string[] arguments)
@@ -159,7 +164,7 @@ internal static unsafe partial class Dxc
         {
             public nint QueryInterface;
             public nint AddRef;
-            public delegate* unmanaged<IDxcCompiler3*, uint> Release;
+            public delegate* unmanaged<IDxcCompiler3*, nuint> Release;
             public delegate* unmanaged<IDxcCompiler3*, DxcBuffer*, nint*, uint, void*, Guid*, void**, int> Compile;
         }
     }
@@ -172,7 +177,7 @@ internal static unsafe partial class Dxc
         {
             public nint QueryInterface;
             public nint AddRef;
-            public delegate* unmanaged<IDxcOperationResult*, uint> Release;
+            public delegate* unmanaged<IDxcOperationResult*, nuint> Release;
             public delegate* unmanaged<IDxcOperationResult*, int*, int> GetStatus;
             public delegate* unmanaged<IDxcOperationResult*, IDxcBlob**, int> GetResult;
             public delegate* unmanaged<IDxcOperationResult*, IDxcBlob**, int> GetErrorBuffer;
@@ -188,7 +193,7 @@ internal static unsafe partial class Dxc
         {
             public nint QueryInterface;
             public nint AddRef;
-            public delegate* unmanaged<IDxcBlob*, uint> Release;
+            public delegate* unmanaged<IDxcBlob*, nuint> Release;
             public delegate* unmanaged<IDxcBlob*, void*> GetBufferPointer;
             public delegate* unmanaged<IDxcBlob*, nuint> GetBufferSize;
         }

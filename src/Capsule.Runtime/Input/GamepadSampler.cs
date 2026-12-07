@@ -225,7 +225,8 @@ internal sealed class GamepadSampler : IDisposable
     }
 
     // Brings the open pads in line with SDL's list. A failed read of the list changes nothing. A
-    // joystick the embedded database maps is a gamepad in the list by the time it is read.
+    // joystick the embedded database maps is a gamepad in the list by the time it is read. Until the
+    // database is read, a list with no unmapped joystick has nothing to report.
     private unsafe void Reconcile()
     {
         if (!_open)
@@ -233,7 +234,8 @@ internal sealed class GamepadSampler : IDisposable
             return;
         }
 
-        if (!_databaseRead && AnyJoystickUnmapped())
+        bool report = _databaseRead || FindUnmapped(report: false);
+        if (report && !_databaseRead)
         {
             _databaseRead = true;
             GamepadMappings.FillGaps();
@@ -255,45 +257,21 @@ internal sealed class GamepadSampler : IDisposable
             Sdl3.SDL_free((nint)ids);
         }
 
-        ReportUnmapped();
+        if (report)
+        {
+            FindUnmapped(report: true);
+        }
     }
 
-    private static unsafe bool AnyJoystickUnmapped()
+    // Whether a connected joystick has no gamepad mapping. With report, it names each such joystick once
+    // and returns false. A player reading the log learns the GUID a mapping line needs.
+    private unsafe bool FindUnmapped(bool report)
     {
         int count;
         uint* ids = Sdl3.SDL_GetJoysticks(&count);
         if (ids == null)
         {
             return false;
-        }
-
-        try
-        {
-            foreach (uint id in new ReadOnlySpan<uint>(ids, count))
-            {
-                if (!Sdl3.SDL_IsGamepad(id))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        finally
-        {
-            Sdl3.SDL_free((nint)ids);
-        }
-    }
-
-    // Names, once each, every connected joystick SDL has no gamepad mapping for. A player reading the
-    // log learns the GUID a mapping line needs.
-    private unsafe void ReportUnmapped()
-    {
-        int count;
-        uint* ids = Sdl3.SDL_GetJoysticks(&count);
-        if (ids == null)
-        {
-            return;
         }
 
         try
@@ -301,15 +279,25 @@ internal sealed class GamepadSampler : IDisposable
             byte* guid = stackalloc byte[33];
             foreach (uint id in new ReadOnlySpan<uint>(ids, count))
             {
-                if (Sdl3.SDL_IsGamepad(id) || !_unmapped.Add(id))
+                if (Sdl3.SDL_IsGamepad(id))
                 {
                     continue;
                 }
 
-                Sdl3.SDL_GUIDToString(Sdl3.SDL_GetJoystickGUIDForID(id), guid, 33);
-                string name = Marshal.PtrToStringUTF8((nint)Sdl3.SDL_GetJoystickNameForID(id)) ?? "unnamed";
-                Log.Info($"joystick '{name}' ({Marshal.PtrToStringUTF8((nint)guid)}) is not a gamepad. A mapping line for its GUID in {GamepadMappings.PlayerFile} beside the game makes it one");
+                if (!report)
+                {
+                    return true;
+                }
+
+                if (_unmapped.Add(id))
+                {
+                    Sdl3.SDL_GUIDToString(Sdl3.SDL_GetJoystickGUIDForID(id), guid, 33);
+                    string name = Marshal.PtrToStringUTF8((nint)Sdl3.SDL_GetJoystickNameForID(id)) ?? "unnamed";
+                    Log.Info($"joystick '{name}' ({Marshal.PtrToStringUTF8((nint)guid)}) is not a gamepad. A mapping line for its GUID in {GamepadMappings.PlayerFile} beside the game makes it one");
+                }
             }
+
+            return false;
         }
         finally
         {

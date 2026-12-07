@@ -147,9 +147,12 @@ public sealed class NativeSceneToolTests
         workspace.Write("Assets/broken.sheet.json", "{");
         workspace.Fail("--tile-maps", assembly);
         File.Delete(workspace.Full("Assets/broken.sheet.json"));
-        string blocked = Directory.CreateDirectory(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName + ".tmp")).FullName;
+        string cache = Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName);
+        File.Move(cache, cache + ".held");
+        Directory.CreateDirectory(cache);
         Assert.Contains("cannot be written", workspace.Fail("--tile-maps", assembly), StringComparison.Ordinal);
-        Directory.Delete(blocked);
+        Directory.Delete(cache);
+        File.Move(cache + ".held", cache);
         Assert.Equal(kept, File.ReadAllText(keys));
         workspace.Succeed("--tile-maps", assembly);
         Assert.NotEmpty(workspace.Output);

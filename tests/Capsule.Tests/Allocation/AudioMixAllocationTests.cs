@@ -89,7 +89,7 @@ public sealed class AudioMixAllocationTests
     {
         SampleSource source = new(new float[2 * 20_000], 2, 44_100);
         AudioClip music = new("hum", ".ogg", 4.0);
-        AudioBus sfx = new("sfx");
+        const int Sfx = 1;
         AudioRing<MixCommand> commands = new(AudioPlayer.CommandCapacity);
         AudioRing<VoiceEnded> ended = new(AudioPlayer.EndedCapacity);
         using AudioStreamer streamer = new();
@@ -105,13 +105,13 @@ public sealed class AudioMixAllocationTests
 
         AudioCommand[] resident =
         [
-            Command(AudioCommandKind.Play, Slot(0, 1), Step, bus: sfx),
+            Command(AudioCommandKind.Play, Slot(0, 1), Step, bus: Sfx),
             Command(AudioCommandKind.SetGain, Slot(0, 1), gain: 0.5f),
             Command(AudioCommandKind.SetPitch, Slot(0, 1), pitch: 1.5f),
             Command(AudioCommandKind.Stop, Slot(0, 1)),
-            Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0.5f, bus: sfx),
-            BusCommand(AudioCommandKind.SetBusEffects, sfx, 0f, EffectLevels.None with { EchoDelaySeconds = 0.1f, EchoVolume = 0.5f }),
-            BusCommand(AudioCommandKind.SetBusEffects, sfx, 0f, EffectLevels.None with { EchoDelaySeconds = 0.1f, LowPassHertz = 900f }),
+            Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0.5f, bus: Sfx),
+            BusCommand(AudioCommandKind.SetBusEffects, Sfx, 0f, EffectLevels.None with { EchoDelaySeconds = 0.1f, EchoVolume = 0.5f }),
+            BusCommand(AudioCommandKind.SetBusEffects, Sfx, 0f, EffectLevels.None with { EchoDelaySeconds = 0.1f, LowPassHertz = 900f }),
         ];
         AudioCommand[] streamed =
         [
@@ -119,7 +119,9 @@ public sealed class AudioMixAllocationTests
             Command(AudioCommandKind.Stop, Slot(1, 1)),
         ];
 
-        // The stream's first play builds it. Its retirement through the mixer's report pools it.
+        // The bus is registered once. The stream's first play builds it, and its retirement through the
+        // mixer's report pools it.
+        player.Apply([new AudioCommand(AudioCommandKind.RegisterBus, Voice.None, Bus: Sfx)]);
         player.Apply(resident);
         player.Apply(streamed);
         mixer.Mix(block);

@@ -17,7 +17,7 @@ public sealed class AudioLevelTests
         AudioMixer mixer = new();
         mixer.SetVolume(AudioBus.Master, 0.5f);
         mixer.SetVolume(Sfx, 0.8f);
-        Assert.Equal([(AudioBus.Master, 0.5f), (Sfx, 0.8f)], BusGains(mixer));
+        Assert.Equal([(0, 0.5f), (1, 0.8f)], BusGains(mixer));
 
         Advance(mixer, 1);
         mixer.Play(new AudioPlayback(Step) { Bus = Sfx, Volume = 0.5f });
@@ -29,23 +29,27 @@ public sealed class AudioLevelTests
         mixer.SetVolume(AudioBus.Master, 1f);
 
         Assert.Equal([(AudioCommandKind.SetBusGain, Voice.None), (AudioCommandKind.SetBusGain, Voice.None)], Raised(mixer));
-        Assert.Equal([(Sfx, 0.4f), (AudioBus.Master, 1f)], BusGains(mixer));
+        Assert.Equal([(1, 0.4f), (0, 1f)], BusGains(mixer));
     }
 
+    // A bus is registered with the host once, under its parent and before any command that names it,
+    // and then reached by its index. A command for a voice names no bus.
     [Fact]
-    public void APlayCommand_CarriesTheBusItWasPlayedOnAndOtherKindsCarryNone()
+    public void APlayCommand_CarriesTheIndexOfTheBusItWasPlayedOnAndOtherKindsCarryNone()
     {
         AudioMixer mixer = new();
-        Voice sfx = mixer.Play(new AudioPlayback(Theme) { Bus = Sfx, Loop = true });
+        Voice sfx = mixer.Play(new AudioPlayback(Theme) { Bus = new AudioBus("hits", Sfx), Loop = true });
         mixer.Play(new AudioPlayback(Theme) { Loop = true });
+        mixer.Play(new AudioPlayback(Theme) { Bus = Sfx, Loop = true });
 
-        Assert.Equal(Sfx, mixer.Commands[0].Bus);
-        Assert.Equal(AudioBus.Master, mixer.Commands[1].Bus);
+        Assert.Equal(
+            [(AudioCommandKind.RegisterBus, 1, 0), (AudioCommandKind.RegisterBus, 2, 1), (AudioCommandKind.Play, 2, 0), (AudioCommandKind.Play, 0, 0), (AudioCommandKind.Play, 1, 0)],
+            mixer.Commands.ToArray().Select(static command => (command.Kind, command.Bus, command.Parent)));
 
         Advance(mixer, 1);
         mixer.SetVolume(sfx, 0.5f);
 
-        Assert.Null(Assert.Single(mixer.Commands.ToArray()).Bus);
+        Assert.Equal(0, Assert.Single(mixer.Commands.ToArray()).Bus);
     }
 
     // Levelling a bus after playing into it within one step levels the bus and leaves the voice at
@@ -58,10 +62,10 @@ public sealed class AudioLevelTests
         mixer.SetVolume(Music, 0.4f);
 
         Assert.Equal(
-            [(AudioCommandKind.Play, voice), (AudioCommandKind.SetBusGain, Voice.None)],
+            [(AudioCommandKind.RegisterBus, Voice.None), (AudioCommandKind.Play, voice), (AudioCommandKind.SetBusGain, Voice.None)],
             Raised(mixer));
-        Assert.Equal(0.5f, mixer.Commands[0].Gain);
-        Assert.Equal([(Music, 0.4f)], BusGains(mixer));
+        Assert.Equal(0.5f, mixer.Commands[1].Gain);
+        Assert.Equal([(1, 0.4f)], BusGains(mixer));
     }
 
     // Bus volumes are the run's: what a boot scene levels stands for every scene after it, and the
@@ -78,7 +82,7 @@ public sealed class AudioLevelTests
 
         AudioCommand played = Assert.Single(host.Run.Audio.Commands.ToArray());
         Assert.Equal(AudioCommandKind.Play, played.Kind);
-        Assert.Equal(Music, played.Bus);
+        Assert.Equal(1, played.Bus);
         Assert.Equal(1f, played.Gain);
         Assert.Equal(0.25f, host.Run.Audio.GetVolume(Music));
     }
@@ -133,17 +137,17 @@ public sealed class AudioLevelTests
         mixer.Play(new AudioPlayback(Theme) { Bus = Music, Loop = true });
 
         mixer.BeginStep(Focused(1, false));
-        Assert.Equal((AudioCommandKind.SetBusGain, AudioBus.Master, 0f), Last(mixer));
+        Assert.Equal((AudioCommandKind.SetBusGain, 0, 0f), Last(mixer));
 
         mixer.UnfocusedVolume = 0.5f;
-        Assert.Equal((AudioCommandKind.SetBusGain, AudioBus.Master, 0.25f), Last(mixer));
+        Assert.Equal((AudioCommandKind.SetBusGain, 0, 0.25f), Last(mixer));
 
         mixer.BeginStep(Focused(2, false));
         Assert.Empty(mixer.Commands.ToArray());
 
         mixer.BeginStep(Focused(3, true));
         Assert.Equal([(AudioCommandKind.SetBusGain, Voice.None)], Raised(mixer));
-        Assert.Equal((AudioCommandKind.SetBusGain, AudioBus.Master, 0.5f), Last(mixer));
+        Assert.Equal((AudioCommandKind.SetBusGain, 0, 0.5f), Last(mixer));
     }
 
     private static StepContext Focused(long tick, bool focused)
@@ -155,11 +159,11 @@ public sealed class AudioLevelTests
     }
 
     // The last command raised. A command raised outside a step is appended to the last step's list.
-    private static (AudioCommandKind Kind, AudioBus Bus, float Gain) Last(AudioMixer mixer)
+    private static (AudioCommandKind Kind, int Bus, float Gain) Last(AudioMixer mixer)
     {
         AudioCommand command = mixer.Commands[^1];
 
-        return (command.Kind, command.Bus!, command.Gain);
+        return (command.Kind, command.Bus, command.Gain);
     }
 
     private sealed class LevellingScene : Scene

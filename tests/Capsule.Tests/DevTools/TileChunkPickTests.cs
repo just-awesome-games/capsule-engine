@@ -28,7 +28,7 @@ public sealed class TileChunkPickTests
         FrameView view = simulation.View;
         List<Entity> stack = [];
 
-        Picker.Pick(view, runs.ToArray(), map.CellCenter(x, y), Vector2.Zero, stack);
+        new Picker().Pick(view, runs.ToArray(), map.CellCenter(x, y), Vector2.Zero, stack);
 
         Assert.NotEmpty(view.TileRuns.ToArray());
         Assert.Equal(hit ? [map] : [], stack);

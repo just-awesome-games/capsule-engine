@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using Capsule.Diagnostics;
 
 namespace Capsule.Runtime;
@@ -25,6 +24,10 @@ internal sealed class FrameDiagnostics : IDisposable
     private readonly long[] _stages;
     private readonly long _exitAfterTicks;
     private readonly Func<long> _timestamp;
+
+    // The process's allocation estimate. A thread ending elsewhere can hold it back by its unused
+    // allocation, which no test can rule out.
+    private readonly Func<long> _processAllocated;
 
     // Buffers move from _free to the frame path, full to _full, and back to _free once written. One
     // writer thread drains _full in order, which is the order the frames were closed in.
@@ -69,18 +72,19 @@ internal sealed class FrameDiagnostics : IDisposable
     internal static bool IsExitAfter(double seconds) => double.IsFinite(seconds) && seconds > 0d;
 
     // builderEntered is the timestamp taken when the builder was created, the trace's first stage.
-    internal FrameDiagnostics(string path, long builderEntered, double? exitAfterSeconds, Func<long> timestamp)
-        : this(OpenWriter(path), builderEntered, exitAfterSeconds, timestamp)
+    internal FrameDiagnostics(string path, long builderEntered, double? exitAfterSeconds, Func<long> timestamp, Func<long>? processAllocated = null)
+        : this(OpenWriter(path), builderEntered, exitAfterSeconds, timestamp, processAllocated)
     {
     }
 
     // The capture owns writer and disposes it.
-    internal FrameDiagnostics(TextWriter writer, long builderEntered, double? exitAfterSeconds, Func<long> timestamp)
+    internal FrameDiagnostics(TextWriter writer, long builderEntered, double? exitAfterSeconds, Func<long> timestamp, Func<long>? processAllocated = null)
     {
         _stages = [builderEntered, -1, -1, -1, -1, -1];
         // A positive duration under one tick still binds. Zero is no budget.
         _exitAfterTicks = exitAfterSeconds is { } seconds ? Math.Max(1L, (long)(seconds * Stopwatch.Frequency)) : 0;
         _timestamp = timestamp;
+        _processAllocated = processAllocated ?? (static () => GC.GetTotalAllocatedBytes(precise: false));
         Clock = new FrameClock(timestamp);
         _writer = writer;
 
@@ -119,7 +123,7 @@ internal sealed class FrameDiagnostics : IDisposable
     {
         long now = Clock.Start;
         long allocated = GC.GetAllocatedBytesForCurrentThread();
-        long processAllocated = GC.GetTotalAllocatedBytes(precise: false);
+        long processAllocated = _processAllocated();
 
         // The first update is the trace's last stage before the draw it feeds.
         if (_stages[(int)Stage.FirstUpdate] < 0)
@@ -201,7 +205,7 @@ internal sealed class FrameDiagnostics : IDisposable
 
         _framesEnded = true;
         OpenUndrawn();
-        Close(_timestamp(), GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(precise: false));
+        Close(_timestamp(), GC.GetAllocatedBytesForCurrentThread(), _processAllocated());
     }
 
     // Every full buffer is written before the partial one. A graceful exit loses nothing and the rows
@@ -439,4 +443,48 @@ internal sealed class FrameDiagnostics : IDisposable
         long HeapBytes,
         int UploadBytes,
         long TextureBytes);
+}
+
+// One host frame's sample, in wall-clock milliseconds from its start to the next frame's, and the fixed steps
+// it ran.
+internal readonly record struct FrameSample(double IntervalMs, double UpdateMs, double DrawMs, int Steps);
+
+// Times each host frame's update, which frame diagnostics write and the overlay's frame pane shows. The host
+// reads the clock here twice a frame, and only a development build makes one.
+internal sealed class FrameClock(Func<long> timestamp)
+{
+    // When the frame in progress began, and when its update ended.
+    internal long Start { get; private set; }
+
+    internal long UpdateEnd { get; private set; }
+
+    internal int Steps { get; private set; }
+
+    // The frames begun so far.
+    internal long Frames { get; private set; }
+
+    // The frame the latest BeginUpdate closed, zero until a second frame begins.
+    internal FrameSample Last { get; private set; }
+
+    // lastDrawMs is the cost of the last frame's draw, which the host measured.
+    internal void BeginUpdate(double lastDrawMs)
+    {
+        long now = timestamp();
+        if (Frames > 0)
+        {
+            Last = new FrameSample(Milliseconds(now - Start), Milliseconds(UpdateEnd - Start), lastDrawMs, Steps);
+        }
+
+        Start = now;
+        Frames++;
+    }
+
+    // steps: The fixed steps the update ran, zero on a frame that had not accumulated one.
+    internal void EndUpdate(int steps)
+    {
+        UpdateEnd = timestamp();
+        Steps = steps;
+    }
+
+    internal static double Milliseconds(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
 }

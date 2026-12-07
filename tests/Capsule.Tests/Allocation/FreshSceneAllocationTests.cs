@@ -105,6 +105,22 @@ public sealed class FreshSceneAllocationTests(ITestOutputHelper output)
         AssertTrainsAt(trains, 12f);
     }
 
+    // A handler a shove raises moves a body to another layer, and the shove gathers again. A fresh scene holds room
+    // for the bodies the shove has judged, and a crowd past the starting buffer that an earlier shove gathered has
+    // room too. That first regather costs nothing.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(40)]
+    public void AFreshScenesFirstShoveThatGathersAgain_AllocatesNothing(int crowd)
+    {
+        _ = Regather(crowd, out _);
+
+        long bytes = Regather(crowd, out int crushes);
+
+        Assert.Equal(0, bytes);
+        Assert.Equal(1, crushes);
+    }
+
     // Steps scene through the warm-up, adds joining to it, and returns the bytes of the measured steps after.
     private static long BytesAfterJoining(Scene scene, params Entity[] joining)
     {
@@ -123,6 +139,36 @@ public sealed class FreshSceneAllocationTests(ITestOutputHelper output)
         return StepMeasurement.Bytes(
             step => simulation.Step(new StepContext(StepMeasurement.StepSeconds, input, StepMeasurement.WarmupSteps + step)),
             warmup: 0);
+    }
+
+    // Pushes a body against a wall, where its crush handler moves it onto the pusher's layer, and returns the push's
+    // bytes. A crowd of bodies the pusher gathers and moves none of stands in its path, and a short push away from them
+    // gathers them first. A far body the pusher moves keeps the crowd's layer gathered after the crushed body leaves it.
+    private static long Regather(int crowd, out int crushes)
+    {
+        Scene scene = SceneFixtures.Terrain("#....", "#....", "#....").Started();
+        Slab pusher = scene.Add(new Slab(new Vector2(40f, 20f), CollisionFixtures.Platform, new Vector2(8f, 16f)));
+        Rider pinned = scene.Add(new Rider(new Vector2(16f, 24f), CollisionFixtures.Platform) { Collider = { Layer = CollisionFixtures.Crate } });
+        scene.Add(new Rider(new Vector2(200f, 24f), CollisionFixtures.Platform) { Collider = { Layer = CollisionFixtures.Crate } });
+        for (int index = 0; index < crowd; index++)
+        {
+            scene.Add(new Rider(new Vector2(36f, 24f)) { Collider = { Layer = CollisionFixtures.Crate } });
+        }
+
+        pusher.Position = new Vector2(42f, 20f);
+        int crushed = 0;
+        pinned.Mover.Crushed += _ =>
+        {
+            crushed++;
+            pinned.Collider.Layer = CollisionFixtures.Platform;
+        };
+
+        long before = StepMeasurement.Start();
+        pusher.Position = new Vector2(22f, 20f);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        crushes = crushed;
+
+        return bytes;
     }
 
     private static void AssertTrainsAt(Rider[,] trains, float lead)

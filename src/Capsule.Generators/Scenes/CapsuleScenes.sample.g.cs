@@ -68,6 +68,7 @@ namespace Capsule.Generated
             {
                 SetUnlit(scene, members.Bool("unlit"));
             }
+            members.Declares("camera, size, clearColor, ambient, unlit");
         }
 
         private static void Apply_Game_PlayableScene(global::Capsule.Scenes.Scene composed, global::Capsule.Scenes.AuthoredMembers members)
@@ -78,6 +79,7 @@ namespace Capsule.Generated
             {
                 SetFloor(scene, members.Int("floor"));
             }
+            members.Declares("camera, size, clearColor, ambient, unlit, floor");
         }
 
         private static global::Capsule.Scenes.Camera Object_Capsule_Scenes_Camera(global::Capsule.Scenes.Camera? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
@@ -98,12 +100,14 @@ namespace Capsule.Generated
             {
                 target.ScrollCenter = members.IsNull("scrollCenter") ? null : members.Vector2("scrollCenter");
             }
+            members.Declares("scrollCenter");
             return target;
         }
 
         private static global::Game.GameCamera Fill_Game_GameCamera(global::Game.GameCamera target, global::Capsule.Scenes.AuthoredMembers members)
         {
             Fill_Capsule_Scenes_Camera(target, members);
+            members.Declares("scrollCenter");
             return target;
         }
 

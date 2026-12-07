@@ -186,20 +186,19 @@ internal sealed class DerivationCache
     }
 
     /// <summary>Records <paramref name="entry"/> as completed this run, replacing any entry the derivation had.</summary>
-    /// <remarks>Safe to call concurrently for different steps.</remarks>
+    /// <remarks>Safe to call concurrently.</remarks>
     internal void Complete(string step, string name, DerivationJson entry)
     {
-        Dictionary<string, DerivationJson>? entries;
         lock (_completed)
         {
-            if (!_completed.TryGetValue(step, out entries))
+            if (!_completed.TryGetValue(step, out Dictionary<string, DerivationJson>? entries))
             {
                 entries = new Dictionary<string, DerivationJson>(Keys.PathComparer);
                 _completed.Add(step, entries);
             }
-        }
 
-        entries[name] = entry;
+            entries[name] = entry;
+        }
     }
 
     /// <summary>Writes the cache through a temporary beside it, holding exactly the derivations this run completed.</summary>
@@ -213,13 +212,24 @@ internal sealed class DerivationCache
             Derivations = _completed.OrderBy(static step => step.Key, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal),
         };
 
-        string temporary = _path + ".tmp";
-        using (FileStream file = File.Create(temporary))
+        // Each write has its own name. A concurrent build's write never shares or deletes it.
+        string temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            JsonSerializer.Serialize(file, written, DerivationCacheJsonContext.Default.DerivationCacheJson);
-        }
+            using (FileStream file = File.Create(temporary))
+            {
+                JsonSerializer.Serialize(file, written, DerivationCacheJsonContext.Default.DerivationCacheJson);
+            }
 
-        File.Move(temporary, _path, overwrite: true);
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
 
     // Each part is prefixed with its length. No two lists of parts hash the same bytes.

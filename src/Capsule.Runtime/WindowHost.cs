@@ -40,7 +40,6 @@ internal sealed unsafe class WindowHost
     private readonly FixedStepScheduler _scheduler;
     private readonly GamepadRumble _rumble = new(GamepadRumble.WriteToPad);
     private readonly FramePacer _pacer = new();
-    private readonly FrameStart _frameStart = new();
     private readonly InputFeed _input = new();
 
     // What the player's keyboard layout prints on each key, indexed by key, which the run's input
@@ -534,9 +533,10 @@ internal sealed unsafe class WindowHost
             ReadRefreshRate();
         }
 
-        // The run owns the pace and the scheduler holds what is applied. Copied after the overlay's
-        // intercept, which may move it, and before the frame's elapsed time is spent. The output is
-        // the window's extent in pixels, and a replay writes its recorded one into each step.
+        // The run owns the pace and the scheduler applies it, times the overlay's own multiplier.
+        // Copied before the frame's elapsed time is spent. A pace a step set applies from the next
+        // frame. The output is the window's extent in pixels, and a replay writes its recorded one into
+        // each step.
         _scheduler.TimeScale = _scenes.Run.TimeScale;
         (int outputWidth, int outputHeight) = _renderer.WindowSize;
         _scheduler.Output = new Vector2(outputWidth, outputHeight);
@@ -625,6 +625,10 @@ internal sealed unsafe class WindowHost
         _clock?.EndUpdate(_scheduler.StepsThisFrame);
         _diagnostics?.EndUpdate(_scheduler.Tick, _gpu.TextureBytes);
 
+        // Decided before the draw, which submits the frame the hold's next wait is fenced on.
+        double holdPeriodSeconds = FramePacer.HoldPeriodSeconds(_scenes.Run.Display, _presented, _minimized, _capPeriodSeconds);
+        _renderer.WatchesFrames = holdPeriodSeconds > 0;
+
         // A minimized window shows nothing. Its frames build and draw nothing. A run that is exiting
         // draws nothing either: its scenes have released what the frame would draw. Nor does a replay
         // fast-forwarding.
@@ -642,15 +646,14 @@ internal sealed unsafe class WindowHost
 
         // SDL pumps the events once this returns. The next frame samples what the player did while
         // this one waited. The swapchain wait holds the sample back until the device can take the
-        // frame it starts, the cap's wait holds it to the run's rate, and the frame start holds it as
-        // close to the next refresh as the frame can run.
+        // frame it starts, then the pacer either holds it to the run's cap or holds it as close to the
+        // next refresh as the frame can run.
         if (fastForward)
         {
             return true;
         }
 
-        long waitStarted = Stopwatch.GetTimestamp();
-        long ready = waitStarted;
+        long ready = Stopwatch.GetTimestamp();
         if (!_minimized)
         {
             // The GPU runs inside the swapchain wait, and only what follows its finish is spare.
@@ -659,12 +662,7 @@ internal sealed unsafe class WindowHost
             _gpu.WaitForSwapchain();
         }
 
-        long woke = Stopwatch.GetTimestamp();
-        _pacer.Wait(_capPeriodSeconds);
-        double held = FrameStart.PeriodSeconds(_scenes.Run.Display, _presented, _minimized, _capPeriodSeconds);
-        _renderer.WatchesFrames = held > 0;
-        _frameStart.Hold(ready, woke, held);
-        _frameDue = held > 0 ? woke : 0;
+        _frameDue = _pacer.Pace(ready, Stopwatch.GetTimestamp(), _capPeriodSeconds, holdPeriodSeconds);
         return true;
     }
 

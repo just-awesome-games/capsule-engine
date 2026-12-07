@@ -7,7 +7,7 @@ using static Capsule.Tests.Scenes.SceneFixtures;
 
 namespace Capsule.Tests.Runtime;
 
-// A decode failure's spec installs the log sink, one process-wide slot.
+// The prefetch failure spec installs the log sink, one process-wide slot.
 [Collection(LogSinkCollection.Name)]
 public sealed class ScenePrefetchTests
 {
@@ -124,16 +124,20 @@ public sealed class ScenePrefetchTests
         Assert.All(created.Values, static assets => Assert.Single(assets));
     }
 
-    // The scene that preloads the asset decodes it again at its boundary, where the failure throws.
-    [Fact]
-    public void APrefetchDecodeFailure_IsLoggedAndLeavesNothingWarm()
+    // The scene that preloads the asset loads it again at its boundary, where the failure throws. A failure in its
+    // decode or in finishing its upload is logged the same, and an upload that fails is discarded.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APrefetchFailure_IsLoggedAndLeavesNothingWarm(bool inDecode)
     {
         CollectingLogSink log = new();
         Log.UseSink(log);
         try
         {
+            FailingUpload upload = new();
             using Capsule.Runtime.Assets.SceneAssetStore<TextureHandle, DisposalProbe> store = new(
-                static _ => throw new InvalidDataException("the file is damaged"), long.MaxValue);
+                _ => inDecode ? throw new InvalidDataException("the file is damaged") : upload, long.MaxValue);
 
             store.Prefetch([First]);
             PumpUntil(store, () => log.Entries.Count > 0);
@@ -142,6 +146,7 @@ public sealed class ScenePrefetchTests
             Assert.Equal(LogLevel.Warning, entry.Level);
             Assert.Contains("first", entry.Message, StringComparison.Ordinal);
             Assert.Contains("the file is damaged", entry.Message, StringComparison.Ordinal);
+            Assert.Equal(!inDecode, upload.Discarded);
             Assert.Throws<InvalidDataException>(() => store.ChangeScene([First]));
         }
         finally
@@ -168,6 +173,18 @@ public sealed class ScenePrefetchTests
         }
 
         Assert.True(done(), "the prefetch decodes never landed");
+    }
+
+    // Decodes, then fails as it finishes on the device.
+    private sealed class FailingUpload : Capsule.Runtime.Assets.IPendingAsset<DisposalProbe>
+    {
+        internal bool Discarded { get; private set; }
+
+        public bool Advance(ref long budget) => true;
+
+        public DisposalProbe Finish() => throw new InvalidDataException("the file is damaged");
+
+        public void Discard() => Discarded = true;
     }
 
     // Opens a plain scene in the step it prefetches the arena.

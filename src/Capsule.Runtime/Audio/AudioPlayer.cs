@@ -2,15 +2,11 @@ using Capsule.Audio;
 
 namespace Capsule.Runtime.Audio;
 
-// The game thread's side of the mix: one entry per mixer slot holding the generation it was last
-// played at, the translation of each step's commands into the mix thread's, and the retirement of
-// the voices the mix thread reports ended. A bus's gain and effects are its state, not a hold on its
-// voices, and pass the host's suspension untouched.
-//
-// The mixer in Core is the authority on what is playing, and nothing here is read back into it. A
-// command naming a generation the table does not hold addresses a voice that has been stolen,
-// expired or stopped, and is dropped. The mixer raises no Stop for a one-shot that ran out, and the
-// mix thread's report retires it here instead.
+// The game thread's side of the mix: the translation of each step's commands into the mix thread's,
+// with a resident clip's samples or a streamed clip's stream, and the retirement of the streams the
+// mix thread reports ended. The mixer in Core is the authority on what is playing and on its buses'
+// indices, and nothing here is read back into it. The mix thread drops a command for a voice that has
+// ended, and holds the host's suspension.
 //
 // A warm play of a resident clip, a stop or a change allocates nothing. The streaming worker opens a
 // streamed play's file and a decoder over it, because a file handle is per play. Meeting a bus for
@@ -32,19 +28,12 @@ internal sealed class AudioPlayer
     private readonly AudioStreamer _streams;
     private readonly AudioRing<MixCommand> _commands;
     private readonly AudioRing<VoiceEnded> _ended;
-    private readonly Entry[] _slots = new Entry[AudioMixer.MaxVoices];
 
-    // Bus names to the mixer's bus indices, 0 being the master bus.
-    private readonly Dictionary<string, int> _buses = new(StringComparer.Ordinal);
-    private MixBus[] _mixBuses = [];
+    // Every bus but the master, by index less one.
+    private MixBus[] _buses = [];
 
     // The echo delay each bus's line was last handed for, by index with 0 the master, or 0 for none.
     private float[] _lineDelays = new float[1];
-
-    // The host's suspension, a layer over each voice's own pause. While it is on, every voice is held
-    // whatever the game asked, and what the game asks meanwhile is remembered instead of applied. A
-    // resume restores the voices the game has playing.
-    private bool _suspended;
 
     // Whether the mix has stopped for good, after which nothing is posted or opened.
     private bool _silenced;
@@ -59,43 +48,14 @@ internal sealed class AudioPlayer
 
     // Holds every voice, including one the game paused, whose pause outlives the suspension. A voice
     // played while suspended starts held and begins on Resume.
-    internal void Suspend()
-    {
-        if (_suspended)
-        {
-            return;
-        }
-
-        _suspended = true;
-        Hold(MixCommandKind.Pause);
-    }
+    internal void Suspend() => Post(new MixCommand(MixCommandKind.SuspendAll, 0, 0));
 
     // Lets every voice the game has playing sound again. A voice the game paused stays paused.
-    internal void Resume()
-    {
-        if (!_suspended)
-        {
-            return;
-        }
-
-        _suspended = false;
-        Hold(MixCommandKind.Resume);
-    }
+    internal void Resume() => Post(new MixCommand(MixCommandKind.ResumeAll, 0, 0));
 
     // Stops every voice the game has, paused or held, as a replay's fast-forward drops the sounds it
     // started unheard. A held voice has faded to nothing and ends without a sound.
-    internal void StopAll()
-    {
-        for (int slot = 0; slot < _slots.Length; slot++)
-        {
-            ref Entry entry = ref _slots[slot];
-            if (entry.Live)
-            {
-                Post(new MixCommand(MixCommandKind.Stop, slot, entry.Generation));
-                entry = default;
-            }
-        }
-    }
+    internal void StopAll() => Post(new MixCommand(MixCommandKind.StopAll, 0, 0));
 
     // Once the mix thread has faulted. The run plays on silently, and every stream goes back to its
     // worker's pool, because no mix reads one again.
@@ -114,66 +74,36 @@ internal sealed class AudioPlayer
 
         foreach (AudioCommand command in commands)
         {
-            if (command.Kind == AudioCommandKind.SetBusGain)
-            {
-                Post(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: command.Gain) { Bus = Bus(command.Bus) });
-
-                continue;
-            }
-
-            if (command.Kind == AudioCommandKind.SetBusEffects)
-            {
-                Post(Effects(command));
-
-                continue;
-            }
-
             int slot = command.Voice.Slot;
-            if ((uint)slot >= (uint)_slots.Length)
-            {
-                continue;
-            }
-
             int generation = command.Voice.Generation;
-            if (command.Kind == AudioCommandKind.Play)
-            {
-                // A steal raises the old voice's Stop first, but an expired one-shot raises nothing.
-                // The mixer replaces whatever the slot still holds.
-                Post(Play(command));
-                _slots[slot] = new Entry(generation);
-
-                continue;
-            }
-
-            ref Entry entry = ref _slots[slot];
-            if (!entry.Live || entry.Generation != generation)
-            {
-                continue;
-            }
-
             switch (command.Kind)
             {
+                case AudioCommandKind.RegisterBus:
+                    Register(command.Parent);
+                    break;
+
+                case AudioCommandKind.SetBusGain:
+                    Post(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: command.Gain) { Bus = command.Bus });
+                    break;
+
+                case AudioCommandKind.SetBusEffects:
+                    Post(Effects(command));
+                    break;
+
+                case AudioCommandKind.Play:
+                    Post(Play(command));
+                    break;
+
                 case AudioCommandKind.Stop:
-                    entry = default;
                     Post(new MixCommand(MixCommandKind.Stop, slot, generation));
                     break;
 
                 case AudioCommandKind.Pause:
-                    entry.Paused = true;
-                    if (!_suspended)
-                    {
-                        Post(new MixCommand(MixCommandKind.Pause, slot, generation));
-                    }
-
+                    Post(new MixCommand(MixCommandKind.Pause, slot, generation));
                     break;
 
                 case AudioCommandKind.Resume:
-                    entry.Paused = false;
-                    if (!_suspended)
-                    {
-                        Post(new MixCommand(MixCommandKind.Resume, slot, generation));
-                    }
-
+                    Post(new MixCommand(MixCommandKind.Resume, slot, generation));
                     break;
 
                 case AudioCommandKind.SetGain:
@@ -191,8 +121,8 @@ internal sealed class AudioPlayer
         }
     }
 
-    // Once a frame, on the game thread. Retires what the mix thread reports ended: a one-shot that
-    // ran out leaves the table, and a stream goes back to its worker's pool.
+    // Once a frame, on the game thread. A stream the mix thread reports ended goes back to its
+    // worker's pool.
     internal void Update()
     {
         if (_ended.Overflowed)
@@ -204,12 +134,6 @@ internal sealed class AudioPlayer
         while (_ended.TryRead(out VoiceEnded ended))
         {
             ended.Stream?.Retire();
-
-            ref Entry entry = ref _slots[ended.Slot];
-            if (entry.Live && entry.Generation == ended.Generation)
-            {
-                entry = default;
-            }
         }
     }
 
@@ -218,9 +142,8 @@ internal sealed class AudioPlayer
         AudioClip clip = command.Clip;
         MixCommand play = new(MixCommandKind.Play, command.Voice.Slot, command.Voice.Generation, command.Gain, command.Pitch, command.Pan)
         {
-            Bus = Bus(command.Bus),
+            Bus = command.Bus,
             Loop = command.Loop,
-            Held = _suspended,
         };
 
         if (clip.IsStreamed)
@@ -248,7 +171,7 @@ internal sealed class AudioPlayer
     // fade or an equal set keeps the line the bus has, and a delay of 0 drops it.
     private MixCommand Effects(in AudioCommand command)
     {
-        int bus = Bus(command.Bus);
+        int bus = command.Bus;
         EffectLevels levels = command.Effects;
         float delay = levels.EchoDelaySeconds;
         float[]? line = null;
@@ -263,40 +186,15 @@ internal sealed class AudioPlayer
         return new MixCommand(MixCommandKind.SetBusEffects, 0, 0) { Bus = bus, Effects = levels, Line = line };
     }
 
-    // The mixer's index for bus, null being the master. A bus heard for the first time hands the mixer a
-    // larger set of buses, after its parent's.
-    private int Bus(AudioBus? bus)
+    // Core registers each bus once, after its parent, at the next index. The mix takes a larger set of
+    // buses.
+    private void Register(int parent)
     {
-        if (bus?.Parent is null)
-        {
-            return 0;
-        }
-
-        return _buses.TryGetValue(bus.Name, out int index) ? index : Register(bus.Name, Bus(bus.Parent));
-    }
-
-    private int Register(string name, int parent)
-    {
-        MixBus[] buses = [.. _mixBuses, new MixBus(parent)];
-        _mixBuses = buses;
+        MixBus[] buses = [.. _buses, new MixBus(parent)];
+        _buses = buses;
         Array.Resize(ref _lineDelays, buses.Length + 1);
 
         Post(new MixCommand(MixCommandKind.Buses, 0, 0) { Buses = buses });
-        _buses.Add(name, buses.Length);
-
-        return buses.Length;
-    }
-
-    private void Hold(MixCommandKind kind)
-    {
-        for (int slot = 0; slot < _slots.Length; slot++)
-        {
-            Entry entry = _slots[slot];
-            if (entry.Live && !entry.Paused)
-            {
-                Post(new MixCommand(kind, slot, entry.Generation));
-            }
-        }
     }
 
     // A full ring would drop the command, and a dropped Stop would play a voice forever. The mix thread
@@ -326,15 +224,5 @@ internal sealed class AudioPlayer
 
             Thread.Sleep(1);
         }
-    }
-
-    private struct Entry(int generation)
-    {
-        internal int Generation = generation;
-
-        internal bool Live = true;
-
-        // Whether the game itself paused this voice. The host's suspension is layered over it.
-        internal bool Paused;
     }
 }

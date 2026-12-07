@@ -76,6 +76,25 @@ public sealed class ParticleBoundsTests
         Assert.True(emitter.Bounds.Contains(new Vector2(39f, 39f)));
     }
 
+    // Bounds grow by the largest scale among the live particles, not one a dead particle held.
+    [Fact]
+    public void Bounds_ShrinkOnceTheLargestParticleDies()
+    {
+        (_, ParticleEmitter emitter, SimulationHost host) = ParticleEmitterTests.Build(capacity: 8);
+        emitter.Scale = 10f;
+        emitter.Lifetime = new FloatRange(0.05f, 0.05f);
+        emitter.Emit(1);
+        host.Step();
+
+        emitter.Scale = 1f;
+        emitter.Lifetime = new FloatRange(10f, 10f);
+        emitter.Emit(1);
+        host.Step(5);
+
+        Assert.Equal(1, emitter.Alive);
+        Assert.True(emitter.Bounds.Size.X < 12f, $"bounds {emitter.Bounds} grow past the live particle's 4x4 frame at scale 1");
+    }
+
     // An emitter wider than the view once handed the view every particle to cull, which cost a wide emitter its whole
     // pool each frame. The particle left of the view reaches into it by its frame's far corner and still draws.
     [Fact]
