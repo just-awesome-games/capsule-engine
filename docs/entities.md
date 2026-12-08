@@ -92,6 +92,14 @@ Scene.Add(Scene.Pool<Ripple>().Take().At(Position));
 
 The engine returns the entity to its pool when it leaves and resets its own components' per-life state.
 
+A scene's pool adds up every declaration, which is each declarer's worst case. Declarers that are never live
+together, such as placements spread across a long level, overcount. The scene caps such a pool at what can be
+live at once, and the overlay's scene page shows each pool's peak beside its capacity:
+
+```csharp
+protected override void CollectAssets(AssetCollection assets) => assets.PoolLimit<Ripple>(capacity: 6);
+```
+
 Each kind of pooled entity is a type of its own, which the scene's pool is found by. Two effects that
 differ only in their clip are two small types. `EntityPool<T>` states when a spawner holds a pool of its
 own. A pool that must span scenes lives on `Run.State<T>()` and builds its entities where it lives. An

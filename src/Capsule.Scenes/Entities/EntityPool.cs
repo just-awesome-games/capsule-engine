@@ -10,7 +10,13 @@ internal interface IEntityPool
 {
     int Capacity { get; }
 
+    int Active { get; }
+
+    int Peak { get; }
+
     bool Shared { get; }
+
+    Type EntityType { get; }
 
     void Return(Entity entity);
 
@@ -64,6 +70,10 @@ public sealed class EntityPool<T> : IEntityPool
     // Set on a scene's shared pool, whose first-take log names the declaration that preloads it.
     internal bool Shared { get; init; }
 
+    /// <summary>The most entities taken at once since the pool was built.</summary>
+    /// <remarks>Compare it with <see cref="Capacity"/> after a hard stretch of play to size the pool.</remarks>
+    public int Peak { get; private set; }
+
     /// <summary>Builds <paramref name="capacity"/> entities now through <paramref name="create"/> and holds them idle.</summary>
     /// <param name="create">Builds one more entity, on demand. Every entity it ever returns is owned by this pool for life.</param>
     /// <param name="capacity">How many entities to build now. Positive.</param>
@@ -113,6 +123,7 @@ public sealed class EntityPool<T> : IEntityPool
 
         T built = Build();
         built.IdleInPool = false;
+        Peak = Math.Max(Peak, Active);
         return built;
     }
 
@@ -126,6 +137,7 @@ public sealed class EntityPool<T> : IEntityPool
         }
 
         entity.IdleInPool = false;
+        Peak = Math.Max(Peak, Active);
         return true;
     }
 
@@ -183,6 +195,8 @@ public sealed class EntityPool<T> : IEntityPool
     }
 
     bool IEntityPool.Shared => Shared;
+
+    Type IEntityPool.EntityType => typeof(T);
 
     void IEntityPool.Return(Entity entity)
     {

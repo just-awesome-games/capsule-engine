@@ -34,7 +34,7 @@ tenth of the view's visible span.
 
 | Row | Key | Action |
 |---|---|---|
-| Scene | `S` | Opens the scene page. It lists the scene's panel, a Camera row that opens the camera's panel, and the entities as a tree, each by its `Name`, which the scene numbers in the order entities join: `Avatar`, then `Avatar (1)`. An entity row opens that entity's panel, which lists its parent and then its children, each of which opens its own. |
+| Scene | `S` | Opens the scene page. It lists the scene's panel, a Camera row that opens the camera's panel, each shared pool with its active count, peak and capacity, and the entities as a tree, each by its `Name`, which the scene numbers in the order entities join: `Avatar`, then `Avatar (1)`. An entity row opens that entity's panel, which lists its parent and then its children, each of which opens its own. |
 | Step | Right, D-pad right | Runs one fixed step and holds again. Held, it repeats. |
 | Debug Draw | `D` | Lists the channels that have emitted and switches each on or off. |
 | Time Scale | `T` | Plays the run from 0.25x to 4x of the pace the game set in `Run.TimeScale`, which it leaves unchanged. |

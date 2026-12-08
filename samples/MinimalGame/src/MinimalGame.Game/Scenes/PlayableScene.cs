@@ -33,6 +33,11 @@ public abstract class PlayableScene : Scene
         Add(_pauseMenu);
     }
 
+    // The player's eight bolts declare a burst each and the player two more, ten in all. A burst lasts at
+    // most 0.35 s, and few bolts land that close together. The overlay's scene page shows a run's peak.
+    /// <inheritdoc/>
+    protected override void CollectAssets(AssetCollection assets) => assets.PoolLimit<SparkBurst>(capacity: 4);
+
     /// <inheritdoc/>
     protected override void OnStart()
     {

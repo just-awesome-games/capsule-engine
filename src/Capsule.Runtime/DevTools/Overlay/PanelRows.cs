@@ -40,6 +40,19 @@ internal sealed class PanelRows
         AddRows(rows, PanelSubject.Scene, null);
         rows.Insert(1, new OverlayRow("Camera", _openCamera, scene.Camera.GetType().Name));
 
+        // Each shared pool's peak beside its capacity, which a limit is sized against.
+        IReadOnlyList<IEntityPool> pools = scene.Pools.All;
+        if (pools.Count > 0)
+        {
+            rows.Add(new OverlayRow(string.Empty, null));
+            rows.Add(new OverlayRow("[Pools]", null));
+            foreach (IEntityPool pool in pools)
+            {
+                string usage = string.Create(CultureInfo.InvariantCulture, $"{pool.Active} active, peak {pool.Peak} of {pool.Capacity}");
+                rows.Add(new OverlayRow(pool.EntityType.Name, null, usage));
+            }
+        }
+
         rows.Add(new OverlayRow(string.Empty, null));
         rows.Add(new OverlayRow("[Entities]", null));
 

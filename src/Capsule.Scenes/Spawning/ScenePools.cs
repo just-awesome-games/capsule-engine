@@ -21,8 +21,12 @@ internal sealed class ScenePools
     private readonly List<IEntityPool> _poolOrder = [];
 
     // The running collection's state, cleared when it ends. Each collection sums declarations afresh. A
-    // pool never shrinks, and holds the most any one collection declared.
+    // pool never shrinks, and holds the most any one collection declared under its limit.
     private readonly Dictionary<Type, PoolDeclarations> _declared = [];
+
+    // The smallest limit the scene's own hook declared for each pool, kept until the outermost collection
+    // of this scene ends. A collection that re-enters the scene clears the rest of the state above.
+    private readonly Dictionary<Type, int> _limits = [];
 
     // Every entity the running collection has reached, each marked Collected until it ends. An entity reached
     // twice, live in the scene and held by the pool that forwards it, declares once. A mark, not a set: an
@@ -36,6 +40,9 @@ internal sealed class ScenePools
     // shared pool declares. Something a pooled entity forwards declares as that entity.
     private IEntityPool? _declaringPool;
 
+    // Whether the scene's own CollectAssets hook is running, the one place a limit is declared.
+    private bool _sceneDeclaring;
+
     // How many of this scene's collections are running on the thread. One that re-enters the scene keeps the
     // reach of the one running, and a hook that collects its own scene finds itself already reached.
     private int _collecting;
@@ -47,6 +54,9 @@ internal sealed class ScenePools
     {
         _scene = scene;
     }
+
+    // The shared pools in the order built.
+    internal IReadOnlyList<IEntityPool> All => _poolOrder;
 
     // The shared pool of T, built with one entity when no declaration reached it.
     internal EntityPool<T> Get<T>()
@@ -63,6 +73,7 @@ internal sealed class ScenePools
     // A declaration from a CollectAssets hook. A pool holds the sum of one collection's declarations.
     // A pooled entity's declaration of its own pool, or of a pool its pool grew from, is ancestral. The
     // ancestral declarations count once, as the largest of them. A cycle of declarations then settles.
+    // The scene's limit caps the total. The sums saturate, and a limit caps even a huge declaration.
     internal void Declare<T>(int capacity)
         where T : Entity, new()
     {
@@ -73,10 +84,15 @@ internal sealed class ScenePools
         _declared.TryGetValue(typeof(T), out PoolDeclarations declared);
         declared = ancestral
             ? declared with { Ancestral = Math.Max(declared.Ancestral, capacity) }
-            : declared with { Summed = declared.Summed + capacity };
+            : declared with { Summed = Saturated((long)declared.Summed + capacity) };
         _declared[typeof(T)] = declared;
 
-        int total = declared.Summed + declared.Ancestral;
+        int total = Saturated((long)declared.Summed + declared.Ancestral);
+        if (_limits.TryGetValue(typeof(T), out int limit))
+        {
+            total = Math.Min(total, limit);
+        }
+
         EntityPool<T> pool = existing as EntityPool<T> ?? BuildPool<T>(total);
         pool.Reserve(total);
 
@@ -90,6 +106,20 @@ internal sealed class ScenePools
 
             growers.Add(declarer);
         }
+    }
+
+    // A limit from the scene's own CollectAssets hook, which runs before every declaration an entity makes.
+    // The smallest limit caps the sum.
+    internal void Limit<T>(int capacity)
+        where T : Entity, new()
+    {
+        if (!_sceneDeclaring)
+        {
+            throw new InvalidOperationException(
+                $"PoolLimit<{typeof(T).Name}> was declared outside {_scene.GetType().Name}'s own CollectAssets. Declare it there, where it runs before every entity's declarations.");
+        }
+
+        _limits[typeof(T)] = _limits.TryGetValue(typeof(T), out int limit) ? Math.Min(limit, capacity) : capacity;
     }
 
     // Whether this is the running collection's first reach of entity. The mark names no scene, because only
@@ -139,7 +169,16 @@ internal sealed class ScenePools
         try
         {
             assets.AddClassAssets(_scene);
-            _scene.CollectAssets(assets);
+            bool sceneDeclaring = _sceneDeclaring;
+            _sceneDeclaring = true;
+            try
+            {
+                _scene.CollectAssets(assets);
+            }
+            finally
+            {
+                _sceneDeclaring = sceneDeclaring;
+            }
             if (_scene.AuthoredAssets is { } authored)
             {
                 assets.Add(authored);
@@ -180,12 +219,19 @@ internal sealed class ScenePools
             _grownBy.Clear();
             _declaringPool = null;
             _collecting--;
+            if (_collecting == 0)
+            {
+                _limits.Clear();
+            }
+
             Running = outer;
             outer?.MarkCollected(true);
         }
 
         return assets;
     }
+
+    private static int Saturated(long count) => (int)Math.Min(count, int.MaxValue);
 
     private void MarkCollected(bool on)
     {

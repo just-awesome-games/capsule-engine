@@ -45,6 +45,26 @@ public sealed class EntityPoolTests
         Assert.Same(taken, pool.Take());
     }
 
+    // The second take builds past the capacity. Both return before the third.
+    [Fact]
+    public void Peak_HoldsTheMostTakenAtOnceAfterTheyReturn()
+    {
+        EntityPool<Drifter> pool = new(() => new Drifter(), capacity: 1);
+        SceneFixtures.HookScene scene = new();
+        using SceneSimulation simulation = new(scene);
+
+        Drifter first = pool.Take();
+        Drifter second = pool.Take();
+        scene.Add(first);
+        scene.Add(second);
+        scene.Remove(first);
+        scene.Remove(second);
+        pool.Take();
+
+        Assert.Equal(1, pool.Active);
+        Assert.Equal(2, pool.Peak);
+    }
+
     [Fact]
     public void SceneStop_ReturnsEveryPooledEntity()
     {

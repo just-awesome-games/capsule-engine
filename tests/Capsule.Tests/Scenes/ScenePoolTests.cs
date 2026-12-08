@@ -12,6 +12,24 @@ public sealed class ScenePoolTests : IDisposable
     private static readonly TextureHandle ShotTexture = new("pooled/shot", ".png");
     private static readonly TextureHandle SparkTexture = new("pooled/spark", ".png");
 
+    // Each scene holds two guns declaring seven shots between them, then any entities a row adds. A collector
+    // re-enters the running collection, which keeps its limit for the gun after it.
+    public static TheoryData<Func<Scene>, int> Limits => new()
+    {
+        { () => Armed(new LimitedScene(4)), 4 },
+        { () => Armed(new LimitedScene(6, 3)), 3 },
+        { () => Armed(new LimitedScene(20)), 7 },
+        { () => Armed(new LimitedScene(4), new Gun(int.MaxValue)), 4 },
+        {
+            () =>
+            {
+                LimitedScene scene = new(4);
+                return Armed(scene, new Collector(scene), new Gun(capacity: 9));
+            },
+            4
+        },
+    };
+
     public void Dispose() => Log.UseSink(null);
 
     // Reading the preloads twice leaves the pool at the sum, not twice it.
@@ -29,6 +47,36 @@ public sealed class ScenePoolTests : IDisposable
         Assert.Same(pool, scene.Pool<Shot>());
         Assert.Equal(7, pool.Available);
         Assert.True(preloads.Contains(ShotTexture));
+    }
+
+    [Theory]
+    [MemberData(nameof(Limits))]
+    public void ASceneLimit_CapsTheSumOfDeclarations_AndTheSmallestWins(Func<Scene> armed, int capacity)
+    {
+        Scene scene = armed();
+
+        scene.CollectPreloads();
+
+        Assert.Equal(capacity, scene.Pool<Shot>().Capacity);
+    }
+
+    [Fact]
+    public void ALimitFromAnEntity_Throws()
+    {
+        Scene scene = new();
+        scene.Add(new Limiter());
+
+        Assert.Throws<InvalidOperationException>(() => scene.CollectPreloads());
+    }
+
+    [Fact]
+    public void ALimitWithNoDeclaration_BuildsNoPool()
+    {
+        Scene scene = new LimitedScene(4);
+
+        scene.CollectPreloads();
+
+        Assert.Empty(scene.Pools.All);
     }
 
     // Each of the two idle shots declares three sparks.
@@ -126,6 +174,34 @@ public sealed class ScenePoolTests : IDisposable
 
         first.CollectPreloads();
         lone.CollectPreloads();
+    }
+
+    private static Scene Armed(Scene scene, params Entity[] more)
+    {
+        scene.Add(new Gun(capacity: 2));
+        scene.Add(new Gun(capacity: 5));
+        foreach (Entity entity in more)
+        {
+            scene.Add(entity);
+        }
+
+        return scene;
+    }
+
+    private sealed class Limiter() : Entity(Vector2.Zero)
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => assets.PoolLimit<Shot>(capacity: 4);
+    }
+
+    private sealed class LimitedScene(params int[] limits) : Scene
+    {
+        protected internal override void CollectAssets(AssetCollection assets)
+        {
+            foreach (int limit in limits)
+            {
+                assets.PoolLimit<Shot>(limit);
+            }
+        }
     }
 
     // Declares B before A. A grows B after the collection first walked B.

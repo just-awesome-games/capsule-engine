@@ -1,3 +1,4 @@
+using Capsule.Assets;
 using Capsule.Input;
 using Capsule.Runtime.DevTools.Overlay;
 using Capsule.Scenes;
@@ -273,6 +274,20 @@ public sealed class OverlayPageTests
         Assert.Equal(2, rig.Scheduler.TimeScale);
     }
 
+    // The scene takes two of the three puffs it declares as it starts.
+    [Fact]
+    public void TheScenePage_ListsEachSharedPoolWithItsPeakBesideItsCapacity()
+    {
+        using OverlayRig rig = new(PanelFixtures.CreateHost(new Puffing()));
+
+        rig.Open();
+        rig.Press(Key.S);
+
+        string[] head = PanelFixtures.Head;
+        Assert.Equal([.. head[..^2], "", "[Pools]", "Puff", .. head[^2..], "Puff", "Puff (1)"], rig.Rows());
+        Assert.EndsWith("2 active, peak 2 of 3", PanelFixtures.Drawn(rig, head.Length), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1079, 1)]
     [InlineData(1080, 2)]
@@ -283,6 +298,19 @@ public sealed class OverlayPageTests
 
     private static SceneRegistration Unclaimed() =>
         SceneRegistration.DocumentOnly(UnclaimedDocument, static content => new Scene(content!.Value));
+
+    private sealed class Puffing : Scene
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => assets.Pool<Puff>(capacity: 3);
+
+        protected override void OnStart()
+        {
+            Add(Pool<Puff>().Take());
+            Add(Pool<Puff>().Take());
+        }
+    }
+
+    private sealed class Puff : Entity;
 
     // A mark on exactly the row of the overlay's multiplier.
     private static void AssertLadder(OverlayRig rig, double pace)
