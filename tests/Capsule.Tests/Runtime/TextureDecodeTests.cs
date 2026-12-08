@@ -4,7 +4,6 @@ using Capsule.Build.Textures;
 using Capsule.Runtime.Assets;
 using Capsule.Runtime.Gpu;
 using Capsule.Tests.Build;
-using StbImageSharp;
 
 namespace Capsule.Tests.Runtime;
 
@@ -24,8 +23,9 @@ public sealed class TextureDecodeTests
         Assert.Equal(sha256, Convert.ToHexString(SHA256.HashData(decoded.Texels)));
     }
 
-    // The build packs atlas pages from stb's decode, and a texture that ships unpacked decodes here.
-    // Both must hold the same texels: stb's RGBA premultiplied by truncation, or an r8 file's grey.
+    // The build packs atlas pages from its own decode, and a texture that ships unpacked decodes here.
+    // Both must hold the same texels: the build's RGBA premultiplied by truncation, or a greyscale
+    // file's grey, which the build's RGBA decode repeats in each colour channel.
     // The 13-texel-wide RGB file decodes to rows SDL pads to no multiple of four.
     [Theory]
     [InlineData("alpha-ramp.png", false)]
@@ -44,22 +44,28 @@ public sealed class TextureDecodeTests
     public void Decode_MatchesTheBuildsDecodeOfEveryKindOfPng(string kind, bool singleChannel)
     {
         byte[] png = kind.EndsWith(".png", StringComparison.Ordinal) ? File.ReadAllBytes(Fixture(kind)) : Generated(kind);
-        ImageResult reference = ImageResult.FromMemory(png, singleChannel ? ColorComponents.Grey : ColorComponents.RedGreenBlueAlpha);
-        if (!singleChannel)
+        Texels reference = PngReader.Rgba(png);
+        byte[] expected = new byte[reference.Width * reference.Height * (singleChannel ? 1 : 4)];
+        for (int texel = 0; texel < reference.Width * reference.Height; texel++)
         {
-            for (int index = 0; index < reference.Data.Length; index += 4)
+            int index = texel * 4;
+            if (singleChannel)
             {
-                float scale = reference.Data[index + 3] / 255f;
-                reference.Data[index] = (byte)(reference.Data[index] * scale);
-                reference.Data[index + 1] = (byte)(reference.Data[index + 1] * scale);
-                reference.Data[index + 2] = (byte)(reference.Data[index + 2] * scale);
+                expected[texel] = reference.Data[index];
+                continue;
             }
+
+            float scale = reference.Data[index + 3] / 255f;
+            expected[index] = (byte)(reference.Data[index] * scale);
+            expected[index + 1] = (byte)(reference.Data[index + 1] * scale);
+            expected[index + 2] = (byte)(reference.Data[index + 2] * scale);
+            expected[index + 3] = reference.Data[index + 3];
         }
 
         using DecodedTexture decoded = TextureDecoder.Decode(new MemoryStream(png), kind, singleChannel);
 
         Assert.Equal((reference.Width, reference.Height, singleChannel ? 1 : 4), (decoded.Width, decoded.Height, decoded.BytesPerTexel));
-        Assert.True(reference.Data.AsSpan().SequenceEqual(decoded.Texels), $"'{kind}' decodes to texels stb does not.");
+        Assert.True(expected.AsSpan().SequenceEqual(decoded.Texels), $"'{kind}' decodes to texels the build's decode does not.");
     }
 
     [Fact]
@@ -133,25 +139,25 @@ public sealed class TextureDecodeTests
     // Generated files at every colour type and the bit depths the build's authors export.
     private static byte[] Generated(string kind)
     {
-        byte[] values = SingleChannelPngTests.Values(8);
+        byte[] values = PngReaderTests.Values(8);
         byte[] palette = [.. Enumerable.Range(0, 256 * 3).Select(static i => (byte)((i * 97) + 13))];
         byte[] alphas = [.. Enumerable.Range(0, 200).Select(static i => (byte)(i * 37))];
         byte[] rgb = [.. values.SelectMany(static v => new[] { v, (byte)(255 - v), (byte)(v * 3) })];
         return kind switch
         {
-            "rgba" => SingleChannelPngTests.Png([.. values.SelectMany(static v => new[] { v, (byte)(255 - v), (byte)(v * 3), (byte)(v * 5) })], 6, 8, null, channels: 4),
-            "rgb" => SingleChannelPngTests.Png(rgb, 2, 8, null, channels: 3),
+            "rgba" => PngReaderTests.Png([.. values.SelectMany(static v => new[] { v, (byte)(255 - v), (byte)(v * 3), (byte)(v * 5) })], 6, 8, null, channels: 4),
+            "rgb" => PngReaderTests.Png(rgb, 2, 8, null, channels: 3),
 
             // The colour of a value of 0 is transparent.
-            "rgb with a transparent colour" => SingleChannelPngTests.Png(rgb, 2, 8, null, channels: 3, transparency: [0, 0, 0, 255, 0, 0]),
-            "grey" => SingleChannelPngTests.Png(values, 0, 8, null),
-            "grey at 4 bits" => SingleChannelPngTests.Png(SingleChannelPngTests.Values(4), 0, 4, null),
-            "grey with alpha" => SingleChannelPngTests.Png([.. values.SelectMany(static v => new[] { v, (byte)(v * 7) })], 4, 8, null, channels: 2),
-            "palette at 1 bit" => SingleChannelPngTests.Png(SingleChannelPngTests.Values(1), 3, 1, palette[..6]),
-            "palette at 4 bits with alpha" => SingleChannelPngTests.Png(SingleChannelPngTests.Values(4), 3, 4, palette[..48], transparency: alphas[..10]),
+            "rgb with a transparent colour" => PngReaderTests.Png(rgb, 2, 8, null, channels: 3, transparency: [0, 0, 0, 255, 0, 0]),
+            "grey" => PngReaderTests.Png(values, 0, 8, null),
+            "grey at 4 bits" => PngReaderTests.Png(PngReaderTests.Values(4), 0, 4, null),
+            "grey with alpha" => PngReaderTests.Png([.. values.SelectMany(static v => new[] { v, (byte)(v * 7) })], 4, 8, null, channels: 2),
+            "palette at 1 bit" => PngReaderTests.Png(PngReaderTests.Values(1), 3, 1, palette[..6]),
+            "palette at 4 bits with alpha" => PngReaderTests.Png(PngReaderTests.Values(4), 3, 4, palette[..48], transparency: alphas[..10]),
 
             // Indices past the last alpha are opaque.
-            "palette at 8 bits with alpha" => SingleChannelPngTests.Png(values, 3, 8, palette, transparency: alphas),
+            "palette at 8 bits with alpha" => PngReaderTests.Png(values, 3, 8, palette, transparency: alphas),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No such generated PNG."),
         };
     }

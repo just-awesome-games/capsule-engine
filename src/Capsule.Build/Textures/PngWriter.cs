@@ -94,7 +94,7 @@ internal static class PngWriter
                 {
                     int left = i >= channels ? row[i - channels] : 0;
                     int corner = i >= channels ? previous[i - channels] : 0;
-                    filtered[i] = (byte)(row[i] - SingleChannelPng.Paeth(left, previous[i], corner));
+                    filtered[i] = (byte)(row[i] - PngReader.Paeth(left, previous[i], corner));
                 }
 
                 break;

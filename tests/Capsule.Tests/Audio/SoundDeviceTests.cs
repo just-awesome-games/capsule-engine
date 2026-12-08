@@ -3,6 +3,7 @@ using Capsule.Diagnostics;
 using Capsule.Persistence;
 using Capsule.Runtime;
 using Capsule.Runtime.Audio;
+using Capsule.Runtime.Platform;
 using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
 namespace Capsule.Tests.Audio;
@@ -115,6 +116,39 @@ public sealed class SoundDeviceTests : IDisposable
     public void TheBufferAskedFor_FitsWithinHalfTheLead(int leadFrames, int bufferFrames)
     {
         Assert.Equal(bufferFrames, SdlAudioOutput.BufferFramesFor(leadFrames));
+    }
+
+    // A part frame of the mix rounds up so the lead never falls short. A device at the mix's rate and one
+    // that reports no rate keep their count.
+    [Theory]
+    [InlineData(100, 44_100, 109)]
+    [InlineData(512, 48_000, 512)]
+    [InlineData(512, 0, 512)]
+    public void TheDevicesBuffer_IsCountedInFramesOfTheMix(int deviceFrames, int frequency, int mixFrames)
+    {
+        Assert.Equal(mixFrames, SdlAudioOutput.MixFrames(deviceFrames, frequency));
+    }
+
+    // SDL's dummy device runs at the 96 kHz its stream asks for and takes 512 frames at a time, which
+    // last 256 frames of the 48 kHz mix. The hints go back to their defaults after.
+    [Fact]
+    public void TheDefaultOutput_ReportsItsDevicesBufferInFramesOfTheMix()
+    {
+        Sdl3.SDL_SetHint("SDL_AUDIO_DRIVER", "dummy");
+        Sdl3.SDL_SetHint("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", "512");
+        try
+        {
+            Assert.True(Sdl3.SDL_InitSubSystem(Sdl3.InitAudio), Sdl3.Error());
+            Sdl3.AudioSpec spec = new() { Format = Sdl3.AudioFloat32Little, Channels = AudioOutput.Channels, Frequency = 96_000 };
+            using SdlAudioOutput output = new(Sdl3.SDL_OpenAudioDeviceStream(Sdl3.DefaultPlayback, in spec, nint.Zero, nint.Zero));
+
+            Assert.Equal(256, output.DeviceFrames);
+        }
+        finally
+        {
+            Sdl3.SDL_SetHint("SDL_AUDIO_DRIVER", null!);
+            Sdl3.SDL_SetHint("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", null!);
+        }
     }
 
     // A queue SDL could not read or a put it refused would otherwise look like room in the queue, and

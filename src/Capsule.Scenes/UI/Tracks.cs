@@ -32,10 +32,12 @@ internal sealed class Tracks
     private float _width;
     private float _height;
 
-    // What the cached solves read: the width cap and the run's text version the columns solved under, and
-    // the owner width the rows solved at, which is NaN until they solve again.
+    // The column solve is cached against the width cap, text version and world scale it ran under, and the
+    // row solve against the owner width, which is NaN until the rows solve again. The scale is in the key
+    // because a scale written on an ancestor reflows only upward.
     private float _cap;
     private int _text;
+    private Vector2 _scale;
     private float _rowsAt = float.NaN;
 
     // Invariant: while this is true, a container parent the owner takes a cell in is stale too, and so on
@@ -121,7 +123,8 @@ internal sealed class Tracks
     private void SolveColumns(ScreenEntity owner, float given)
     {
         int text = owner.SceneOrNull?.RunOrNull?.TextVersion ?? 0;
-        if (!_stale && given == _cap && text == _text)
+        Vector2 scale = owner.World.Scale;
+        if (!_stale && given == _cap && text == _text && scale == _scale)
         {
             return;
         }
@@ -178,6 +181,7 @@ internal sealed class Tracks
         _width = (Flows ? Break(cap, place: false) : Lay(_columnOffsets, _columnSizes, columns, Spacing.X)) + padding.Left + padding.Right;
         _cap = given;
         _text = text;
+        _scale = scale;
         _rowsAt = float.NaN;
         _stale = false;
     }

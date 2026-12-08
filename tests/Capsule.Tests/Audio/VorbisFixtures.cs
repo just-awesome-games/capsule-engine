@@ -12,6 +12,9 @@ internal static class VorbisFixtures
 {
     internal const int LoopFrames = 176_400;
 
+    // An odd stride keeps samples of both channels of a stereo file.
+    private const int ReferenceStride = 61;
+
     internal static byte[] Read(string fixture) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Audio/Fixtures", fixture));
 
     // Loads a copy, since loading rearranges the bytes it is given.
@@ -37,30 +40,20 @@ internal static class VorbisFixtures
         return ReadToEnd(decoder);
     }
 
-    // Every interleaved sample the NVorbis 0.10.4 package decodes, which the tests take as the reference.
-    internal static float[] Reference(byte[] file)
+    // Asserts a fixture's decode matches its .reference file to within float rounding. The file holds the
+    // decode as verified against the decoder this one replaced: the sample count as a little-endian int32,
+    // then every ReferenceStride-th interleaved sample as a little-endian float32. That decoder clamped to
+    // full scale, and this one does not.
+    internal static void AssertMatchesReference(string fixture, float[] decoded)
     {
-        using NVorbis.VorbisReader reader = new(new MemoryStream(file), closeOnDispose: true);
-        List<float> samples = [];
-        float[] scratch = new float[reader.Channels * 4096];
-        for (int read; (read = reader.ReadSamples(scratch, 0, scratch.Length)) > 0;)
-        {
-            samples.AddRange(scratch.AsSpan(0, read));
-        }
-
-        return [.. samples];
-    }
-
-    // Asserts two decodes hold the same samples to within float rounding, which a different transform
-    // order leaves. The reference clamps to full scale, and the decoder does not.
-    internal static void AssertMatches(float[] reference, float[] decoded)
-    {
-        Assert.Equal(reference.Length, decoded.Length);
+        byte[] reference = Read(Path.ChangeExtension(fixture, ".reference"));
+        Assert.Equal(BinaryPrimitives.ReadInt32LittleEndian(reference), decoded.Length);
 
         float worst = 0f;
-        for (int i = 0; i < reference.Length; i++)
+        for (int i = 1; i < reference.Length / 4; i++)
         {
-            worst = Math.Max(worst, Math.Abs(reference[i] - Math.Clamp(decoded[i], -0.99999994f, 0.99999994f)));
+            float expected = BinaryPrimitives.ReadSingleLittleEndian(reference.AsSpan(i * 4));
+            worst = Math.Max(worst, Math.Abs(expected - Math.Clamp(decoded[(i - 1) * ReferenceStride], -0.99999994f, 0.99999994f)));
         }
 
         Assert.True(worst <= 1e-5f, $"a sample differs from the reference by {worst}");

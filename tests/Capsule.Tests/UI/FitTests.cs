@@ -190,6 +190,7 @@ public sealed class FitTests
     [InlineData(Write.ChildRemoved)]
     [InlineData(Write.ScrollOffset)]
     [InlineData(Write.Scale)]
+    [InlineData(Write.AncestorScale)]
     public void AWriteAfterARead_ReadsAsATreeBuiltWithIt(Write write)
     {
         Scrolled read = new();
@@ -221,6 +222,7 @@ public sealed class FitTests
         ChildRemoved,
         ScrollOffset,
         Scale,
+        AncestorScale,
     }
 
     // A 20 by 30 scroll container over a column of four 10-pixel rows, scrolled to its end, with a 2-pixel leaf in the
@@ -267,6 +269,7 @@ public sealed class FitTests
                 Write.ChildAdded => () => _ = new ScreenEntity(Anchor.TopLeft, Vector2.Zero) { Parent = Column, Size = new Vector2(10f, 10f) },
                 Write.ChildRemoved => () => Rows[3].Parent = null,
                 Write.Scale => () => Rows[2].Scale = new Vector2(0f, 1f),
+                Write.AncestorScale => () => Frame.Scale = new Vector2(0f, 1f),
                 _ => () => Frame.ContentOffset = new Vector2(0f, 4f),
             };
             apply();

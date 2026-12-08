@@ -4,8 +4,8 @@ using static Capsule.Tests.Audio.VorbisFixtures;
 
 namespace Capsule.Tests.Audio;
 
-// The decoder against the NVorbis 0.10.4 package, which Capsule.Tests references as the reference
-// decoder, and its seek against its own whole decode.
+// The decoder against each fixture's verified reference, and its seek and loop against its own whole
+// decode.
 public sealed class VorbisDecodeTests
 {
     private const int SampleRate = 44_100;
@@ -13,11 +13,9 @@ public sealed class VorbisDecodeTests
     [Theory]
     [InlineData("loop.ogg")]
     [InlineData("many-pages.ogg")]
-    public void AFile_DecodesAsTheReferenceDecoderDoes(string fixture)
+    public void AFile_DecodesToItsVerifiedReference(string fixture)
     {
-        byte[] file = Read(fixture);
-
-        AssertMatches(Reference(file), DecodeAll(file));
+        AssertMatchesReference(fixture, DecodeAll(Read(fixture)));
     }
 
     // A seek lands on its frame exactly, wherever it falls in a packet, and a seek to the end reads
@@ -46,10 +44,10 @@ public sealed class VorbisDecodeTests
     // A streamed voice's path: the loop reader over the decoder, in 0.25 s buffers, through an intro
     // and three passes of a loop region, each wrap a seek back to the region's start. loop.ogg is mono.
     [Fact]
-    public void ALoopRegion_RepeatsTheReferenceDecodeAcrossItsSeeks()
+    public void ALoopRegion_RepeatsTheWholeDecodeAcrossItsSeeks()
     {
         byte[] file = Read("loop.ogg");
-        float[] reference = Reference(file);
+        float[] whole = DecodeAll(file);
         long start = SampleRate;
         long end = 3 * SampleRate;
 
@@ -67,8 +65,8 @@ public sealed class VorbisDecodeTests
             written += copied;
         }
 
-        float[] expected = [.. reference[..(int)end], .. Enumerable.Repeat(reference[(int)start..(int)end], 3).SelectMany(static pass => pass)];
-        AssertMatches(expected, played);
+        float[] expected = [.. whole[..(int)end], .. Enumerable.Repeat(whole[(int)start..(int)end], 3).SelectMany(static pass => pass)];
+        Assert.Equal(expected, played);
     }
 
     // A decoder disposed twice goes back to its clip's pool once. The next two plays get a decoder each,
@@ -94,15 +92,15 @@ public sealed class VorbisDecodeTests
     [Fact]
     public void AResidentClip_HoldsItsDecodeAt16Bits()
     {
-        float[] reference = Reference(Read("loop.ogg"));
+        float[] whole = DecodeAll(Read("loop.ogg"));
 
         PcmAudio resident = AudioFiles.ReadResident(new FixturePlatform("loop.ogg"), new AudioClip("loop", ".ogg", LoopFrames / (double)SampleRate));
 
         Assert.Equal(LoopFrames, resident.Frames);
         Assert.Equal(SampleRate, resident.SampleRate);
-        for (int i = 0; i < reference.Length; i++)
+        for (int i = 0; i < whole.Length; i++)
         {
-            Assert.Equal(reference[i], resident.Pcm16![i] * PcmAudio.Pcm16Scale, 1f / 32768f);
+            Assert.Equal(whole[i], resident.Pcm16![i] * PcmAudio.Pcm16Scale, 1f / 32768f);
         }
     }
 }

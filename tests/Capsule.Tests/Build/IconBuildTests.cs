@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using StbImageSharp;
+using Capsule.Build.Textures;
 
 namespace Capsule.Tests.Build;
 
@@ -41,13 +41,11 @@ public sealed class IconBuildTests
         byte[] ico = File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.ico"));
         int[] sides = [16, 24, 32, 48, 64, 128, 256];
         Assert.Equal(sides.Length, BinaryPrimitives.ReadUInt16LittleEndian(ico.AsSpan(4)));
-        ImageResult[] entries = new ImageResult[sides.Length];
+        Texels[] entries = new Texels[sides.Length];
         for (int i = 0; i < sides.Length; i++)
         {
             ReadOnlySpan<byte> entry = ico.AsSpan(6 + (16 * i), 16);
-            entries[i] = ImageResult.FromMemory(
-                ico.AsSpan(BinaryPrimitives.ReadInt32LittleEndian(entry[12..]), BinaryPrimitives.ReadInt32LittleEndian(entry[8..])).ToArray(),
-                ColorComponents.RedGreenBlueAlpha);
+            entries[i] = PngReader.Rgba(ico.AsSpan(BinaryPrimitives.ReadInt32LittleEndian(entry[12..]), BinaryPrimitives.ReadInt32LittleEndian(entry[8..])).ToArray());
             Assert.Equal((sides[i] % 256, sides[i] % 256, sides[i], sides[i]), (entry[0], entry[1], entries[i].Width, entries[i].Height));
             for (int y = 0; y < sides[i]; y++)
             {
@@ -64,7 +62,7 @@ public sealed class IconBuildTests
 
         // At 16, the stripe is half of the one texel it lies in.
         Assert.Equal([255, 0, 0, 128], Texel(entries[0], 8, 0));
-        ImageResult window = ImageResult.FromMemory(File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.png")), ColorComponents.RedGreenBlueAlpha);
+        Texels window = PngReader.Rgba(File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.png")));
         Assert.Equal((128, 128), (window.Width, window.Height));
         Assert.Equal(entries[5].Data, window.Data);
         Assert.Equal(
@@ -92,5 +90,5 @@ public sealed class IconBuildTests
     private static byte[] BlockColour(int column, int row) =>
         [(byte)(column * 32), (byte)(row * 32), (byte)(255 - (column * 16)), (column + row) % 2 == 0 ? (byte)255 : (byte)160];
 
-    private static byte[] Texel(ImageResult image, int x, int y) => image.Data.AsSpan(((y * image.Width) + x) * 4, 4).ToArray();
+    private static byte[] Texel(Texels image, int x, int y) => image.Data.AsSpan(((y * image.Width) + x) * 4, 4).ToArray();
 }

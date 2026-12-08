@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using Capsule.Bench.Logic;
 using Capsule.Bench.Logic.Drivers;
 using Capsule.Bench.Logic.Scenes;
-using StbImageSharp;
+using Capsule.Build.Textures;
 
 namespace Capsule.Bench;
 
@@ -226,7 +226,7 @@ internal static class Suite
             string kept = Path.Combine(ArtifactsDirectory, $"{workload}-{label}.png");
             File.Move(StillCapture.Path, kept, overwrite: true);
             // The decoded texels, not the file, which a change of PNG encoder rewrites.
-            ImageResult capture = ImageResult.FromMemory(File.ReadAllBytes(kept), ColorComponents.RedGreenBlueAlpha);
+            Texels capture = PngReader.Rgba(File.ReadAllBytes(kept));
             sha256 = Convert.ToHexStringLower(SHA256.HashData(capture.Data));
         }
 

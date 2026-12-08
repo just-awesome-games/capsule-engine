@@ -1,4 +1,5 @@
 using System.Numerics;
+using Capsule.Assets;
 using Capsule.Diagnostics;
 using Capsule.Scenes;
 using Capsule.UI;
@@ -102,6 +103,14 @@ public sealed class PointLight : Renderer
         Entity is not null && Intensity > 0f && Intent(RenderTransform, RenderTransform).ToSprite().TryGetSweptBounds(out Rect box)
             ? box
             : default;
+
+    /// <inheritdoc/>
+    protected internal override void CollectAssets(AssetCollection assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+
+        assets.Add(Sprite);
+    }
 
     /// <inheritdoc/>
     protected internal override void Draw(FrameView view)

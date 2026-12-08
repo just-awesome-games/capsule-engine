@@ -32,11 +32,6 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <!-- The reference decoder VorbisDecodeTests checks Capsule's against. -->
-    <PackageReference Include="NVorbis" Version="0.10.4" />
-    <!-- The reference decoder SingleChannelPngTests checks the build's PNG reads against. The build
-         tool and the runtime both keep it private, and it does not flow as a compile reference. -->
-    <PackageReference Include="StbImageSharp" Version="2.30.16" />
   </ItemGroup>
 
   <ItemGroup>
@@ -78,8 +73,9 @@
   <ItemGroup>
     <!-- loop.ogg is a copy of samples/MinimalGame's room.ogg, mono 44.1 kHz, 176 400 frames, in five
          pages. many-pages.ogg is stereo noise, 44.1 kHz, 88 200 frames, in 31 pages of uneven size:
-         more pages than the decoder's page caches hold. -->
-    <None Include="Audio/Fixtures/*.ogg" CopyToOutputDirectory="PreserveNewest" />
+         more pages than the decoder's page caches hold. Each .reference file is the decode its
+         .ogg file is checked against. -->
+    <None Include="Audio/Fixtures/*.ogg;Audio/Fixtures/*.reference" CopyToOutputDirectory="PreserveNewest" />
     <!-- alpha-ramp.png carries every alpha from 0 to 255 over six colours. hd-atlas.png is a copy
          of the bench's RGB atlas, the only colour type the shipped PNGs add. -->
     <None Include="Runtime/Fixtures/*.png" CopyToOutputDirectory="PreserveNewest" />

@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using Capsule.Assets;
-using StbImageSharp;
 
 namespace Capsule.Build.Textures;
 
@@ -31,23 +30,7 @@ internal static class TexturePixels
     internal static Texels Decode(string path, TextureFormatSetting format)
     {
         byte[] file = File.ReadAllBytes(path);
-        if (format == TextureFormatSetting.R8)
-        {
-            return SingleChannelPng.Read(file);
-        }
-
-        ImageResult image;
-        try
-        {
-            image = ImageResult.FromMemory(file, ColorComponents.RedGreenBlueAlpha);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IndexOutOfRangeException)
-        {
-            // How the decoder fails, as one defect of the file.
-            throw new FormatException($"is not a PNG the build can decode: {ex.Message.TrimEnd('.')}. Export it again as a PNG.", ex);
-        }
-
-        return new Texels(image.Data, image.Width, image.Height, 4);
+        return format == TextureFormatSetting.R8 ? PngReader.SingleChannel(file) : PngReader.Rgba(file);
     }
 
     /// <summary>

@@ -233,7 +233,8 @@ public partial class Entity
 
         Invalidate(saved);
 
-        // A scale resizes the text a screen entity measures, and the layout caches key on no scale.
+        // A scale resizes the text a screen entity measures. Layout caches below key on world scale, and
+        // the containers above reflow here.
         if (scaled)
         {
             ScreenEntity.Remeasure(this);

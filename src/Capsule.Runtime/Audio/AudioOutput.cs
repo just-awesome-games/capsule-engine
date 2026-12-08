@@ -28,8 +28,9 @@ public abstract class AudioOutput : IDisposable
 
     /// <summary>The frames the device takes from the queue at a time, or 0 when the platform cannot tell.</summary>
     /// <remarks>
-    /// Read on the game thread as the host starts mixing into the output. The host keeps at least one and a
-    /// half of it queued, whatever lead the game asked for.
+    /// The count is in frames at <see cref="SampleRate"/>, whatever rate the device runs at. The host reads
+    /// it on the game thread as it starts mixing into the output, and keeps at least one and a half of it
+    /// queued, whatever lead the game asked for.
     /// </remarks>
     protected internal virtual int DeviceFrames => 0;
 

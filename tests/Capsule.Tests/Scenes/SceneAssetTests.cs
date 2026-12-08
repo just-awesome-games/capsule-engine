@@ -18,6 +18,7 @@ public sealed class SceneAssetTests
     private static readonly TextureHandle EntityExtra = new("entity/extra", ".png");
     private static readonly TextureHandle ComponentExtra = new("component/extra", ".png");
     private static readonly TextureHandle Unused = new("unused", ".png");
+    private static readonly TextureHandle LightTexture = new("props/glow", ".png");
 
     public static TheoryData<Func<Entity>, bool> PoolOwners => new()
     {
@@ -39,8 +40,9 @@ public sealed class SceneAssetTests
         Assert.Equal([SpriteTexture, AnimationA, AnimationB], assets.Textures);
     }
 
+    // A light's own sprite preloads with the scene, and the engine's default light holds no file to load.
     [Fact]
-    public void ActualTilesSpritesAndCurrentAnimationFrames_AreCollected()
+    public void ActualTilesSpritesLightsAndCurrentAnimationFrames_AreCollected()
     {
         Scene scene = new();
         scene.Add(new TileMap(SceneFixtures.RoomGrid()));
@@ -51,9 +53,10 @@ public sealed class SceneAssetTests
             [1, 1, 1]));
 
         scene.Add(new TestEntity(new SpriteRenderer(Frame(SpriteTexture)), animated, animator));
+        scene.Add(new TestEntity(new PointLight(), new PointLight { Sprite = Frame(LightTexture) }));
 
         Assert.Equal(
-            [SceneFixtures.Atlas, SpriteTexture, AnimationA, AnimationB],
+            [SceneFixtures.Atlas, SpriteTexture, AnimationA, AnimationB, LightTexture],
             scene.CollectAssetPreloads(entryPayload: null).Textures);
     }
 

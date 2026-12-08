@@ -1,9 +1,8 @@
 using Capsule.Build.Textures;
-using StbImageSharp;
 
 namespace Capsule.Tests.Build;
 
-/// <summary>The build's PNG encoder against stb's decode, at both channel counts it writes.</summary>
+/// <summary>The build's PNG encoder against its reader, at both channel counts it writes.</summary>
 public sealed class PngWriterTests
 {
     // Noise rows beside smooth rows. Each row filter wins somewhere.
@@ -31,7 +30,7 @@ public sealed class PngWriterTests
 
         using MemoryStream png = new();
         PngWriter.Write(texels, Width, Height, channels, png);
-        ImageResult decoded = ImageResult.FromMemory(png.ToArray(), channels == 1 ? ColorComponents.Grey : ColorComponents.RedGreenBlueAlpha);
+        Texels decoded = channels == 1 ? PngReader.SingleChannel(png.ToArray()) : PngReader.Rgba(png.ToArray());
 
         Assert.Equal((Width, Height), (decoded.Width, decoded.Height));
         Assert.Equal(texels, decoded.Data);

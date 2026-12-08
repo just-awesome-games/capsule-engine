@@ -84,12 +84,17 @@ internal sealed class SdlAudioOutput : AudioOutput
             Sdl3.AudioSpec spec;
             int frames;
 
-            return Sdl3.SDL_GetAudioDeviceFormat(Sdl3.SDL_GetAudioStreamDevice(_stream), &spec, &frames) ? frames : 0;
+            return Sdl3.SDL_GetAudioDeviceFormat(Sdl3.SDL_GetAudioStreamDevice(_stream), &spec, &frames) ? MixFrames(frames, spec.Frequency) : 0;
         }
     }
 
     // The buffer asked for a lead: the largest power of two within half of it, at most 512 frames.
     internal static int BufferFramesFor(int leadFrames) => Math.Min(MaxDeviceFrames, 1 << BitOperations.Log2((uint)(leadFrames / 2)));
+
+    // A device's frames at its own frequency as frames of the mix, rounded up so the lead never comes out
+    // short. A frequency the device leaves unreported keeps them as they are.
+    internal static int MixFrames(int deviceFrames, int frequency) =>
+        frequency > 0 ? (int)(((long)deviceFrames * SampleRate + frequency - 1) / frequency) : deviceFrames;
 
     // A failure leaves the thread at the host's own priority.
     protected internal override void RaiseMixThreadPriority() => Sdl3.SDL_SetCurrentThreadPriority(Sdl3.ThreadPriorityTimeCritical);

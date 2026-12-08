@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Reflection;
 using System.Text;
+using Capsule.Build.Textures;
 using Capsule.Rendering;
 using Capsule.Tests.Packaging;
-using StbImageSharp;
 
 namespace Capsule.Tests.Build;
 
@@ -75,7 +75,7 @@ public sealed class FontBakeTests
     {
         using ToolWorkspace workspace = Workspace($$"""{ "face": "mono.ttf", "size": 12, "antialias": {{(antialias ? "true" : "false")}} }""", "A");
         workspace.Succeed();
-        ImageResult page = ImageResult.FromMemory(File.ReadAllBytes(workspace.Full(ToolWorkspace.Imported + "Fonts/body.png")), ColorComponents.Grey);
+        Texels page = PngReader.SingleChannel(File.ReadAllBytes(workspace.Full(ToolWorkspace.Imported + "Fonts/body.png")));
 
         Assert.Equal(antialias, page.Data.Any(static texel => texel is > 0 and < 255));
         Assert.Contains(page.Data, static texel => texel == 255);
