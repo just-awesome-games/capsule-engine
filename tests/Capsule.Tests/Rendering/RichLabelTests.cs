@@ -7,7 +7,7 @@ namespace Capsule.Tests.Rendering;
 public sealed class RichLabelTests
 {
     // Every character the markup tests write has a glyph. A literal tag shows as its own characters.
-    private const string Alphabet = "[]/=#colrspiteanABf0x ";
+    private const string Alphabet = "[]/=#colrspiteanuABf0x ";
 
     [Theory]
     [InlineData("A[color=#ff0000]B[/color]A", "A<800000ff>B<808080ff>A")]
@@ -21,6 +21,9 @@ public sealed class RichLabelTests
     [InlineData("A[/color]B", "A[/color]B")]
     [InlineData("[color]A", "[color]A")]
     [InlineData("[color=#ff0000]A[/color=#ff0000]B", "<800000ff>A[/color=#ff0000]B")]
+    [InlineData("A[cue=x]B", "AB")]
+    [InlineData("[cue]A", "[cue]A")]
+    [InlineData("A[/cue]B", "A[/cue]B")]
     public void Markup_IsStrippedAndEveryColourIsTheSpanTimesTheLabelColour(string markup, string drawn)
     {
         Label label = RichLabel(markup);
@@ -64,6 +67,27 @@ public sealed class RichLabelTests
         host.Step();
 
         Assert.Equal("A", FontFixtures.Describe(host, Font(), Alphabet, ColorRgba.White));
+    }
+
+    [Theory]
+    [InlineData("[cue=x]AB", 0)]
+    [InlineData("A[color=#ff0000]B[/color][cue=x]A", 2)]
+    [InlineData("A[cue=xs]B[cue=x]A[cue=x]", 2)]
+    [InlineData("A[[cue=x]B", -1)]
+    [InlineData("AB", -1)]
+    public void CueAt_IsTheCodepointCountBeforeTheFirstCueOfThatName(string markup, int at)
+    {
+        Label label = RichLabel(markup);
+
+        Assert.Equal(at, label.CueAt("x"));
+    }
+
+    [Fact]
+    public void CueAt_FindsNoCueInPlainText()
+    {
+        Label label = new(Font(), "A[cue=x]B");
+
+        Assert.Equal(-1, label.CueAt("x"));
     }
 
     // Each change alters what the base label draws. A layout cached across it would fail.

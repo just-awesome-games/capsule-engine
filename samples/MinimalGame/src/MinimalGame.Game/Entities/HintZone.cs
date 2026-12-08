@@ -3,12 +3,14 @@ using MinimalGame.Game.UI;
 namespace MinimalGame.Game.Entities;
 
 /// <summary>
-/// An invisible area that types a hint across its top while the player stands in it, after an optional
+/// An invisible area that types a hint across its top while the player stands in it, beside an optional
 /// prompt for the action the hint is about.
 /// </summary>
 /// <remarks>
 /// Each placement sizes its own area and writes its own hint. A hint wider than the area wraps, and its
-/// lines take turns one at a time. The zone reacts itself because the hint is its own.
+/// lines take turns one at a time. The prompt shows as typing reaches the hint's <c>[cue=prompt]</c>, which
+/// each language places after its own word for the action, or at once where the hint has none. The zone
+/// reacts itself because the hint is its own.
 /// </remarks>
 public sealed class HintZone : Entity
 {
@@ -109,19 +111,21 @@ public sealed class HintZone : Entity
         _hint.Visible = shown;
         _hint.FirstLine = 0;
         _hint.VisibleCharacters = 0;
-        _promptHolder?.Visible = shown;
+        _promptHolder?.Visible = false;
     }
 
     // Types the shown line, holds it, and turns to the next, back to the first after the last. A hint of one
     // line types once and stays.
     private async Routine Type()
     {
+        int prompt = _hint.CueAt("prompt");
         while (true)
         {
             int end = _hint.LineStart(_hint.FirstLine + 1);
             for (int shown = _hint.LineStart(_hint.FirstLine) + 1; shown <= end; shown++)
             {
                 _hint.VisibleCharacters = shown;
+                _promptHolder?.Visible = shown >= prompt;
                 await Wait.Ticks(CharacterTicks);
             }
 

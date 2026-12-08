@@ -72,8 +72,8 @@ public partial class Entity
     /// </summary>
     /// <remarks>
     /// The mix applies after <see cref="Tint"/> and after any material's own shader. A mix of 1 draws each
-    /// sprite as a silhouette of the flash colour and fades with the tint's alpha. An ancestor's flash
-    /// applies over this entity's.
+    /// sprite as a silhouette of the flash colour in the shape its material draws, such as a palette's
+    /// opaque slots, and fades with the tint's alpha. An ancestor's flash applies over this entity's.
     /// </remarks>
     public float Flash
     {

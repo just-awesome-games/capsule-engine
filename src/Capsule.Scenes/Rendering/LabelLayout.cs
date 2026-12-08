@@ -77,8 +77,12 @@ internal sealed class LabelLayout
 {
     private readonly record struct ColorRun(int Start, ColorRgba Color);
 
+    // A [cue=name] tag: where its name sits in the source text, and the codepoint count before it.
+    private readonly record struct Cue(int NameStart, int NameLength, int At);
+
     private char[] _chars = [];
     private ColorRun[] _runs = [];
+    private Cue[] _cues = [];
     private ColorRgba[] _stack = [];
     private LabelGlyph[] _glyphs = [];
     private int[] _lineStarts = [];
@@ -91,6 +95,7 @@ internal sealed class LabelLayout
     private int _length;
     private int _codepoints;
     private int _runCount;
+    private int _cueCount;
     private int _depth;
     private int _glyphCount;
 
@@ -132,6 +137,24 @@ internal sealed class LabelLayout
         WalkLines(text);
 
         return line < _lineCount ? _lineStarts[line] : _codepointCount;
+    }
+
+    // The codepoint count, markup excluded, before the first [cue=name] tag of the rich text the layout was last
+    // updated with, or -1 where it has none. text is that source.
+    internal int CueAt(ReadOnlySpan<char> text, ReadOnlySpan<char> name)
+    {
+        if (_key.Rich)
+        {
+            foreach (Cue cue in _cues.AsSpan(0, _cueCount))
+            {
+                if (text.Slice(cue.NameStart, cue.NameLength).SequenceEqual(name))
+                {
+                    return cue.At;
+                }
+            }
+        }
+
+        return -1;
     }
 
     internal void Update(ReadOnlySpan<char> text, in LabelLayoutKey key)
@@ -456,10 +479,11 @@ internal sealed class LabelLayout
         return chars;
     }
 
-    // Strips the markup into _chars and records the colour runs it asked for.
+    // Strips the markup into _chars and records the colour runs and cues it asked for.
     private void Parse(ReadOnlySpan<char> source)
     {
         _runCount = 0;
+        _cueCount = 0;
         _length = 0;
         _codepoints = 0;
         _depth = 0;
@@ -470,7 +494,7 @@ internal sealed class LabelLayout
         while (at < source.Length)
         {
             ReadOnlySpan<char> rest = source[at..];
-            if (LabelMarkup.TryReadTag(rest, out MarkupTag tag, out int length) && Apply(tag))
+            if (LabelMarkup.TryReadTag(rest, out MarkupTag tag, out int length) && Apply(tag, at))
             {
                 at += length;
 
@@ -485,11 +509,25 @@ internal sealed class LabelLayout
     }
 
     // Every tag RichText reads. A handler that returns false leaves its tag drawn as its own characters.
-    private bool Apply(MarkupTag tag) => tag.Name switch
+    // at is where the tag starts in the source.
+    private bool Apply(MarkupTag tag, int at) => tag.Name switch
     {
         "color" => tag.Closing ? PopColor() : PushColor(tag.Value),
+        "cue" => !tag.Closing && !tag.Value.IsEmpty && AddCue(at + "[cue=".Length, tag.Value.Length),
         _ => false,
     };
+
+    private bool AddCue(int nameStart, int nameLength)
+    {
+        if (_cueCount == _cues.Length)
+        {
+            Array.Resize(ref _cues, Math.Max(2, _cueCount * 2));
+        }
+
+        _cues[_cueCount++] = new Cue(nameStart, nameLength, _codepoints);
+
+        return true;
+    }
 
     private bool PushColor(ReadOnlySpan<char> hex)
     {

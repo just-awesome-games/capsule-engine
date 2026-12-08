@@ -43,7 +43,7 @@
     "hall": "Halle"
   },
   "hints": {
-    "jump": "[color=#ffd060]Springe[/color] über Lücken und hinauf auf Vorsprünge"
+    "jump": "[color=#ffd060]Springe[/color][cue=prompt] über Lücken und hinauf auf Vorsprünge"
   },
   "buttons": {
     "keys": {

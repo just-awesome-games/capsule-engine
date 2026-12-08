@@ -470,11 +470,43 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         return Laid(LayoutScale, out _, out _).LineStart(_memory.Span, line);
     }
 
+    /// <summary>
+    /// Where the first <c>[cue=name]</c> tag named <paramref name="name"/> sits, as a count of
+    /// <see cref="VisibleCharacters"/> that draws everything before it, or -1 where the text has none.
+    /// </summary>
+    /// <remarks>
+    /// A cue draws nothing, and only <see cref="RichText"/> reads one. Each translation places its own cues,
+    /// and a moment timed to typing lands on the word it belongs to in every language.
+    /// </remarks>
+    /// <example>
+    /// Ringing a bell as typing reaches "[cue=bell]" in the text:
+    /// <code>
+    /// int bell = label.CueAt("bell");
+    /// for (int shown = 0; shown &lt;= label.LineStart(label.LineCount); shown++)
+    /// {
+    ///     label.VisibleCharacters = shown;
+    ///     if (shown == bell)
+    ///     {
+    ///         Ring();
+    ///     }
+    ///
+    ///     await Wait.Ticks(2);
+    /// }
+    /// </code>
+    /// </example>
+    public int CueAt(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        return Laid(LayoutScale, out _, out _).CueAt(_memory.Span, name);
+    }
+
     /// <summary>Whether <see cref="Text"/> is read as markup, defaulting to false to draw every character of it.</summary>
     /// <remarks>
     /// <c>[color=#rrggbb]...[/color]</c> tints the glyphs between the tags, and <c>#rrggbbaa</c> adds an
     /// alpha. Spans nest, the innermost wins, and an unclosed span runs to the end. A glyph's colour is its
-    /// span's multiplied by <see cref="Color"/>. <c>[[</c> draws one <c>[</c>. Any other bracketed text
+    /// span's multiplied by <see cref="Color"/>. <c>[cue=name]</c> draws nothing and marks a point
+    /// <see cref="CueAt"/> finds. <c>[[</c> draws one <c>[</c>. Any other bracketed text
     /// draws as its own characters, including an unknown tag, a malformed colour and a stray <c>[/color]</c>.
     /// <see cref="VisibleCharacters"/> counts no tag. A tag keeps its own case under <see cref="Case"/>, and
     /// every character drawn takes it.

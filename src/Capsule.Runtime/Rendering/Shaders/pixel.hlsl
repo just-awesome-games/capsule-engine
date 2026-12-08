@@ -6,10 +6,12 @@
 // A single-channel texture samples as (v, 0, 0, 1). The sprite's texel takes the premultiplied coverage
 // form (v, v, v, v), which draws white at opacity v under the tint.
 //
-// The flash mixes the fragment's colour towards the flash colour scaled by the texel's coverage. The
-// vertex carries that colour already premultiplied by the tint's alpha. A full flash draws a
-// premultiplied silhouette under alpha blending and adds it under additive blending, where the
-// fragment's alpha stays zero. A zero amount leaves the colour exactly as the fragment returned it.
+// The flash mixes the fragment's colour towards the flash colour scaled by the sprite's coverage. The
+// vertex carries that colour already premultiplied by the tint's alpha. Under alpha blending the coverage
+// is the fragment's alpha over the tint's, so a full flash draws a premultiplied silhouette of whatever
+// shape the fragment drew, such as a palette lookup's clear slots. Under additive blending the fragment's
+// alpha stays zero, and the flash adds a silhouette of the texel's coverage. A zero amount leaves the
+// colour exactly as the fragment returned it.
 // The inputs are in location order: tint, flash, texture coordinate with the light's after it, coverage,
 // quad, offset from the pivot. Coverage, the quad, the offset and the light's coordinate come from the vertex
 // stage. A pixel stage reads no uniform of the engine's unless its fragment calls SampleScreen, whose uniforms
@@ -72,7 +74,11 @@ float4 CapsulePixel(nointerpolation float4 tint : COLOR0, nointerpolation float4
     pixel.FromPivot = fromPivot;
 
     float4 color = Fragment(pixel);
-    color.rgb = lerp(color.rgb, flash.rgb * pixel.Texel.a, flash.a);
+    if (flash.a > 0.0)
+    {
+        float shape = tint.a > 0.0 ? saturate(color.a / tint.a) : pixel.Texel.a;
+        color.rgb = lerp(color.rgb, flash.rgb * shape, flash.a);
+    }
     if (CapsuleStageLights)
     {
         color.rgb *= SampleLight().rgb;

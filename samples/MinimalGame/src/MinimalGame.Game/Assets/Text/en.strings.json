@@ -43,7 +43,7 @@
     "hall": "Hall"
   },
   "hints": {
-    "jump": "[color=#ffd060]Jump[/color] over gaps and up onto ledges"
+    "jump": "[color=#ffd060]Jump[/color][cue=prompt] over gaps and up onto ledges"
   },
   "buttons": {
     "keys": {
