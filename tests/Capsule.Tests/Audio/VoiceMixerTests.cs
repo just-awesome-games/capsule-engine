@@ -37,6 +37,47 @@ public sealed class VoiceMixerTests
         Assert.Equal(expected, output);
     }
 
+    // A dual-mono clip mixes bit for bit as the identical stereo pair its source held: at any pan, between source
+    // frames, through a fade in, a pan's ramp and a loop's seam.
+    [Theory]
+    [InlineData(-1f, 1f, false)]
+    [InlineData(-0.5f, 1f, false)]
+    [InlineData(0f, 1f, false)]
+    [InlineData(0.3f, 0.73f, false)]
+    [InlineData(1f, 1.5f, false)]
+    [InlineData(0.6f, 0.73f, true)]
+    public void ADualMonoClip_MixesAsTheStereoItWasAuthoredAs(float pan, float pitch, bool loop)
+    {
+        const int Frames = 6 * VoiceMixer.BlockFrames;
+        short[] mono = Noise(Frames, seed: 7);
+        short[] stereo = new short[2 * Frames];
+        for (int frame = 0; frame < Frames; frame++)
+        {
+            stereo[2 * frame] = stereo[(2 * frame) + 1] = mono[frame];
+        }
+
+        float[] authored = Render(new PcmAudio(stereo, 2, VoiceMixer.SampleRate), pan, pitch, loop);
+        float[] dualMono = Render(new PcmAudio(mono, 1, VoiceMixer.SampleRate).AsDualMono(), pan, pitch, loop);
+
+        Assert.Equal(authored, dualMono);
+        Assert.Contains(authored, static sample => sample != 0f);
+
+        // A loop's short region wraps many times inside the render, its taps straddling each seam.
+        static float[] Render(PcmAudio clip, float pan, float pitch, bool loop)
+        {
+            (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
+            MixCommand play = loop ? Play(clip, pitch, loop: true, loopStart: 200, loopEnd: 517, startFrame: 100) : Play(clip, pitch, startFrame: 100);
+            commands.TryWrite(play with { Pan = pan });
+            float[] output = new float[4 * VoiceMixer.BlockFrames * VoiceMixer.Channels];
+            int half = output.Length / 2;
+            mixer.Mix(output.AsSpan(0, half));
+            commands.TryWrite(new MixCommand(MixCommandKind.SetPan, 0, 1, Pan: -pan / 2));
+            mixer.Mix(output.AsSpan(half));
+
+            return output;
+        }
+    }
+
     // A stream long enough to wrap its ring reaches the output exactly as its decoder read it. Each
     // block waits for the worker. A starved block would be a test of the worker's pace, not the path.
     [Fact]

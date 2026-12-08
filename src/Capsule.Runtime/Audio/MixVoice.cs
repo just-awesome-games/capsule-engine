@@ -35,6 +35,9 @@ internal sealed class MixVoice
     private float[]? _float;
     private AudioStream? _stream;
     private int _channels;
+
+    // Whether one channel plays as the identical stereo pair its source held, which pans as stereo.
+    private bool _dualMono;
     private int _rate;
     private long _frames;
 
@@ -155,6 +158,7 @@ internal sealed class MixVoice
             // Its channels and rate arrive with its first samples, which may already be here.
             _stream = stream;
             _float = stream.Ring;
+            _dualMono = false;
             _streamArmed = false;
         }
         else
@@ -163,6 +167,7 @@ internal sealed class MixVoice
             _pcm16 = samples.Pcm16;
             _float = samples.Float;
             _channels = samples.Channels;
+            _dualMono = samples.DualMono;
             _rate = samples.SampleRate;
             _frames = samples.Frames;
 
@@ -494,7 +499,8 @@ internal sealed class MixVoice
 
     // The per-channel gains the voice's gain and pan ask for. A mono voice pans at equal power, and its
     // centre is cos(pi/4) on each side. A stereo voice balances, keeping the near side at full and
-    // turning the far side down, and its centre is exact unity on each side.
+    // turning the far side down, and its centre is exact unity on each side. A dual-mono voice balances as
+    // the stereo it was authored as, and mixes bit for bit as that stereo would.
     private void TargetGains(out float left, out float right)
     {
         float pan = Math.Clamp(_pan, -1f, 1f);
@@ -502,7 +508,7 @@ internal sealed class MixVoice
         float cosine = DeterministicMath.Cos(angle);
         float sine = DeterministicMath.Sin(angle);
 
-        if (_channels == 1)
+        if (_channels == 1 && !_dualMono)
         {
             (left, right) = (Math.Max(0f, cosine), Math.Max(0f, sine));
         }

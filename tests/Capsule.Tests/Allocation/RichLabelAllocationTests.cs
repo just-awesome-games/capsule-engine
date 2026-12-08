@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Capsule.Rendering;
 using Capsule.Scenes;
 using Capsule.Tests.Rendering;
@@ -40,6 +41,47 @@ public sealed class RichLabelAllocationTests
 
         StepMeasurement.AssertNoAllocation(samples);
         Assert.True(samples[^1].Render.Visible > 0);
+    }
+
+    // A label shown a longer text grows each layout buffer once, to the text's length, and allocates none of the
+    // smaller ones doubling up to it would.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALabelShownALongerText_GrowsItsLayoutBuffersOnce(bool rich)
+    {
+        const int Length = 500;
+        string text = new('A', Length);
+        Label label = new(FontFixtures.Font(), "A") { RichText = rich };
+        using SimulationHost host = FontFixtures.Shown(label);
+        _ = label.ContentSize;
+
+        long before = StepMeasurement.Start();
+        label.Text = text;
+        _ = label.ContentSize;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // A rich text strips into a character buffer of its own as well.
+        long buffers = Length * (Unsafe.SizeOf<LabelGlyph>() + (rich ? sizeof(char) : 0));
+        Assert.InRange(bytes, buffers, buffers + 1024);
+    }
+
+    // A window of a long text's lines grows the glyph buffer for the lines it shows, not for the whole text.
+    [Fact]
+    public void ALabelShowingOneLineOfALongText_GrowsItsGlyphBufferOnlyForThatLine()
+    {
+        const int Length = 500;
+        string text = "A\n" + new string('A', Length);
+        Label label = new(FontFixtures.Font(), "A") { MaxLines = 1 };
+        using SimulationHost host = FontFixtures.Shown(label);
+        _ = label.ContentSize;
+
+        long before = StepMeasurement.Start();
+        label.Text = text;
+        _ = label.ContentSize;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(bytes < Length * Unsafe.SizeOf<LabelGlyph>() / 2, $"one shown line allocated {bytes} bytes");
     }
 
     private sealed class Rewriter : Entity

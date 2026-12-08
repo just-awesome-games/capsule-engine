@@ -188,6 +188,12 @@ internal sealed class LabelLayout
         _linesWalked = false;
 
         ReadOnlySpan<char> shown = Shown(text, key.Rich, key.Case, key.Casing);
+        // No character lays more than one glyph. A buffer the length of the text holds every glyph a whole text lays,
+        // and a window of its lines grows its buffer as it lays them.
+        if (key.FirstLine == 0 && key.MaxLines is null)
+        {
+            Fit(ref _glyphs, shown.Length);
+        }
 
         BitmapFont font = key.Font;
         _exclusion = key.Exclusions.IsDefaultOrEmpty || key.Box <= 0 ? null : Exclude(in key, shown.Length);
@@ -458,11 +464,7 @@ internal sealed class LabelLayout
         }
         else
         {
-            if (_chars.Length < text.Length)
-            {
-                _chars = new char[Math.Max(text.Length, _chars.Length * 2)];
-            }
-
+            Fit(ref _chars, text.Length);
             text.CopyTo(_chars);
             _length = text.Length;
         }
@@ -489,6 +491,8 @@ internal sealed class LabelLayout
         _depth = 0;
         _openHigh = false;
         SetColor(ColorRgba.White);
+        // Markup only drops characters. A buffer the source's length holds what it strips to.
+        Fit(ref _chars, source.Length);
 
         int at = 0;
         while (at < source.Length)
@@ -596,6 +600,16 @@ internal sealed class LabelLayout
         return _runs[cursor].Color;
     }
 
+    // Grows a buffer to hold at least length, and to no less than double its old size. A text that grows a character at
+    // a time then grows its buffer only now and then. What the buffer held is not kept.
+    private static void Fit<T>(ref T[] buffer, int length)
+    {
+        if (buffer.Length < length)
+        {
+            buffer = new T[Math.Max(length, buffer.Length * 2)];
+        }
+    }
+
     private void Put(in LabelGlyph glyph)
     {
         if (_glyphCount == _glyphs.Length)
@@ -608,11 +622,6 @@ internal sealed class LabelLayout
 
     private void Put(char c)
     {
-        if (_length == _chars.Length)
-        {
-            Array.Resize(ref _chars, Math.Max(32, _length * 2));
-        }
-
         _chars[_length++] = c;
 
         // A low surrogate completes the pair its high half opened, and the pair is one codepoint.

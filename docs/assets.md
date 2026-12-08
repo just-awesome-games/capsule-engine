@@ -65,8 +65,10 @@ any loop region the file declares. Playing them is [`audio.md`](audio.md).
 
 A `.wav` of 8-, 16-, 24- or 32-bit integer samples ships as FLAC, `Audio/click.wav` as
 `assets/audio/click.flac`. FLAC is lossless, and the host decodes it to the source's exact samples when the
-clip loads. A `.wav` of float samples, which FLAC cannot carry, ships as authored. The clip keeps its
-`.wav` name in code and in scene documents.
+clip loads. A stereo integer `.wav` whose two channels match sample for sample ships and is held as one channel,
+in half the memory, and plays exactly as the stereo it was authored as, pan included. A `.wav` of float
+samples, which FLAC cannot carry, ships as authored. The clip keeps its `.wav` name in code and in scene
+documents.
 
 An `.ogg` ships as authored. The build decodes it whole with the decoder the host runs, checking every
 page's checksum, and its duration is the samples it decodes to. A file the host would refuse fails the

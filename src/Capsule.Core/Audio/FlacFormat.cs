@@ -12,6 +12,13 @@ internal static class FlacFormat
     // a fixed-blocksize frame and 0xFFF9 a variable one.
     internal const int Sync = 0xFFF8;
 
+    // The metadata block type of a VORBIS_COMMENT, where the build tags a dual-mono clip.
+    internal const int VorbisCommentType = 4;
+
+    // The comment on a clip whose source held two identical channels. It ships as one, and the host plays it as the
+    // stereo it was authored as. A stock decoder reads one channel and skips the tag.
+    internal static ReadOnlySpan<byte> DualMonoComment => "CAPSULE=dual-mono"u8;
+
     // The four bytes a FLAC stream opens with.
     internal static ReadOnlySpan<byte> Marker => "fLaC"u8;
 

@@ -65,6 +65,80 @@ public sealed class ShippedFlacTests
         AssertSameSamples(PcmAudio.FromWav(source, "audio/hum"), AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), clip));
     }
 
+    // A stereo WAVE whose channels match sample for sample ships one channel, which decodes marked dual mono to the
+    // source's first channel: half the samples, played as the stereo it was.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(24)]
+    [InlineData(32)]
+    public void AStereoClipOfIdenticalChannels_ShipsAndHoldsOneChannel(int bits)
+    {
+        using ToolWorkspace workspace = new();
+        byte[] mono = Samples(bits, 1);
+        workspace.Write("Assets/Audio/clip.wav", WavFixtures.Wav(Rate, bits, 2, Doubled(mono, bits / 8)));
+
+        workspace.Succeed();
+        PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
+
+        Assert.True(decoded.DualMono);
+        AssertSameSamples(PcmAudio.FromWav(WavFixtures.Wav(Rate, bits, 1, mono), "audio/clip"), decoded);
+    }
+
+    // One sample apart is stereo, and ships and holds both channels.
+    [Fact]
+    public void AStereoClipDifferingInOneSample_ShipsBothChannels()
+    {
+        using ToolWorkspace workspace = new();
+        byte[] samples = Doubled(Samples(16, 1), 2);
+        samples[^2] ^= 1;
+        byte[] source = WavFixtures.Wav(Rate, 16, 2, samples);
+        workspace.Write("Assets/Audio/clip.wav", source);
+
+        workspace.Succeed();
+        PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
+
+        Assert.False(decoded.DualMono);
+        AssertSameSamples(PcmAudio.FromWav(source, "audio/clip"), decoded);
+    }
+
+    // A mono source is mono, not dual mono, and pans as one.
+    [Fact]
+    public void AMonoClip_IsNotDualMono()
+    {
+        using MemoryStream encoded = new();
+        FlacEncoder.Encode(Samples(16, 1), 1, 16, Rate, encoded);
+
+        Assert.False(FlacDecoder.Decode(encoded.ToArray(), "audio/mono").DualMono);
+    }
+
+    [Theory]
+    [InlineData("tag-on-stereo", "tags its 2 channels as one to play on both sides")]
+    [InlineData("comment-cut-short", "VORBIS_COMMENT block whose lengths run past its end")]
+    public void AMalformedDualMonoTag_IsRefusedNamingTheDefect(string defect, string expected)
+    {
+        using MemoryStream encoded = new();
+        FlacEncoder.Encode(Samples(16, 1), 1, 16, Rate, encoded, dualMono: true);
+        byte[] file = encoded.ToArray();
+
+        // The comment block follows STREAMINFO's: its header, then the vendor's length and name, then the count.
+        int comment = 8 + FlacFormat.StreamInfoBytes + 4;
+        if (defect == "tag-on-stereo")
+        {
+            // STREAMINFO's channel count, less one, in bits 3 to 1 of its 13th byte.
+            file[8 + 12] |= 0b0010;
+        }
+        else
+        {
+            // The tag's own length, past the count.
+            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(comment + 4 + "Capsule".Length + 4), 1000);
+        }
+
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FlacDecoder.Decode(file, "audio/broken"));
+
+        Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
+    }
+
     // Every refusal names the clip, the defect and the fix, and none reads past the file.
     [Theory]
     [InlineData("not-flac", "is no FLAC stream")]
@@ -115,6 +189,19 @@ public sealed class ShippedFlacTests
         Assert.Equal(expected.SampleRate, actual.SampleRate);
         Assert.Equal(expected.Pcm16, actual.Pcm16);
         Assert.Equal(expected.Float, actual.Float);
+    }
+
+    // Each of mono's samples twice, as a stereo pair of identical channels.
+    private static byte[] Doubled(byte[] mono, int width)
+    {
+        byte[] stereo = new byte[mono.Length * 2];
+        for (int from = 0; from < mono.Length; from += width)
+        {
+            mono.AsSpan(from, width).CopyTo(stereo.AsSpan(2 * from));
+            mono.AsSpan(from, width).CopyTo(stereo.AsSpan((2 * from) + width));
+        }
+
+        return stereo;
     }
 
     // Interleaved samples at the given width as a WAVE 'data' chunk holds them, 8-bit ones unsigned.

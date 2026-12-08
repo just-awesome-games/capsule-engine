@@ -62,7 +62,9 @@ internal static class FlacDecoder
             ArrayPool<long>.Shared.Return(scratch);
         }
 
-        return pcm16 is not null ? new PcmAudio(pcm16, info.Channels, info.Rate) : new PcmAudio(wide!, info.Channels, info.Rate);
+        PcmAudio samples = pcm16 is not null ? new PcmAudio(pcm16, info.Channels, info.Rate) : new PcmAudio(wide!, info.Channels, info.Rate);
+
+        return info.DualMono ? samples.AsDualMono() : samples;
     }
 
     private static Declared ReadStreamInfo(ReadOnlySpan<byte> file, string clipName, out int offset)
@@ -91,11 +93,60 @@ internal static class FlacDecoder
                 info = StreamInfo(file.Slice(offset, length), clipName);
                 first = false;
             }
+            else if (type == FlacFormat.VorbisCommentType && TagsDualMono(file.Slice(offset, length), clipName))
+            {
+                info = info with { DualMono = true };
+            }
 
             offset += length;
         }
 
+        if (info.DualMono && info.Channels != 1)
+        {
+            throw Malformed(clipName, $"tags its {info.Channels} channels as one to play on both sides");
+        }
+
         return info;
+    }
+
+    // Whether a VORBIS_COMMENT block holds the build's dual-mono tag.
+    private static bool TagsDualMono(ReadOnlySpan<byte> block, string clipName)
+    {
+        int at = 0;
+        int vendor = CommentLength(block, ref at, clipName);
+        at += vendor;
+        int count = CommentLength(block, ref at, clipName);
+        for (int i = 0; i < count; i++)
+        {
+            int length = CommentLength(block, ref at, clipName);
+            if (block.Slice(at, length).SequenceEqual(FlacFormat.DualMonoComment))
+            {
+                return true;
+            }
+
+            at += length;
+        }
+
+        return false;
+    }
+
+    // A VORBIS_COMMENT length, little-endian unlike the rest of FLAC, read at at and moved past. A length is also a
+    // count, and neither runs past the block.
+    private static int CommentLength(ReadOnlySpan<byte> block, ref int at, string clipName)
+    {
+        if (block.Length - at < 4)
+        {
+            throw Malformed(clipName, "carries a FLAC VORBIS_COMMENT block that ends inside a length");
+        }
+
+        uint length = BinaryPrimitives.ReadUInt32LittleEndian(block[at..]);
+        at += 4;
+        if (length > (uint)(block.Length - at))
+        {
+            throw Malformed(clipName, "carries a FLAC VORBIS_COMMENT block whose lengths run past its end");
+        }
+
+        return (int)length;
     }
 
     private static Declared StreamInfo(ReadOnlySpan<byte> block, string clipName)
@@ -480,7 +531,7 @@ internal static class FlacDecoder
 
     // What STREAMINFO declares: the longest block, the rate, the channels, the bit depth and the
     // samples per channel.
-    private readonly record struct Declared(int MaxBlock, int Rate, int Channels, int Bits, long Total);
+    private readonly record struct Declared(int MaxBlock, int Rate, int Channels, int Bits, long Total, bool DualMono = false);
 
     // A frame header: its samples per channel, its channel assignment and its length in bytes.
     private readonly record struct Header(int Count, int Assignment, int Length);

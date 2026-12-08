@@ -5,7 +5,8 @@ namespace Capsule.Runtime.Audio;
 // One resident clip's samples, decoded whole when its scene loads it and read in place by every voice
 // that plays it. Interleaved, at the clip's own rate and channel count. 8- and 16-bit sources and short
 // Ogg Vorbis clips are held as 16-bit integers, half the memory of floats, and 24- and 32-bit integer
-// and float sources as floats. A 16-bit sample s reads as s / 32768.
+// and float sources as floats. A 16-bit sample s reads as s / 32768. An integer source whose two
+// channels match ships and is held as one, marked dual mono.
 internal sealed class PcmAudio : IDisposable
 {
     // The scale from a 16-bit sample to [-1, 1). A power of two, which keeps the conversion exact.
@@ -27,11 +28,28 @@ internal sealed class PcmAudio : IDisposable
 
     internal long Frames { get; }
 
+    // Whether the clip's source held two identical channels, held here as one. A voice pans it as the stereo it was
+    // authored as, which plays it exactly as the source would.
+    internal bool DualMono { get; private init; }
+
     internal PcmAudio(short[] samples, int channels, int sampleRate)
         : this(channels, sampleRate, samples.Length) => Pcm16 = samples;
 
     internal PcmAudio(float[] samples, int channels, int sampleRate)
         : this(channels, sampleRate, samples.Length) => Float = samples;
+
+    // These samples marked dual mono. Only one channel can be.
+    internal PcmAudio AsDualMono()
+    {
+        if (Channels != 1)
+        {
+            throw new InvalidOperationException($"A {Channels}-channel clip cannot be dual mono, which holds one channel.");
+        }
+
+        return Pcm16 is { } pcm16
+            ? new PcmAudio(pcm16, Channels, SampleRate) { DualMono = true }
+            : new PcmAudio(Float!, Channels, SampleRate) { DualMono = true };
+    }
 
     private PcmAudio(int channels, int sampleRate, int samples)
     {

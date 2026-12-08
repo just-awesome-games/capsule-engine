@@ -31,6 +31,9 @@ internal static class FlacEncoder
     private const int SubframeHeaderBits = 8;
 
     /// <summary>Encodes the WAVE file at <paramref name="wavePath"/> into a FLAC file at <paramref name="target"/>.</summary>
+    /// <remarks>
+    /// A stereo source whose channels match sample for sample ships one of them, tagged to play as the stereo it was.
+    /// </remarks>
     /// <exception cref="FormatException">The source is not a WAVE of integer samples Capsule plays.</exception>
     internal static void Encode(string wavePath, string target)
     {
@@ -45,8 +48,11 @@ internal static class FlacEncoder
         source.Seek(wave.DataOffset, SeekOrigin.Begin);
         AudioProbe.Read(source, data);
 
+        int width = wave.Bits / 8;
+        bool dualMono = wave.Channels == 2 && IdenticalChannels(data, width);
+
         using FileStream output = new(target, FileMode.Create, FileAccess.Write);
-        Encode(data, wave.Channels, wave.Bits, wave.Rate, output);
+        Encode(dualMono ? FirstChannel(data, width) : data, dualMono ? 1 : wave.Channels, wave.Bits, wave.Rate, output, dualMono);
     }
 
     /// <summary>Encodes interleaved little-endian samples laid out as a WAVE 'data' chunk holds them.</summary>
@@ -55,10 +61,15 @@ internal static class FlacEncoder
     /// <param name="bits">8, 16, 24 or 32.</param>
     /// <param name="rate">Frames per second, from 1 to 2^20 - 1.</param>
     /// <param name="output">Where the FLAC file is written.</param>
-    internal static void Encode(ReadOnlySpan<byte> pcm, int channels, int bits, uint rate, Stream output)
+    /// <param name="dualMono">Whether the one channel tags itself to play as a stereo pair of it.</param>
+    internal static void Encode(ReadOnlySpan<byte> pcm, int channels, int bits, uint rate, Stream output, bool dualMono = false)
     {
         int width = bits / 8;
         ArgumentOutOfRangeException.ThrowIfLessThan(pcm.Length, channels * width, nameof(pcm));
+        if (dualMono && channels != 1)
+        {
+            throw new ArgumentException($"A dual-mono clip ships one channel, not {channels}.", nameof(channels));
+        }
         long total = pcm.Length / (channels * width);
         if (rate >= 1 << 20)
         {
@@ -86,8 +97,8 @@ internal static class FlacEncoder
         Span<byte> header = stackalloc byte[4 + 4 + FlacFormat.StreamInfoBytes];
         FlacFormat.Marker.CopyTo(header);
 
-        // The last metadata block flag, over block type 0, STREAMINFO.
-        header[4] = 0x80;
+        // The last metadata block flag, over block type 0, STREAMINFO. A dual-mono tag follows it as the last.
+        header[4] = dualMono ? (byte)0 : (byte)0x80;
         header[7] = FlacFormat.StreamInfoBytes;
 
         // A stream shorter than one block declares its length as the block size, raised to 16, the format's
@@ -106,7 +117,61 @@ internal static class FlacEncoder
         Signature(pcm, bits).CopyTo(header[(8 + 18)..]);
 
         output.Write(header);
+        if (dualMono)
+        {
+            output.Write(DualMonoTag());
+        }
+
         output.Write(frames.GetBuffer().AsSpan(0, (int)frames.Length));
+    }
+
+    // Whether every frame's two samples are the same bytes.
+    private static bool IdenticalChannels(ReadOnlySpan<byte> pcm, int width)
+    {
+        for (int at = 0; at + (2 * width) <= pcm.Length; at += 2 * width)
+        {
+            if (!pcm.Slice(at, width).SequenceEqual(pcm.Slice(at + width, width)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static byte[] FirstChannel(ReadOnlySpan<byte> pcm, int width)
+    {
+        byte[] mono = new byte[pcm.Length / 2];
+        for (int from = 0, to = 0; to < mono.Length; from += 2 * width, to += width)
+        {
+            pcm.Slice(from, width).CopyTo(mono.AsSpan(to));
+        }
+
+        return mono;
+    }
+
+    // The last metadata block: a VORBIS_COMMENT naming the encoder and holding the tag. Its lengths are little-endian,
+    // unlike the rest of FLAC.
+    private static byte[] DualMonoTag()
+    {
+        ReadOnlySpan<byte> vendor = "Capsule"u8;
+        ReadOnlySpan<byte> comment = FlacFormat.DualMonoComment;
+        int length = 4 + vendor.Length + 4 + 4 + comment.Length;
+        byte[] block = new byte[4 + length];
+        block[0] = 0x80 | FlacFormat.VorbisCommentType;
+        block[1] = (byte)(length >> 16);
+        block[2] = (byte)(length >> 8);
+        block[3] = (byte)length;
+
+        Span<byte> body = block.AsSpan(4);
+        BinaryPrimitives.WriteInt32LittleEndian(body, vendor.Length);
+        vendor.CopyTo(body[4..]);
+        body = body[(4 + vendor.Length)..];
+        BinaryPrimitives.WriteInt32LittleEndian(body, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(body[4..], comment.Length);
+        comment.CopyTo(body[8..]);
+
+        return block;
     }
 
     // The MD5 of the samples as signed little-endian integers, which is the WAVE layout but for 8-bit
