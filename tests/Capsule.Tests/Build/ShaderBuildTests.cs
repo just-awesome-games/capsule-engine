@@ -39,7 +39,7 @@ public sealed class ShaderBuildTests
         """;
 
     [Fact]
-    public void AShader_ShipsCompiled_WithItsParameterTableInTheGeneratedKey()
+    public void AShader_ShipsCompiled_WithItsParameterTableInTheGeneratedKey_AndIsListed()
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/Shaders/Effects/Stone.fx", Stone);
@@ -49,6 +49,15 @@ public sealed class ShaderBuildTests
         Assert.Contains(
             """new global::Capsule.Rendering.Shader("shaders/effects/stone", new global::Capsule.Rendering.ShaderParameter("Amount", global::Capsule.Rendering.ShaderParameterKind.Float), new global::Capsule.Rendering.ShaderParameter("Scroll", global::Capsule.Rendering.ShaderParameterKind.Vector2), new global::Capsule.Rendering.ShaderParameter("Stain", global::Capsule.Rendering.ShaderParameterKind.Vector3), new global::Capsule.Rendering.ShaderParameter("Glow", global::Capsule.Rendering.ShaderParameterKind.Vector4), new global::Capsule.Rendering.ShaderParameter("Grain", global::Capsule.Rendering.ShaderParameterKind.Texture));""",
             workspace.Generated,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            """
+                    internal static global::Capsule.Rendering.Shader[] All { get; } =
+                    [
+                        global::Capsule.Generated.CapsuleAssets.Shaders.Effects.StoneShader,
+                    ];
+            """.ReplaceLineEndings("\n"),
+            workspace.Generated.ReplaceLineEndings("\n"),
             StringComparison.Ordinal);
         Assert.Equal(
             ["shaders/effects/stone.dxil.shader", "shaders/effects/stone.msl.shader", "shaders/effects/stone.spirv.shader"],

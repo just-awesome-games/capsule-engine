@@ -28,11 +28,14 @@ public sealed class RegistryGenerator : IIncrementalGenerator
                         .Select(static form => form.Table)
                         .Distinct(StringComparer.Ordinal)
                         .Where(table => compilation.GetTypeByMetadataName(table) is not null)]),
+                    // The list is internal. One a referenced assembly holds is that assembly's provider's to hand over.
+                    ShipsShaders: compilation.Assembly.GetTypeByMetadataName(MetadataNames.CapsuleShaders) is not null,
                     compilation.AssemblyName ?? "Game");
             });
         IncrementalValueProvider<bool> isLogicAssembly = project.Select(static (configured, _) => configured.IsLogicAssembly);
         IncrementalValueProvider<string?> providerName = project
             .Select(static (configured, _) => configured.IsLogicAssembly ? TypeNaming.RegistryProviderName(configured.AssemblyName) : null);
+        IncrementalValueProvider<bool> shipsShaders = project.Select(static (configured, _) => configured.ShipsShaders);
         IncrementalValueProvider<string> rootNamespace = RootNamespace(context);
 
         // What the game declares. Syntax-backed models come from one pass over every type declaration: what each scene,
@@ -119,7 +122,7 @@ public sealed class RegistryGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(driverPlan.Combine(isLogicAssembly), static (production, input) => NamedClassRenderer.Emit(production, input, NamedRegistry.InputDrivers));
         context.RegisterSourceOutput(payloadPlan.Combine(isLogicAssembly), static (production, input) => NamedClassRenderer.Emit(production, input, NamedRegistry.ScenePayloads));
         context.RegisterSourceOutput(preloadPlan.Combine(isLogicAssembly), PreloadRenderer.Emit);
-        context.RegisterSourceOutput(providerName, RegistryProviderRenderer.Emit);
+        context.RegisterSourceOutput(providerName.Combine(shipsShaders), RegistryProviderRenderer.Emit);
         context.RegisterSourceOutput(classTraits.Combine(assemblyName), ClassTraitsRenderer.Emit);
         context.RegisterSourceOutput(bootPlan, BootRenderer.Emit);
         context.RegisterSourceOutput(project, RoleCheck.Report);
@@ -208,11 +211,13 @@ public sealed class RegistryGenerator : IIncrementalGenerator
 /// <param name="ScenesReferenced">Whether <c>Capsule.Scenes</c> is referenced, without which a logic assembly has no registry to hold.</param>
 /// <param name="RuntimeReferenced">Whether <c>Capsule.Runtime</c> is referenced, without which a shell has no engine to boot.</param>
 /// <param name="ShippedTables">Each <see cref="AssetForm.Table"/> the compilation sees, which a document's asset keys resolve through.</param>
+/// <param name="ShipsShaders">Whether the asset build listed any shader in this assembly, as <c>CapsuleShaders</c>.</param>
 internal readonly record struct ProjectConfiguration(
     GeneratorRole Role,
     bool ScenesReferenced,
     bool RuntimeReferenced,
     EquatableArray<string> ShippedTables,
+    bool ShipsShaders,
     string AssemblyName)
 {
     /// <summary>Whether the game's registries are generated here.</summary>

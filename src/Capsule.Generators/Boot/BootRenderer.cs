@@ -27,6 +27,7 @@ internal static class BootRenderer
             + string.Concat(plan.Drivers.Items.Select(static driver => $"{Statement}drivers.Add({NamedClassRenderer.Registration(driver, NamedRegistry.InputDrivers)});\n"));
         string addPayloads = string.Concat(plan.Providers.Items.Select(static provider => $"{Statement}{provider.QualifiedName}.AddPayloads(payloads);\n"))
             + string.Concat(plan.Payloads.Items.Select(static payload => $"{Statement}payloads.Add({NamedClassRenderer.Registration(payload, NamedRegistry.ScenePayloads)});\n"));
+        string addShaders = string.Concat(plan.Providers.Items.Select(static provider => $"{Statement}{provider.QualifiedName}.AddShaders(shaders);\n"));
         string strings = plan.PassesStrings ? ", global::Capsule.Generated.CapsuleStrings.Table" : "";
 
         return GeneratedFile.Write([], $$"""
@@ -41,10 +42,12 @@ internal static class BootRenderer
 
                     private static {{NamedRegistry.ScenePayloads.Registry}} Payloads { get; } = CreatePayloads();
 
+                    private static global::Capsule.Rendering.Shader[] Shaders { get; } = CreateShaders();
+
                     /// <summary>Begins the engine's configuration with every registry this game generates.</summary>
                     /// <param name="gameName">The game's display name. It titles the window, and its slug names the local folder that holds the saves and the crash log.</param>
                     public static global::Capsule.Runtime.EngineBuilder Configure(string gameName) =>
-                        global::Capsule.Runtime.CapsuleEngine.Configure(gameName, Scenes, Drivers, Payloads{{strings}});
+                        global::Capsule.Runtime.CapsuleEngine.Configure(gameName, Scenes, Drivers, Payloads{{strings}}, shaders: Shaders);
 
                     private static global::Capsule.Scenes.SceneRegistry CreateScenes()
                     {
@@ -61,6 +64,12 @@ internal static class BootRenderer
                         var payloads = new global::System.Collections.Generic.List<{{NamedRegistry.ScenePayloads.Registration}}>();
             {{addPayloads}}            return new {{NamedRegistry.ScenePayloads.Registry}}(payloads);
                     }
+
+                    private static global::Capsule.Rendering.Shader[] CreateShaders()
+                    {
+                        var shaders = new global::System.Collections.Generic.List<global::Capsule.Rendering.Shader>();
+            {{addShaders}}            return shaders.ToArray();
+                    }
                 }
             """);
     }
@@ -72,12 +81,12 @@ internal static class RegistryProviderRenderer
 {
     private const string FileName = "CapsuleRegistryProvider.g.cs";
 
-    /// <param name="providerName">The provider class's name, or null in any assembly but a logic assembly.</param>
-    internal static void Emit(SourceProductionContext context, string? providerName)
+    /// <param name="input">The provider class's name, or null in any assembly but a logic assembly, and whether the asset build listed any shader.</param>
+    internal static void Emit(SourceProductionContext context, (string? ProviderName, bool ShipsShaders) input)
     {
-        if (providerName is not null)
+        if (input.ProviderName is { } providerName)
         {
-            GeneratedFile.Add(context, FileName, Render(providerName));
+            GeneratedFile.Add(context, FileName, Render(providerName, input.ShipsShaders));
         }
     }
 
@@ -90,7 +99,7 @@ internal static class RegistryProviderRenderer
 
     // The provider an assembly is reached through, plus the two attributes a shell reads its registry metadata
     // from and the one the asset build reads its tile-map keys from. Only generated code calls these members.
-    internal static string Render(string providerName) => GeneratedFile.Write(
+    internal static string Render(string providerName, bool shipsShaders) => GeneratedFile.Write(
         [$"[assembly: global::Capsule.Generated.CapsuleGeneratedRegistryProviderAttribute(typeof(global::Capsule.Generated.{providerName}))]"],
         $$"""
             [global::System.AttributeUsage(global::System.AttributeTargets.Assembly, AllowMultiple = false)]
@@ -151,6 +160,12 @@ internal static class RegistryProviderRenderer
                 {
                     global::System.ArgumentNullException.ThrowIfNull(registrations);
                     registrations.AddRange(global::Capsule.Generated.CapsuleScenePayloads.Registrations);
+                }
+
+                [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]
+                public static void AddShaders(global::System.Collections.Generic.List<global::Capsule.Rendering.Shader> shaders)
+                {
+                    global::System.ArgumentNullException.ThrowIfNull(shaders);{{(shipsShaders ? "\n            shaders.AddRange(global::Capsule.Generated.CapsuleShaders.All);" : "")}}
                 }
             }
         """);

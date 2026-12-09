@@ -37,7 +37,9 @@ public sealed partial class KinematicBody2D
 
     // Whether this body rides `floor` and its carry took the floor's whole motion. The floor's path then
     // cannot reach the body.
-    internal bool CarriedWholeBy(Collider2D floor) => _carriedWhole && ReferenceEquals(_floor, floor);
+    internal bool CarriedWholeBy(Collider2D floor) => _carriedWhole && IsRiding(floor);
+
+    internal bool IsRiding(Collider2D floor) => ReferenceEquals(_floor, floor);
 
     // A surface with a velocity is a floor that moves zero, and the body riding it carries itself by one step
     // of that velocity. A held floor still carries a body that steps, and a held body is never carried. A cell

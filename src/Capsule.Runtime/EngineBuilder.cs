@@ -67,6 +67,9 @@ public sealed partial class EngineBuilder
 
     internal SceneRegistry Scenes { get; }
 
+    // Every shader the game ships, which a window host compiles before its first frame.
+    internal IReadOnlyList<Shader> Shaders { get; }
+
     internal InputConfiguration Input { get; } = new();
 
     internal string WindowTitle { get; private set; }
@@ -114,7 +117,8 @@ public sealed partial class EngineBuilder
         SceneRegistry scenes,
         FactoryRegistry<IInputDriver> drivers,
         FactoryRegistry<IScenePayload> payloads,
-        StringTable? strings = null)
+        StringTable? strings = null,
+        IReadOnlyList<Shader>? shaders = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameName);
         ArgumentNullException.ThrowIfNull(scenes);
@@ -126,6 +130,7 @@ public sealed partial class EngineBuilder
         _payloads = payloads;
         _gameName = gameName;
         _strings = strings;
+        Shaders = shaders ?? [];
         WindowTitle = gameName;
         _localFolderName = SafeName.Slug(gameName)
             ?? throw new ArgumentException(

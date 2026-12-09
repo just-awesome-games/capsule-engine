@@ -64,5 +64,11 @@ namespace Capsule.Generated
             global::System.ArgumentNullException.ThrowIfNull(registrations);
             registrations.AddRange(global::Capsule.Generated.CapsuleScenePayloads.Registrations);
         }
+
+        [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]
+        public static void AddShaders(global::System.Collections.Generic.List<global::Capsule.Rendering.Shader> shaders)
+        {
+            global::System.ArgumentNullException.ThrowIfNull(shaders);
+        }
     }
 }

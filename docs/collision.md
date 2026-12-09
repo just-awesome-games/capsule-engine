@@ -14,6 +14,7 @@ step's translation to a body's `Move`.
 | What finds and blocks what | A collider's `Layer`, and the `CollisionMask` sets a collider's `Detects` and a body's `BlockedBy` and `MovedBy` take |
 | A reaction to what a collider touches | `ReportsContacts`, with `ContactEntered`, `ContactExited` and `Touching` |
 | A body that stops on what it hits | `KinematicBody2D` |
+| A platform that learns it is stood on | `RiderWatch` over its collider, with `Entered`, `Exited` and `Count` |
 | What is where | The queries on `Scene.Collision` |
 | The entity or tile a query hit | `Scene.ColliderOf(hit.Target.Collider)`, `Scene.TileOf(hit.Target)` |
 

@@ -75,7 +75,40 @@ public sealed class CapsuleBootGeneratorTests
         Assert.Empty(GeneratorHarness.Errors(updated.GetDiagnostics()));
         Assert.Equal(
             strings,
-            GeneratorHarness.Emitted(updated, GeneratorHarness.CapsuleBootFile).Contains("Payloads, global::Capsule.Generated.CapsuleStrings.Table);", StringComparison.Ordinal));
+            GeneratorHarness.Emitted(updated, GeneratorHarness.CapsuleBootFile).Contains("Payloads, global::Capsule.Generated.CapsuleStrings.Table, shaders: Shaders);", StringComparison.Ordinal));
+    }
+
+    // The build writes CapsuleShaders into a logic assembly that ships a shader, and the stand-in here declares
+    // what it does. The assembly's provider hands its list to the shell, and a game with none hands nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALogicAssembly_HandsTheShellItsShaderList_OnlyWhenTheGameShipsOne(bool shaders)
+    {
+        const string withShaders = """
+            using Capsule.Scenes;
+
+            namespace Game
+            {
+                public sealed class Room01(SceneContent content) : Scene(content);
+            }
+
+            namespace Capsule.Generated
+            {
+                internal static class CapsuleShaders
+                {
+                    internal static global::Capsule.Rendering.Shader[] All { get; } = [];
+                }
+            }
+            """;
+
+        (ImmutableArray<Diagnostic> diagnostics, Compilation updated) = GeneratorHarness.Compile(shaders ? withShaders : LogicSource);
+
+        Assert.Empty(GeneratorHarness.Errors(diagnostics));
+        Assert.Empty(GeneratorHarness.Errors(updated.GetDiagnostics()));
+        Assert.Equal(
+            shaders,
+            GeneratorHarness.Emitted(updated, "CapsuleRegistryProvider.g.cs").Contains("shaders.AddRange(global::Capsule.Generated.CapsuleShaders.All);", StringComparison.Ordinal));
     }
 
     [Fact]

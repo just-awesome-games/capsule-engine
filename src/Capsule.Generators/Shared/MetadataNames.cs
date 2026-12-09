@@ -53,6 +53,9 @@ internal static class MetadataNames
     // document's text keys resolve through.
     internal const string CapsuleStrings = "Capsule.Generated.CapsuleStrings";
 
+    // The asset build's list of every shader, which only a game that ships one has.
+    internal const string CapsuleShaders = "Capsule.Generated.CapsuleShaders";
+
     // What the build writes beside CapsuleAssets, which a document's texture, sound and scene keys resolve through.
     internal const string CapsuleAssetIndex = "Capsule.Generated.CapsuleAssetIndex";
 

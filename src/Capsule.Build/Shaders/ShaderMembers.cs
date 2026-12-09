@@ -7,6 +7,23 @@ namespace Capsule.Build.Shaders;
 /// <summary>Writes a shader's member: a <c>Shader</c> holding the parameter table it compiled with.</summary>
 internal static class ShaderMembers
 {
+    /// <summary>The generated class that lists every shader, in <c>Capsule.Generated</c>.</summary>
+    internal const string ListClass = "CapsuleShaders";
+
+    // The list the game's registry provider hands the host, which compiles each shader before its first frame.
+    // It is compiled into the game and cannot disagree with the members it names.
+    internal static string List(IEnumerable<Source> shaders) => $$"""
+            /// <summary>Every shader this game ships. Generated code.</summary>
+            [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            internal static class {{ListClass}}
+            {
+                internal static {{GeneratedTypes.Shader}}[] All { get; } =
+                [
+        {{string.Concat(shaders.OrderBy(static shader => shader.Key, StringComparer.Ordinal).Select(static shader => $"            {CapsuleAssetsFile.MemberOf(shader)},\n"))}}        ];
+            }
+
+        """;
+
     // A property with an initializer. Every read hands back the one instance materials batch by.
     internal static void Write(StringBuilder code, string indent, string identifier, Source shader, ShaderFacts compiled)
     {

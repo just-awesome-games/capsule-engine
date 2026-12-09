@@ -59,8 +59,7 @@ internal sealed class CapsuleAssetsFile
             .OrderBy(static entry => entry.Source.Key, StringComparer.Ordinal)
             .ThenBy(static entry => entry.Source.Type.Suffix, StringComparer.Ordinal))
         {
-            string name = AssetPaths.Identifier(source.Key[(source.Key.LastIndexOf('/') + 1)..]) + source.Type.Suffix;
-            if (DeclareIn(root, source.Key, name, source.Path, write) is { } because)
+            if (DeclareIn(root, source.Key, NameOf(source), source.Path, write) is { } because)
             {
                 pass.Fail(source.Path, $"is keyed \"{source.Key}\", {because}");
                 refused = true;
@@ -94,6 +93,14 @@ internal sealed class CapsuleAssetsFile
 
             """;
     }
+
+    /// <summary>The member <paramref name="source"/> declares, as generated code anywhere in the game names it.</summary>
+    internal static string MemberOf(Source source) =>
+        $"global::Capsule.Generated.{Root}.{string.Concat(source.Key.Split('/')[..^1].Select(static folder => AssetPaths.Identifier(folder) + "."))}{NameOf(source)}";
+
+    // A member is named for its file and its type, as player.png declares PlayerTexture.
+    private static string NameOf(Source source) =>
+        AssetPaths.Identifier(source.Key[(source.Key.LastIndexOf('/') + 1)..]) + source.Type.Suffix;
 
     /// <summary>
     /// Declares the member <paramref name="name"/> in the class of the folder <paramref name="key"/> sits in,

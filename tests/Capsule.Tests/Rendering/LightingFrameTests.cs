@@ -1,5 +1,6 @@
 using System.Numerics;
 using Capsule.Build.Shaders;
+using Capsule.Diagnostics;
 using Capsule.Rendering;
 using Capsule.Runtime;
 using Capsule.Runtime.Assets;
@@ -157,6 +158,35 @@ public sealed class LightingFrameTests : IDisposable
         Assert.InRange(Red(frame, 40, 16), 175, 192);
     }
 
+    // Loading a shader compiles its two pipelines. A later draw reads no file, and the store logs any
+    // pipeline a draw had to wait for.
+    [Fact]
+    public void ALoadedShader_HasBothFormsCompiled_BeforeADrawAsksForThem()
+    {
+        Shader shader = Compile("shaders/reads-light", ReadsLight);
+
+        OnAGpu(gpu =>
+        {
+            using ShaderStore shaders = new(gpu, new ContentPlatform(_workspace.Root), gpu.SwapchainFormat);
+            shaders.Load([shader]);
+            Directory.Delete(Path.Combine(_workspace.Root, "assets/shaders"), recursive: true);
+            CollectingLogSink log = new();
+            Log.UseSink(log);
+            try
+            {
+                Material material = new(shader);
+                Assert.NotSame(
+                    shaders.Pipeline(material, gpu.SwapchainFormat, lit: true),
+                    shaders.Pipeline(material, gpu.SwapchainFormat, lit: false));
+                Assert.Empty(log.Entries);
+            }
+            finally
+            {
+                Log.UseSink(null);
+            }
+        });
+    }
+
     private static SceneFixtures.HookScene Framed() =>
         new(start: static scene => SceneFixtures.Open(scene, new Vector2(Width / 2f, Height / 2f), new Vector2(Width, Height)));
 
@@ -192,6 +222,36 @@ public sealed class LightingFrameTests : IDisposable
     // premultiplied RGBA rows.
     private byte[] Draw(SceneFixtures.HookScene scene, ColorRgba ambient, bool unlit = false)
     {
+        byte[] texels = [];
+        OnAGpu(gpu =>
+        {
+            scene.Light(Dark, ambient, unlit);
+            Run run = new() { RenderResolution = (Width, Height), Canvas = new Vector2(Width, Height) };
+            using SceneSimulation simulation = new(scene, run: run);
+            simulation.Step(SceneFixtures.Step());
+
+            TextureSamplers samplers = new(gpu);
+            ContentPlatform platform = new(_workspace.Root);
+            using TextureStore textures = new(gpu, samplers, platform);
+            using ShaderStore shaders = new(gpu, platform, gpu.SwapchainFormat);
+            using FrameRenderer renderer = new(gpu, samplers, (Width, Height), textures, shaders) { OffscreenExtent = (Width, Height) };
+            string path = Path.Combine(_workspace.Root, "frame.png");
+            renderer.Draw(simulation.View, alpha: 1f, path);
+            renderer.Submit();
+
+            using FileStream file = File.OpenRead(path);
+            using DecodedTexture decoded = TextureDecoder.Decode(file, "frame");
+            Assert.Equal((Width, Height), (decoded.Width, decoded.Height));
+
+            texels = decoded.Texels.ToArray();
+        });
+
+        return texels;
+    }
+
+    // Runs the test's body on a GPU with no window, or skips the test on a machine with none.
+    private static void OnAGpu(Action<GpuDevice> body)
+    {
         Assert.SkipUnless(Sdl3.SDL_InitSubSystem(Sdl3.InitVideo), "SDL's video subsystem did not start.");
         try
         {
@@ -208,25 +268,7 @@ public sealed class LightingFrameTests : IDisposable
 
             using (gpu)
             {
-                scene.Light(Dark, ambient, unlit);
-                Run run = new() { RenderResolution = (Width, Height), Canvas = new Vector2(Width, Height) };
-                using SceneSimulation simulation = new(scene, run: run);
-                simulation.Step(SceneFixtures.Step());
-
-                TextureSamplers samplers = new(gpu);
-                ContentPlatform platform = new(_workspace.Root);
-                using TextureStore textures = new(gpu, samplers, platform);
-                using ShaderStore shaders = new(gpu, platform, gpu.SwapchainFormat);
-                using FrameRenderer renderer = new(gpu, samplers, (Width, Height), textures, shaders) { OffscreenExtent = (Width, Height) };
-                string path = Path.Combine(_workspace.Root, "frame.png");
-                renderer.Draw(simulation.View, alpha: 1f, path);
-                renderer.Submit();
-
-                using FileStream file = File.OpenRead(path);
-                using DecodedTexture decoded = TextureDecoder.Decode(file, "frame");
-                Assert.Equal((Width, Height), (decoded.Width, decoded.Height));
-
-                return decoded.Texels.ToArray();
+                body(gpu);
             }
         }
         finally

@@ -9,7 +9,7 @@ namespace Capsule.Build.Shaders;
 /// </summary>
 /// <remarks>
 /// Ships each at its path as <c>{key}.{format}.shader</c>, one per GPU format holding its lit and unlit forms, and declares it as a
-/// <c>Shader</c>. A misspelt shader is a compile error, and a misspelt parameter throws where the
+/// <c>Shader</c>, and lists them all as <c>CapsuleShaders</c>. A misspelt shader is a compile error, and a misspelt parameter throws where the
 /// material is written. A platform module's further format also gets the engine's own sprite stages,
 /// which the engine commits only in its own formats.
 /// </remarks>
@@ -38,6 +38,7 @@ internal static class ShaderStep
         string versions = $"shader-tools={tools.Package}@{ShaderLibraries.Stamp(tools)}; container={ShaderContainer.Version}"
             + string.Concat(tools.Further.Select(static further => $"; {further.Format}={further.Tool}@{File.GetLastWriteTimeUtc(further.Tool).Ticks}"));
 
+        List<Source> declared = [];
         foreach ((Source shader, ShaderFacts compiled) in pass.Each(
             Step,
             shaders,
@@ -51,6 +52,12 @@ internal static class ShaderStep
             }
 
             pass.Declare(shader, compiled, ShaderMembers.Write);
+            declared.Add(shader);
+        }
+
+        if (declared.Count > 0)
+        {
+            pass.Assets.Beside(ShaderMembers.List(declared));
         }
 
         if (tools.Further.Count > 0)

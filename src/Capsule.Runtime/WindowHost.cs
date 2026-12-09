@@ -375,6 +375,9 @@ internal sealed unsafe class WindowHost
         _textures = new TextureStore(_gpu, samplers, _builder.Platform);
         _shaders = new ShaderStore(_gpu, _builder.Platform, _gpu.SwapchainFormat);
 
+        // A driver can take over a hundred milliseconds on a pipeline it has not seen. Every one is made here.
+        _shaders.Load(_builder.Shaders);
+
         if (SoundDevice.TryOpen(_builder.Platform, _builder.AudioLeadFrames) is { } device)
         {
             _device = device;

@@ -94,7 +94,9 @@ float4 Fragment(SpritePixel pixel)
 
 A material an entity assigns after it has started preloads the shader and textures its class names from
 `CapsuleAssets`. The entity declares from `CollectAssets` only what its code cannot show, such as a
-material or a texture chosen by data ([`assets.md`](assets.md#loading-and-residency)). A material never changes draw order. Lines, lights
+material or a texture chosen by data ([`assets.md`](assets.md#loading-and-residency)). The generated `CapsuleBoot` hands the
+host every shader the game ships, and the host compiles them before its first frame. A shader it was not handed compiles
+as the first scene that holds it loads. A material never changes draw order. Lines, lights
 and the debug overlay draw with the engine's own shader.
 
 The stage multiplies a lit world sprite's fragment by the light at its pixel ([`rendering.md`](rendering.md#lighting)). A

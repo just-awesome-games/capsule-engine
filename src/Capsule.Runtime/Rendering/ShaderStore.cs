@@ -9,9 +9,10 @@ namespace Capsule.Runtime.Rendering;
 
 // The shaders sprites draw with, and a pipeline for each surface format and form they draw with into the
 // renderer's surfaces: Capsule's own sprite shader, which alone draws the light, and every game shader, loaded
-// with its pipelines at the scene boundary that first holds it. Each is compiled lit and unlit, and a draw that
-// binds no light takes the unlit form, which reads none. A draw waits on no driver's compile, except that a
-// shader no boundary collected loads on its first draw and logs it. Each is kept for the run.
+// with its pipelines before the first frame when the game lists it, and otherwise at the scene boundary that first
+// holds it. Each is compiled lit and unlit, and a draw that binds no light takes the unlit form, which reads none. A
+// draw waits on no driver's compile, except that a shader neither listed nor collected loads on its first draw and
+// logs it. Each is kept for the run.
 // Binding a material pushes its values, the scene's globals and where each of its textures sits on the
 // texture bound for it, through offsets resolved at load. A frame at steady state looks nothing up by
 // name and allocates nothing.
@@ -66,7 +67,7 @@ internal sealed class ShaderStore : IDisposable
         CreatePipeline(_sprite, FrameRenderer.LightFormat, lit: false);
     }
 
-    // Loads the shaders a scene boundary collected that no earlier scene loaded, with their pipelines.
+    // Loads the shaders the game lists, or a scene boundary collected, that are not yet loaded, with their pipelines.
     internal void Load(IReadOnlyList<Shader> shaders)
     {
         foreach (Shader shader in shaders)

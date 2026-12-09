@@ -59,6 +59,11 @@ public abstract partial class Collider2D
 
     internal void RemoveRider(KinematicBody2D body) => _riders.Remove(body, _pushing);
 
+    // The rider slots in use, and the rider in one, or null where one left during a carry.
+    internal int RiderSlots => _riders.Count;
+
+    internal KinematicBody2D? RiderAt(int slot) => _riders[slot];
+
     // A carried rider's colliders move in turn, which carries whatever rides them. The count is read
     // once. A body that lands here mid-carry waits for the next move.
     private void CarryRiders(Vector2 motion)
