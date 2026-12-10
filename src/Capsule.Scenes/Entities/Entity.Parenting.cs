@@ -29,9 +29,8 @@ public partial class Entity
                 parent.CompactChildren();
             }
 
-            List<Entity> siblings = parent._children ??= [];
-            _childSlot = siblings.Count;
-            siblings.Add(this);
+            _childSlot = parent._children.Count;
+            parent._children.Add(this);
             parent.TrackMovement(_movementTrackers);
 
             if (OnScreen)
@@ -194,7 +193,7 @@ public partial class Entity
 
     // Whether this tree may hold what only the screen layer applies: it draws there now, or it has children, which a
     // branch a scene removed from a screen tree keeps.
-    private bool MayHoldScreenOnly => Space == RenderSpace.Screen || _children is { Count: > 0 };
+    private bool MayHoldScreenOnly => Space == RenderSpace.Screen || _children.Count > 0;
 
     // Throws where this entity would become a root drawn in the world holding what only the screen layer applies.
     internal void RequireRootable()
@@ -248,7 +247,7 @@ public partial class Entity
     {
         if (_parent is { } parent)
         {
-            parent._children![_childSlot] = null!;
+            parent._children[_childSlot] = null!;
             parent._firstChildHole = parent._firstChildHole < 0 ? _childSlot : Math.Min(parent._firstChildHole, _childSlot);
             parent.TrackMovement(-_movementTrackers);
 
@@ -274,7 +273,7 @@ public partial class Entity
             }
         }
 
-        _children!.RemoveRange(kept, _children.Count - kept);
+        _children.RemoveRange(kept, _children.Count - kept);
         _firstChildHole = -1;
     }
 

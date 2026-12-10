@@ -14,9 +14,9 @@ public sealed class StageAllocationTests(ITestOutputHelper output)
     private const int WarmupSteps = 240;
     private const int SparksSpawned = StepMeasurement.MeasuredSteps / StageWorkload.StepsBetweenSpawns;
 
-    // What a spark's entity, component list and renderer cost, with nothing to spare. One stray per-step
+    // What a spark's entity, component and child lists and renderer cost, with nothing to spare. One stray per-step
     // allocation in the engine would add far more.
-    private const long SpawnBytesEach = 600;
+    private const long SpawnBytesEach = 688;
 
     [Fact]
     public void AStageThatSpawnsNothing_AllocatesNothing()

@@ -46,7 +46,6 @@ public sealed class ReparentAllocationTests
         scene.Add(new EntityHierarchyFixtures.Node(Vector2.Zero));
         scene.Add(new SceneFixtures.Watcher(_ =>
         {
-            // The warmup grows the parent's child list once.
             int cycles = ++steps <= WarmupSteps ? 1 : 16;
             for (int cycle = 0; cycle < cycles; cycle++)
             {

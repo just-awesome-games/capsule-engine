@@ -33,6 +33,29 @@ public sealed class PoolAllocationTests
         Assert.True(bytes == 0, $"The pool's first waves allocated {bytes} bytes. Per step and view: {string.Join(", ", samples.Select(static sample => $"{sample.StepBytes}+{sample.ViewBytes}"))}");
     }
 
+    // Each shot is a pooled entity that has never had a child, and takes a pooled trail as its first as it joins. Its
+    // child list was built with it, as its pool filled.
+    [Fact]
+    public void APooledEntitysFirstChild_AllocatesNothing()
+    {
+        MeasureShots(out _);
+        StepSample[] samples = MeasureShots(out Shooter shooter);
+
+        Assert.Equal(Shooter.Shots, shooter.Fired);
+        long bytes = samples.Sum(static sample => sample.StepBytes + sample.ViewBytes);
+        Assert.True(bytes == 0, $"The shots' first children allocated {bytes} bytes. Per step and view: {string.Join(", ", samples.Select(static sample => $"{sample.StepBytes}+{sample.ViewBytes}"))}");
+    }
+
+    private static StepSample[] MeasureShots(out Shooter shooter)
+    {
+        Scene scene = new();
+        shooter = new();
+        scene.Add(shooter);
+        using SceneSimulation simulation = new(scene, run: StageWorkload.Defaults);
+
+        return StepMeasurement.Measure(simulation, warmupSteps: FirstWave - 1, measuredSteps: WaveGap * 2);
+    }
+
     private static StepSample[] Measure(out Spawner spawner, out Lingerer lingerer)
     {
         Scene scene = new();
@@ -138,4 +161,32 @@ public sealed class PoolAllocationTests
             }
         }
     }
+
+    // Fires one fresh shot a step from the first wave on. No shot returns, and each is a first use.
+    private sealed class Shooter() : Entity(Vector2.Zero)
+    {
+        internal const int Shots = 4;
+
+        internal int Fired { get; private set; }
+
+        protected internal override void CollectAssets(AssetCollection assets) => assets.Pool<Shot>(Shots);
+
+        protected internal override void OnStep(in StepContext context)
+        {
+            if (context.Tick >= FirstWave && Fired < Shots)
+            {
+                Scene.Add(Scene.Pool<Shot>().Take());
+                Fired++;
+            }
+        }
+    }
+
+    private sealed class Shot() : Entity(Vector2.Zero)
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => assets.Pool<Trail>(Shooter.Shots);
+
+        protected internal override void OnAddedToScene() => Scene.Pool<Trail>().Take().Parent = this;
+    }
+
+    private sealed class Trail() : Entity(Vector2.Zero);
 }

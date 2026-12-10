@@ -32,8 +32,8 @@ public partial class Entity
 
     private readonly List<Component> _components = [];
 
-    // The first child allocates the list, because most entities have no children.
-    private List<Entity>? _children;
+    // Construction reserves four child slots. A pooled entity's first link in play then allocates no list and no array.
+    private readonly List<Entity> _children = new(4);
     private Entity? _parent;
 
     // This entity's index in its parent's child list.
@@ -436,7 +436,7 @@ public partial class Entity
                 CompactChildren();
             }
 
-            return _children is null ? default : CollectionsMarshal.AsSpan(_children);
+            return CollectionsMarshal.AsSpan(_children);
         }
     }
 

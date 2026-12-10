@@ -62,8 +62,12 @@ public sealed class AudioMixAllocationTests
     [Fact]
     public void AFreshMixerStartingEveryVoiceInOneStep_AllocatesNothing()
     {
-        AudioMixer mixer = new();
         AudioPlayback playback = new(Step);
+
+        // The process's first play initializes the loop region's static fields once. No mixer owns that cost, and a
+        // throwaway mixer pays it here.
+        _ = new AudioMixer().Play(playback);
+        AudioMixer mixer = new();
 
         long bytes = StepMeasurement.Bytes(
             _ =>

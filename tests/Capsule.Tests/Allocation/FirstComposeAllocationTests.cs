@@ -42,8 +42,8 @@ public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
     private static readonly Lazy<SceneRegistry> Registry = new(static () => GeneratorHarness.Registry(GeneratorHarness.Compile(Game)));
 
     // An entry authoring the same keys as the one before it shares its array of them, and the entries' reads note
-    // what they asked for in tables their composition shares. What is left is its values, its entity, its placement,
-    // and one slot each for its keys and its reference until the composition finishes.
+    // what they asked for in tables their composition shares. What is left is its values, its entity and child list,
+    // its placement, and one slot each for its keys and its reference until the composition finishes.
     [Fact]
     public void LoadingADocumentOfAuthoredEntries_AllocatesUnderABudgetAnEntry()
     {
@@ -55,7 +55,7 @@ public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
 
         string document = $$"""{"entities": [{{entries.ToString().TrimEnd(',')}}]}""";
 
-        Report("a document of authored entries", document, Entries, budget: Entries * 1_300);
+        Report("a document of authored entries", document, Entries, budget: Entries * 1_388);
     }
 
     // A palette's entries that author the same keys in a row share one array of them, and a map reads the palette
