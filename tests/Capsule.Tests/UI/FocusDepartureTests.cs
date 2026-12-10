@@ -84,6 +84,26 @@ public sealed class FocusDepartureTests
         Assert.Empty(log);
     }
 
+    // A reopened menu is a fresh grant of the focus, which a disabled item never takes.
+    [Fact]
+    public void AddingBackAMenuWhoseFocusedItemWasDisabled_LandsTheFirstReachableItem()
+    {
+        (ScreenHolder root, FocusNavigator navigator, Focusable first, Focusable second) = Rooted();
+        Closer closer = new();
+        using SimulationHost run = Hosted(root, closer);
+        navigator.Focus(second);
+
+        closer.Closing = root;
+        run.Step();
+        second.Enabled = false;
+        run.Simulation.Scene.Add(root);
+        run.Step();
+
+        Assert.Same(first, navigator.Focused);
+        Assert.True(first.IsFocused);
+        Assert.False(second.IsFocused);
+    }
+
     // A focus handler may close another gathered item's entity. The item drops out quietly where an Add,
     // Remove or Focus from the same handler would throw.
     [Fact]

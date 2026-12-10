@@ -133,6 +133,20 @@ public sealed class ScrollContainerTests
     }
 
     [Fact]
+    public void TheWheel_ScrollsPastAFocusedAdjustingItemThatIsDisabled()
+    {
+        Rig rig = new();
+        rig.Items[0].Adjusts = Axis.Vertical;
+        using Menu menu = rig.Menu.Open();
+        rig.Items[0].Enabled = false;
+
+        menu.Pointer(new Vector2(10f, 5f)).Wheel(-1f);
+
+        Assert.Empty(menu.Log);
+        Assert.NotEqual(0f, rig.Frame.ContentOffset.Y);
+    }
+
+    [Fact]
     public void TheWheel_GoesToTheInnermostContainerUnderThePointer_AndNeverChainsAtItsLimit()
     {
         Nested nested = new(outerHeight: 40f);

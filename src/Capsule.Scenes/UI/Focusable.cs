@@ -71,9 +71,20 @@ public sealed class Focusable(Vector2 size) : Component
     /// place of moving the focus. Null, the default, lets every direction navigate.
     /// </summary>
     /// <remarks>
-    /// The other axis navigates as usual. The neighbours named on the adjusted axis are not read.
+    /// The other axis navigates as usual. The neighbours named on the adjusted axis are not read. A disabled
+    /// item adjusts nothing, and both its axes navigate.
     /// </remarks>
     public Axis? Adjusts { get; set; }
+
+    /// <summary>
+    /// Whether a navigator can move the focus here, true by default. A disabled item stays shown, but directions and
+    /// the pointer pass over it, and nothing presses, adjusts or drags it.
+    /// </summary>
+    /// <remarks>
+    /// Disabling the focused item leaves the focus on it until the focus moves on. The entity gives the disabled item
+    /// its look.
+    /// </remarks>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>
     /// Whether a navigator's focus is on this item. False until the navigator holding it starts,
@@ -98,7 +109,7 @@ public sealed class Focusable(Vector2 size) : Component
 
     /// <summary>
     /// Raised as the focus leaves this item, with <see cref="IsFocused"/> already false and before
-    /// the item taking the focus is told it has it. When the navigator holds no other live item, no
+    /// the item taking the focus is told it has it. When the navigator holds no other reachable item, no
     /// item takes the focus.
     /// </summary>
     public event Action? Unfocused;
@@ -131,7 +142,7 @@ public sealed class Focusable(Vector2 size) : Component
     /// </summary>
     /// <remarks>
     /// While the button is held the pointer focuses no other item. The drag ends when the button is
-    /// released or the focus leaves this item, and the release raises nothing.
+    /// released, the focus leaves this item or it is disabled, and the release raises nothing.
     /// </remarks>
     public event Action<PointerDrag>? Dragged;
 
@@ -190,6 +201,7 @@ public sealed class Focusable(Vector2 size) : Component
     protected internal override void OnDebugPanel(DebugPanel panel)
     {
         panel.Field("IsFocused", IsFocused);
+        panel.Toggle("Enabled", Enabled, on => Enabled = on);
         panel.Field("Size", Size);
         panel.Field("Offset", Offset);
     }

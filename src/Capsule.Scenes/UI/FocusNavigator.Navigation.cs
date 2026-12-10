@@ -31,7 +31,7 @@ public sealed partial class FocusNavigator
 
     // Returns the item `side` reaches from `from`: the neighbour it names for that side, falling back
     // to geometry when it names none. Returns null when the side is blocked or the chain ends without
-    // a live item this navigator holds.
+    // a reachable item this navigator holds.
     private Focusable? Reached(Focusable from, Side side)
     {
         if (Named(from, side) is not { } named)
@@ -50,7 +50,7 @@ public sealed partial class FocusNavigator
                 return null;
             }
 
-            if (Live(step))
+            if (Reachable(step))
             {
                 return step;
             }
@@ -84,7 +84,7 @@ public sealed partial class FocusNavigator
             _ => Vector2.UnitX,
         };
 
-    // Returns the live item `direction` reaches from `from`, or the wrap target when nothing lies that
+    // Returns the reachable item `direction` reaches from `from`, or the wrap target when nothing lies that
     // way. An item lying that way and overlapping `from` across it ranks first, by the gap between their
     // edges, then by the nearer centre. Others rank by dot(direction, delta) / |delta|² between centres, which lets a near diagonal
     // beat a far aligned item. Ties go to list order, and the wrap target is the item farthest the other way.
@@ -103,7 +103,7 @@ public sealed partial class FocusNavigator
 
         foreach (Focusable item in Items)
         {
-            if (ReferenceEquals(item, from) || !Live(item))
+            if (ReferenceEquals(item, from) || !Reachable(item))
             {
                 continue;
             }

@@ -13,8 +13,9 @@ namespace Capsule.UI;
 /// <remarks>
 /// The items need not sit on this component's entity. An item is live while its
 /// <see cref="Component.Entity"/> is in a scene, or queued to join one and not queued to leave, and
-/// is shown by <see cref="Entity.Visible"/> up its ancestry. Only live items take part in
-/// directions, the pointer and the press.
+/// is shown by <see cref="Entity.Visible"/> up its ancestry, and reachable while it is also
+/// <see cref="Focusable.Enabled"/>. Only reachable items take the focus and take part in directions,
+/// the pointer and the press. A focused item keeps the focus while it is live, disabled or not.
 /// <para>
 /// A direction first takes the neighbour the focused item names for that side. When the item names
 /// none, the focus moves to an item lying that way whose <see cref="Focusable.Bounds"/> overlap the
@@ -22,7 +23,7 @@ namespace Capsule.UI;
 /// overlap), then the nearest centre. When no item lying that way overlaps,
 /// the focus moves to the one with the highest <c>dot(direction, delta) / |delta|²</c> between their
 /// centres. Ties go to list order. When nothing lies that way, the focus wraps to the item farthest
-/// the other way. An item that names itself blocks that direction. A named item that is not live
+/// the other way. An item that names itself blocks that direction. A named item that is not reachable
 /// passes the move on to the item it names in the same direction. A chain that names nothing
 /// further, returns to an item it already visited, or reaches an item this navigator does not hold
 /// moves nothing.
@@ -96,7 +97,7 @@ public sealed partial class FocusNavigator : Component
     /// press, at most once per step.
     /// </summary>
     /// <remarks>
-    /// It is raised while this navigator holds no live focus too, and an empty menu can still be left. It
+    /// It is raised while this navigator holds no reachable focus too, and an empty menu can still be left. It
     /// is gated by <see cref="Interactable"/> as every other action is.
     /// </remarks>
     public event Action? Canceled;
@@ -107,7 +108,8 @@ public sealed partial class FocusNavigator : Component
     /// </summary>
     /// <remarks>
     /// A focused gathered item that leaves its scene is still named here until this navigator's next step
-    /// moves the focus on. A torn-down menu added back gives that item its focus back.
+    /// moves the focus on. A torn-down menu added back gives that item its focus back, unless it is now
+    /// disabled.
     /// </remarks>
     public Focusable? Focused { get; private set; }
 
@@ -223,8 +225,8 @@ public sealed partial class FocusNavigator : Component
     /// <summary>Appends <paramref name="item"/> to the end of the list.</summary>
     /// <remarks>
     /// The first item appended is the starting item. If the navigator has already started and holds
-    /// no focus, the new item takes the focus immediately, or the first live item does when the new
-    /// item is not live.
+    /// no focus, the new item takes the focus immediately, or the first reachable item does when the new
+    /// item is not reachable.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The item is already in <see cref="Items"/>, or it names a neighbour this navigator does not
@@ -242,7 +244,7 @@ public sealed partial class FocusNavigator : Component
     /// <summary>
     /// Takes <paramref name="item"/> out of the list, and does nothing when this navigator does not
     /// hold it. Removing the focused item releases its focus and lands the focus immediately on the
-    /// first live item in list order, or on no item.
+    /// first reachable item in list order, or on no item.
     /// </summary>
     /// <returns>Whether the item was in <see cref="Items"/>.</returns>
     public bool Remove(Focusable item)
@@ -257,18 +259,18 @@ public sealed partial class FocusNavigator : Component
 
         if (ReferenceEquals(Focused, item))
         {
-            Move(_started ? FirstLive() : First());
+            Move(_started ? FirstReachable() : First());
         }
 
         return true;
     }
 
     /// <summary>
-    /// Moves the focus onto <paramref name="item"/>, raising the same events an input move raises,
-    /// and does nothing when that item already has the focus.
+    /// Moves the focus onto <paramref name="item"/>, raising the same events an input move raises.
     /// </summary>
     /// <remarks>
-    /// An item that is not live passes the focus to the first live item in list order. Called
+    /// Nothing happens when a reachable item already has the focus. An item that is not reachable passes
+    /// the focus to the first reachable item in list order. Called
     /// before this navigator starts, it sets the starting item and raises nothing.
     /// </remarks>
     /// <exception cref="ArgumentException">The item is not in <see cref="Items"/>.</exception>
@@ -282,14 +284,14 @@ public sealed partial class FocusNavigator : Component
             throw new ArgumentException($"{nameof(Focusable)} is not an item of this navigator. Add it first.", nameof(item));
         }
 
-        // Before the start, liveness is not read yet.
-        Move(!_started || Live(item) ? item : FirstLive());
+        // Before the start, reachability is not read yet.
+        Move(!_started || Reachable(item) ? item : FirstReachable());
     }
 
     /// <summary>Gives the starting item the focus.</summary>
     /// <remarks>
-    /// Liveness is read here for the first time. A starting item that is not live passes the focus
-    /// to the first live item in list order, or leaves this navigator holding no focus.
+    /// Reachability is read here for the first time. A starting item that is not reachable passes the
+    /// focus to the first reachable item in list order, or leaves this navigator holding no focus.
     /// </remarks>
     protected internal override void OnStart()
     {
@@ -307,7 +309,7 @@ public sealed partial class FocusNavigator : Component
             return;
         }
 
-        Focused = Live(starting) ? starting : FirstLive();
+        Focused = Reachable(starting) ? starting : FirstReachable();
 
         if (Focused is { } landing)
         {
@@ -332,9 +334,9 @@ public sealed partial class FocusNavigator : Component
     /// item under the pointer whether or not the pointer moved, and does nothing over empty space.
     /// </para>
     /// <para>
-    /// A step that finds no live focus moves to one and reads nothing else but
-    /// <see cref="FocusActions.Cancel"/>. A handler that takes the landing item out of its scene drops
-    /// the press.
+    /// A step that finds the focus no longer live moves it to the first reachable item and reads nothing
+    /// else but <see cref="FocusActions.Cancel"/>. A handler that takes the landing item out of its scene
+    /// drops the press.
     /// </para>
     /// </remarks>
     protected internal override void OnStep(in StepContext context)
@@ -356,14 +358,14 @@ public sealed partial class FocusNavigator : Component
 
         if (_focusDeparted || Focused is not { } focused || !Live(focused))
         {
-            Move(FirstLive());
+            Move(FirstReachable());
             Cancel(input);
 
             return;
         }
 
         // An item moved off the screen layer leaves the pointer's reach, and lets go of it.
-        if (_dragging is { } held && (!input.IsHeld(_actions.Confirm, mouse: true) || !Pointable(held)))
+        if (_dragging is { } held && (!input.IsHeld(_actions.Confirm, mouse: true) || !held.Enabled || !Pointable(held)))
         {
             _dragging = null;
         }
@@ -390,7 +392,8 @@ public sealed partial class FocusNavigator : Component
 
         if ((pressedSide ?? (repeat ? heldSide : null)) is { } side)
         {
-            if (target.Adjusts == AxisOf(side))
+            // A disabled item's adjusting axis navigates. A direction always leaves it.
+            if (target.Adjusts == AxisOf(side) && target.Enabled)
             {
                 adjusting = target;
                 adjust = side is Side.Right or Side.Up ? 1 : -1;
@@ -422,7 +425,7 @@ public sealed partial class FocusNavigator : Component
             _dragStart = input.Pointer;
         }
 
-        if (adjusting is not null && Reading && ReferenceEquals(Focused, adjusting) && Live(adjusting))
+        if (adjusting is not null && Reading && ReferenceEquals(Focused, adjusting) && Reachable(adjusting))
         {
             Adjust(adjusting, adjust);
         }
@@ -430,14 +433,14 @@ public sealed partial class FocusNavigator : Component
         Wheel(input);
 
         // A focus handler may have moved the clicked item off the screen layer, where the pointer no longer reaches it.
-        if (pressing is { } action && Reading && Focused is { } pressed && Live(pressed) && (!clicked || Pointable(pressed)))
+        if (pressing is { } action && Reading && Focused is { } pressed && Reachable(pressed) && (!clicked || Pointable(pressed)))
         {
             Press(pressed, action);
         }
 
         if (_dragging is { } dragged)
         {
-            if (!Reading || !Live(dragged) || !Pointable(dragged))
+            if (!Reading || !Reachable(dragged) || !Pointable(dragged))
             {
                 _dragging = null;
             }
@@ -489,9 +492,9 @@ public sealed partial class FocusNavigator : Component
                 navigator._items.Add(item);
                 navigator.Seat(item);
 
-                // A torn-down menu added back gives its remembered focus back to the item it left with. The
-                // repair the item's departure queued is dropped with it.
-                if (ReferenceEquals(navigator.Focused, item) && item.Holder is null)
+                // A torn-down menu added back gives its remembered focus back to the item it left with, unless
+                // that item is now disabled. The repair the item's departure queued is dropped with it.
+                if (ReferenceEquals(navigator.Focused, item) && item.Holder is null && item.Enabled)
                 {
                     item.HoldQuietly(navigator);
                     navigator._focusDeparted = false;
@@ -581,7 +584,7 @@ public sealed partial class FocusNavigator : Component
 
         if (_started)
         {
-            Move(Live(item) ? item : FirstLive());
+            Move(Reachable(item) ? item : FirstReachable());
         }
         else
         {
@@ -598,7 +601,9 @@ public sealed partial class FocusNavigator : Component
         !entity.IsRemovalPending &&
         entity.ShownInTree;
 
-    private Focusable? FirstLive() => _items.Find(Live);
+    internal static bool Reachable(Focusable item) => item.Enabled && Live(item);
+
+    private Focusable? FirstReachable() => _items.Find(Reachable);
 
     private Focusable? First() => _items.Count > 0 ? _items[0] : null;
 

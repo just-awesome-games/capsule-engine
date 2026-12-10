@@ -255,6 +255,7 @@ public sealed class OptionsMenu : BoxContainer
     {
         _fullscreen.SetCaption(_settings.Fullscreen ? CapsuleStrings.Options.Fullscreen : CapsuleStrings.Options.Windowed);
         _windowSize.SetCaption(CapsuleStrings.Options.WindowScale, _settings.WindowScale);
+        _windowSize.Enabled = !_settings.Fullscreen;
         _vsync.SetCaption(CapsuleStrings.Options.Vsync, _settings.VSync switch
         {
             VSyncMode.On => CapsuleStrings.Options.On,

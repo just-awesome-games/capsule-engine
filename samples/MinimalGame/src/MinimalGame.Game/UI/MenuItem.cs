@@ -25,10 +25,12 @@ public sealed class MenuItem : BoxContainer
 
     internal static readonly ColorRgba FocusedInk = ColorRgba.Black;
     internal static readonly ColorRgba RestingInk = ColorRgba.White;
+    internal static readonly ColorRgba DisabledInk = new(128, 128, 128);
 
     private readonly Label _caption;
     private readonly ColorRect _bar;
     private readonly ActionPrompt? _prompt;
+    private readonly Action _ink;
 
     // The rect the prompt draws in, which fits it as it shows.
     private readonly ScreenEntity? _promptSlot;
@@ -67,7 +69,7 @@ public sealed class MenuItem : BoxContainer
             _prompt = new ActionPrompt(_promptSlot, action);
         }
 
-        Highlight(Focusable, _caption, _bar, _prompt);
+        _ink = Highlight(Focusable, _caption, _bar, _prompt);
     }
 
     /// <summary>Raised when this item is pressed, however the player pressed it.</summary>
@@ -108,6 +110,17 @@ public sealed class MenuItem : BoxContainer
         Size = new Vector2(MathF.Max(MinWidth, widest + HorizontalPadding + HorizontalPadding), BoxHeight);
     }
 
+    /// <summary>Whether the player can focus and press this item, true by default. A disabled item's caption greys.</summary>
+    public bool Enabled
+    {
+        get => Focusable.Enabled;
+        set
+        {
+            Focusable.Enabled = value;
+            _ink();
+        }
+    }
+
     /// <summary>Whether the prompt after the caption shows. An item built with no prompt shows none.</summary>
     public bool ShowsPrompt
     {
@@ -115,17 +128,21 @@ public sealed class MenuItem : BoxContainer
         set => _promptSlot?.Visible = value;
     }
 
-    // Inks a row's caption, and its prompt when it has one, and shows its bar while the row holds the focus.
-    internal static void Highlight(Focusable focus, Label caption, ColorRect bar, ActionPrompt? prompt = null)
+    // Inks a row's caption, and its prompt when it has one, grey while the row is disabled, and shows its bar while
+    // the row holds the focus. Returns the inking, for a change no focus event brings.
+    internal static Action Highlight(Focusable focus, Label caption, ColorRect bar, ActionPrompt? prompt = null)
     {
-        focus.Focused += () => Ink(FocusedInk, focused: true);
-        focus.Unfocused += () => Ink(RestingInk, focused: false);
+        focus.Focused += Ink;
+        focus.Unfocused += Ink;
 
-        void Ink(ColorRgba ink, bool focused)
+        return Ink;
+
+        void Ink()
         {
+            ColorRgba ink = !focus.Enabled ? DisabledInk : focus.IsFocused ? FocusedInk : RestingInk;
             caption.Color = ink;
             prompt?.NameColor = ink;
-            bar.Visible = focused;
+            bar.Visible = focus.IsFocused;
         }
     }
 }

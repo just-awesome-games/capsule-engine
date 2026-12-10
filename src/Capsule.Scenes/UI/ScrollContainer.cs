@@ -16,8 +16,8 @@ namespace Capsule.UI;
 /// its own.
 /// <para>
 /// The wheel scrolls the innermost container under the pointer, each axis by its own wheel axis, and never
-/// chains to the one above at a limit. A focused <see cref="Focusable"/> under the pointer keeps the wheel axes
-/// its <see cref="Focusable.Adjusts"/> reads.
+/// chains to the one above at a limit. A focused, enabled <see cref="Focusable"/> under the pointer keeps the
+/// wheel axes its <see cref="Focusable.Adjusts"/> reads.
 /// </para>
 /// <para>
 /// A <see cref="FocusNavigator"/> focus landing on an item inside by a direction, a
@@ -252,14 +252,14 @@ public class ScrollContainer : ScreenEntity
         ClipRect.OuterRect(this, previous: false).Contains(point) && ClipRect.Admits(this, point);
 
     // Clears each wheel axis something in `entity`'s subtree owns at `point`. A scroll container there owns
-    // both. The focused adjusting item there owns the axes its navigator reads: the vertical wheel always, and
-    // the horizontal one on a horizontal item.
+    // both. The focused, enabled adjusting item there owns the axes its navigator reads: the vertical wheel
+    // always, and the horizontal one on a horizontal item.
     private static void Yield(Entity entity, Vector2 point, ref bool horizontal, ref bool vertical)
     {
         foreach (Component component in entity.Components)
         {
             if (component is Focusable { IsFocused: true, Adjusts: { } axis } item && item.Entity is ScreenEntity &&
-                FocusNavigator.Live(item) && ClipRect.Admits(item.Entity, point) && item.Bounds.Contains(point))
+                FocusNavigator.Reachable(item) && ClipRect.Admits(item.Entity, point) && item.Bounds.Contains(point))
             {
                 vertical = false;
                 horizontal &= axis != Axis.Horizontal;

@@ -42,7 +42,7 @@ public sealed partial class FocusNavigator
         }
 
         // A handler earlier in the step may have stopped this navigator reading, and the turn is dropped with the rest.
-        if (!Reading || Focused is not { Adjusts: { } axis } item || !Live(item) || !Pointable(item) ||
+        if (!Reading || Focused is not { Adjusts: { } axis } item || !Reachable(item) || !Pointable(item) ||
             !ClipRect.Admits(item.Entity!, input.Pointer) || !item.Bounds.Contains(input.Pointer))
         {
             _notches = 0f;
@@ -57,7 +57,7 @@ public sealed partial class FocusNavigator
 
         int step = Math.Sign(whole);
 
-        for (int i = 0; i < Math.Abs(whole) && Reading && ReferenceEquals(Focused, item) && Live(item); i++)
+        for (int i = 0; i < Math.Abs(whole) && Reading && ReferenceEquals(Focused, item) && Reachable(item); i++)
         {
             Adjust(item, step);
         }
@@ -75,7 +75,7 @@ public sealed partial class FocusNavigator
         {
             Focusable item = _items[i];
 
-            if (Live(item) && Pointable(item) && ClipRect.Admits(item.Entity!, pointer) && item.Bounds.Contains(pointer))
+            if (Reachable(item) && Pointable(item) && ClipRect.Admits(item.Entity!, pointer) && item.Bounds.Contains(pointer))
             {
                 return item;
             }

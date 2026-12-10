@@ -21,6 +21,7 @@ meter, a slider or a scroll bar is a few sprites the game sizes from a value, an
 | A frame nothing draws or points past | `ClipRect` |
 | A panel, a fill or a caption | `NineSlice`, `ColorRect`, `Label` |
 | An item a menu can focus and press | `Focusable` |
+| An item shown but passed over, such as a greyed option | `Focusable.Enabled` |
 | A menu | `FocusNavigator`, driven by the game's `FocusActions` |
 | One response to any item's press or adjust, such as a menu's sound | `FocusNavigator.Pressed`, `SecondaryPressed` and `Adjusted` |
 | A slider dragged by the pointer | `Focusable.Dragged`, which hands a `PointerDrag` |
