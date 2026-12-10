@@ -126,6 +126,20 @@ public partial class Entity
         CountTeleport();
     }
 
+    /// <summary>
+    /// Turns the entity to <paramref name="rotation"/>, in radians local to its <see cref="Parent"/>, with no
+    /// interpolation from the old turn, and leaves the rest of its interpolation as it was.
+    /// </summary>
+    /// <remarks>The write follows the rules <see cref="Transform"/> describes.</remarks>
+    public void SnapRotation(float rotation)
+    {
+        // Read first: a turn written outside a step collapses the scale too.
+        Transform2D previous = _previousLocal;
+        Rotation = rotation;
+        _previousLocal = _local.With(previous.Position, previous.Scale);
+        Invalidate(previous: true);
+    }
+
     private void CountTeleport()
     {
         Teleports++;

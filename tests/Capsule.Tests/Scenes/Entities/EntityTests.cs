@@ -22,6 +22,42 @@ public sealed class EntityTests
         Assert.Equal(entity.Position, entity.PreviousTransform.Position);
     }
 
+    // A turn written in a step glides from the old turn, and a snapped one does not. Neither stops the move it
+    // makes in the same step from gliding.
+    [Fact]
+    public void SnapRotation_InAStep_TurnsBothEndsOfInterpolation_AndLeavesTheMoveToGlide()
+    {
+        Node turned = new(Vector2.Zero);
+        Node snapped = new(Vector2.Zero);
+        SceneFixtures.HookScene scene = new(step: (Scene _, in StepContext context) =>
+        {
+            if (context.Tick == 1)
+            {
+                snapped.Scale = new Vector2(2f);
+                return;
+            }
+
+            turned.Position = snapped.Position = new Vector2(8, 0);
+            turned.Rotation = 1f;
+            snapped.SnapRotation(1f);
+        });
+        SceneSimulation simulation = SceneFixtures.Simulation(scene, turned, snapped);
+
+        simulation.Step(SceneFixtures.Step(0));
+
+        Assert.Equal(0f, turned.PreviousTransform.Rotation);
+        Assert.Equal(1f, snapped.PreviousTransform.Rotation);
+        Assert.Equal(1f, snapped.Rotation);
+        Assert.Equal(Vector2.Zero, snapped.PreviousTransform.Position);
+        Assert.Equal(Vector2.Zero, snapped.PreviousWorld.Position);
+
+        // A snap between steps leaves a scale written in the last step to glide.
+        simulation.Step(SceneFixtures.Step(1));
+        snapped.SnapRotation(2f);
+        Assert.Equal(2f, snapped.PreviousTransform.Rotation);
+        Assert.Equal(Vector2.One, snapped.PreviousTransform.Scale);
+    }
+
     [Fact]
     public void APositionThatIsNotFinite_IsRefusedAndLeavesTheEntityWhereItWas()
     {

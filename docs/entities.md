@@ -15,6 +15,7 @@ scene pauses. What an entity does each step is the game's.
 | Reach a component it holds | `Get<T>`, `TryGet<T>`, `Has<T>`, `GetInParent<T>` |
 | Run code as it joins, starts, steps or leaves | `OnAddedToScene`, `OnStart`, `OnStep`, `OnLateStep`, `OnRemovedFromScene` |
 | Move it with no interpolation | `Teleport` |
+| Turn it with no interpolation | `SnapRotation` |
 | Hold the world | `Scene.Paused`, `Scene.Freeze`, and each entity's `StepMode` |
 | Spawn and despawn at play rate | `Scene.Pool<T>()`, declared with `assets.Pool<T>(capacity)` |
 | Find another entity | `Scene.FindSingle`, `FindFirst`, `FindAll` and `Entities` |

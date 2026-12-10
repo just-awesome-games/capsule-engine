@@ -146,8 +146,9 @@ public sealed class Hazard : Entity
         {
             _velocity = heading * FlySpeed;
 
-            // A notifier refuses a turned ancestry. The spark drops the orbit's turn first.
-            Rotation = 0f;
+            // A notifier refuses a turned ancestry. The spark drops the orbit's turn first, at once rather than
+            // spinning back through it.
+            SnapRotation(0f);
             VisibleOnScreenNotifier2D notifier = new() { Rect = Rect.FromCenter(Vector2.Zero, new Vector2(4f)) };
             notifier.ScreenExited += OnLeftView;
             Add(notifier);
