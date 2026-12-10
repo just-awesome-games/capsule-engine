@@ -239,8 +239,9 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     /// Its local position is <see cref="Offset"/> plus the socket's point measured from the frame's
     /// pivot, mirrored by <see cref="FlipX"/> and <see cref="FlipY"/> as the frame is. Every write to
     /// <see cref="Sprite"/>, <see cref="Offset"/>, <see cref="FlipX"/> or <see cref="FlipY"/> teleports
-    /// it. A frame that does not carry the socket leaves the child at the last point a frame carried.
-    /// Until some frame carries it, the child sits at the entity's origin. A component stepping after
+    /// it. A frame that does not carry the socket leaves the child at the last point a frame carried,
+    /// and <see cref="Carries"/> tells the two apart. Until some frame carries it, the child sits at the
+    /// entity's origin. A component stepping after
     /// the animator reads the socket of the frame that will be drawn.
     /// </para>
     /// </remarks>
@@ -273,6 +274,32 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         Place(binding);
 
         return binding.Child;
+    }
+
+    /// <summary>
+    /// Whether <see cref="Sprite"/> carries the socket named <paramref name="socket"/>. It reads the held frame, as
+    /// <see cref="Socket"/> does, whatever <see cref="Variant"/> draws in its place.
+    /// </summary>
+    /// <example>
+    /// An exhaust flame that burns only on the frames that place it:
+    /// <code>
+    /// flame.Visible = sprite.Carries(CapsuleAssets.Sprites.Actors.ShipSheet.Sockets.Exhaust);
+    /// </code>
+    /// </example>
+    /// <param name="socket">The socket's name as the sheet declared it. The sheet's generated <c>Sockets</c> class lists them.</param>
+    public bool Carries(string socket)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(socket);
+
+        foreach (ref readonly SpriteSocket carried in _sprite.Marks is { } marks ? marks.Sockets : [])
+        {
+            if (carried.Name == socket)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

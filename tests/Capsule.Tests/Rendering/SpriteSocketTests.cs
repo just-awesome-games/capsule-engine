@@ -148,7 +148,7 @@ public sealed class SpriteSocketTests
     // flip written on that frame mirrors that point. Until any frame carries it, the child is at
     // the origin whatever the offset.
     [Fact]
-    public void AFrameWithoutTheSocket_LeavesTheChildWhereTheLastCarryingFramePutIt()
+    public void AFrameWithoutTheSocket_LeavesTheChildWhereTheLastCarryingFramePutIt_AndSaysItDoesNotCarryIt()
     {
         EntityHierarchyFixtures.Node root = new(Vector2.Zero);
         SpriteRenderer renderer = new(FrameBare) { Offset = new Vector2(3f, 3f) };
@@ -160,8 +160,12 @@ public sealed class SpriteSocketTests
         renderer.Sprite = FrameHigh;
         Assert.Equal(new Vector2(7f, -2f), muzzle.Position);
 
+        Assert.True(renderer.Carries(Muzzle));
+        Assert.False(renderer.Carries("hand"));
+
         renderer.Sprite = FrameBare;
         Assert.Equal(new Vector2(7f, -2f), muzzle.Position);
+        Assert.False(renderer.Carries(Muzzle));
 
         renderer.FlipX = true;
         Assert.Equal(new Vector2(-1f, -2f), muzzle.Position);
