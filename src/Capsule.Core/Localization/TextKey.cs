@@ -7,7 +7,7 @@ namespace Capsule.Localization;
 /// A keyed <c>Label</c> shows it in the run's active language. A scene document names it by its key path,
 /// as <c>"hints.jump"</c>.
 /// </remarks>
-public readonly struct TextKey
+public readonly struct TextKey : IEquatable<TextKey>
 {
     private readonly StringTable? _table;
 
@@ -37,6 +37,21 @@ public readonly struct TextKey
 
     // Which arguments select a plural form, as bit i for argument i.
     internal int PluralMask => _table!.PluralMask(_index);
+
+    /// <summary>Whether both name the same key of the same string table, or are both the default key.</summary>
+    public static bool operator ==(TextKey left, TextKey right) => left.Equals(right);
+
+    /// <summary>Whether the two are unequal, the inverse of <c>==</c>.</summary>
+    public static bool operator !=(TextKey left, TextKey right) => !left.Equals(right);
+
+    /// <summary>Whether both name the same key of the same string table, or are both the default key.</summary>
+    public bool Equals(TextKey other) => ReferenceEquals(_table, other._table) && _index == other._index;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is TextKey other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(_table, _index);
 
     /// <summary>The key path, as <c>options.windowScale</c>, or empty for the default key.</summary>
     public override string ToString() => _table is null ? string.Empty : _table.KeyPath(_index);

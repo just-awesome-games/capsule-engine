@@ -66,6 +66,12 @@ document's `rotation`, the particle angles and `KinematicBody2D.MaxFloorAngle` a
 A renderer draws its entity interpolated from the transform the step began with toward the current
 one. An entity joining a scene starts with no interpolation, a pooled one included.
 
+Only the transform is interpolated. A renderer's own fields, such as `Offset` and `Tiling`, draw as the step left
+them. A renderer offset against a moving entity wobbles between steps at any display rate above the step rate. A part
+that moves on its own goes on a child entity, and a part that holds still while the rest moves stays on one that does.
+A frame can draw a moving part anywhere between where it stood and where it stands. A still part meets it under art
+the moving part covers at both.
+
 ## Pausing
 
 An entity's `StepMode` decides whether a pause or a freeze holds it, and a child takes its parent's:
