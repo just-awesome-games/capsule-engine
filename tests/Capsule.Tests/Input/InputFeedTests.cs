@@ -29,8 +29,9 @@ public sealed class InputFeedTests : IDisposable
     [Fact]
     public void AKeyPressedAndReleasedBetweenSamples_IsDownForOneSample()
     {
-        Push(Keyboard(Sdl3.EventKeyDown, Scancode.Space, ' '));
-        Push(Keyboard(Sdl3.EventKeyUp, Scancode.Space, ' '));
+        const int space = 44;
+        Push(Keyboard(Sdl3.EventKeyDown, space, ' '));
+        Push(Keyboard(Sdl3.EventKeyUp, space, ' '));
 
         Assert.True(KeyboardSampler.Sample(_feed.Take()).IsDown(Key.Space));
         Assert.False(KeyboardSampler.Sample(_feed.Take()).IsDown(Key.Space));
@@ -40,7 +41,8 @@ public sealed class InputFeedTests : IDisposable
     [Fact]
     public void AKey_IsReadByItsPositionNotItsCharacter()
     {
-        Push(Keyboard(Sdl3.EventKeyDown, Scancode.W, 'z'));
+        const int physicalW = 26;
+        Push(Keyboard(Sdl3.EventKeyDown, physicalW, 'z'));
 
         DeviceSnapshot sampled = KeyboardSampler.Sample(_feed.Take());
 
@@ -109,10 +111,10 @@ public sealed class InputFeedTests : IDisposable
     private static Sdl3.GamepadAxisEvent TriggerAxis(uint pad, Sdl3.GamepadAxis axis, short value) =>
         new() { Type = Sdl3.EventGamepadAxisMotion, Which = pad, Axis = (byte)axis, Value = value };
 
-    private static Sdl3.KeyboardEvent Keyboard(uint type, Scancode scancode, char character) => new()
+    private static Sdl3.KeyboardEvent Keyboard(uint type, int scancode, char character) => new()
     {
         Type = type,
-        Scancode = (int)scancode,
+        Scancode = scancode,
         Key = character,
         Down = type == Sdl3.EventKeyDown ? (byte)1 : (byte)0,
     };

@@ -122,7 +122,7 @@ public sealed partial class AudioMixer
     {
         int index = Find(bus);
 
-        return index < 0 ? 1f : _buses[index].Volume;
+        return index < 0 ? 1f : _buses[index].Volume.Value;
     }
 
     /// <summary>
@@ -139,8 +139,7 @@ public sealed partial class AudioMixer
 
         int index = Register(bus);
         ref Bus row = ref CollectionsMarshal.AsSpan(_buses)[index];
-        row.Volume = volume;
-        row.Ramp.Active = false;
+        row.Volume.Snap(volume);
 
         RaiseBusGain(index);
     }
@@ -161,11 +160,10 @@ public sealed partial class AudioMixer
 
         int index = Register(bus);
         ref Bus row = ref CollectionsMarshal.AsSpan(_buses)[index];
-        StartRamp(ref row.Ramp, row.Volume, volume, seconds, ease);
+        row.Volume.Fade(volume, _tick, TicksFor(seconds), ease);
 
-        if (!row.Ramp.Active)
+        if (!row.Volume.Active)
         {
-            row.Volume = volume;
             RaiseBusGain(index);
         }
     }
@@ -190,7 +188,7 @@ public sealed partial class AudioMixer
     {
         int index = Find(bus);
 
-        return index >= 0 && _buses[index].Ramp.Active;
+        return index >= 0 && _buses[index].Volume.Active;
     }
 
     /// <summary>Pauses this bus, registering it if it is new.</summary>
@@ -255,7 +253,7 @@ public sealed partial class AudioMixer
         ref Slot slot = ref _slots[index];
         slot.Clip = playback.Clip;
         slot.Bus = bus;
-        slot.Volume = playback.Volume;
+        slot.Volume.Snap(playback.Volume);
         slot.Pitch = Math.Clamp(playback.Pitch, MinPitch, MaxPitch);
         slot.Pan = playback.Pan;
         slot.Range = playback.Range;
@@ -371,8 +369,7 @@ public sealed partial class AudioMixer
         }
 
         ref Slot slot = ref _slots[index];
-        slot.Volume = volume;
-        slot.Ramp.Active = false;
+        slot.Volume.Snap(volume);
         slot.FadeStops = false;
         Raise(AudioCommandKind.SetGain, index, in slot, Gain(in slot));
     }
@@ -382,7 +379,7 @@ public sealed partial class AudioMixer
     /// <see cref="SetVolume(Voice, float)"/>. A voice that is not live reads 0.
     /// </summary>
     /// <remarks>A voice a ramp is moving reads the ramp's current value.</remarks>
-    public float GetVolume(Voice voice) => TryResolve(voice, out int index) ? _slots[index].Volume : 0f;
+    public float GetVolume(Voice voice) => TryResolve(voice, out int index) ? _slots[index].Volume.Value : 0f;
 
     /// <summary>
     /// Ramps this voice's own linear amplitude from where it is to <paramref name="volume"/> over
@@ -406,11 +403,10 @@ public sealed partial class AudioMixer
 
         ref Slot slot = ref _slots[index];
         slot.FadeStops = false;
-        StartRamp(ref slot.Ramp, slot.Volume, volume, seconds, ease);
+        slot.Volume.Fade(volume, _tick, TicksFor(seconds), ease);
 
-        if (!slot.Ramp.Active)
+        if (!slot.Volume.Active)
         {
-            slot.Volume = volume;
             Raise(AudioCommandKind.SetGain, index, in slot, Gain(in slot));
         }
     }
@@ -583,7 +579,7 @@ public sealed partial class AudioMixer
     /// A fade-out reads false on the step its voice ends. <see cref="SetVolume(Voice, float)"/> cancels
     /// the ramp, and a later fade replaces it and its landing step. A bus fade does not count.
     /// </remarks>
-    public bool IsFading(Voice voice) => TryResolve(voice, out int index) && _slots[index].Ramp.Active;
+    public bool IsFading(Voice voice) => TryResolve(voice, out int index) && _slots[index].Volume.Active;
 
     // Clears the previous step's commands and moves the mixer's clock onto this step. A voice started
     // during the step expires against this step's tick and step length. One walk over the buses and
@@ -606,7 +602,7 @@ public sealed partial class AudioMixer
         Span<Bus> buses = CollectionsMarshal.AsSpan(_buses);
         for (int i = 0; i < buses.Length; i++)
         {
-            if (AdvanceRamp(ref buses[i].Ramp, ref buses[i].Volume, _tick) || (i == 0 && focusMoved))
+            if (buses[i].Volume.Advance(_tick) || (i == 0 && focusMoved))
             {
                 RaiseBusGain(i);
             }
@@ -626,8 +622,8 @@ public sealed partial class AudioMixer
             }
 
             ref Slot slot = ref slots[i];
-            bool slotMoved = AdvanceRamp(ref slot.Ramp, ref slot.Volume, _tick);
-            bool landed = slotMoved && !slot.Ramp.Active;
+            bool slotMoved = slot.Volume.Advance(_tick);
+            bool landed = slotMoved && !slot.Volume.Active;
 
             if (slot.FadeStops && landed)
             {
@@ -654,14 +650,14 @@ public sealed partial class AudioMixer
             if (!ReclaimIfExpired(ref slots[i]))
             {
                 Rebase(ref slots[i]);
-                RebaseRamp(ref slots[i].Ramp, _stepSeconds, stepSeconds);
+                slots[i].Volume.Rebase(_tick, _stepSeconds, stepSeconds);
             }
         }
 
         Span<Bus> buses = CollectionsMarshal.AsSpan(_buses);
         for (int i = 0; i < buses.Length; i++)
         {
-            RebaseRamp(ref buses[i].Ramp, _stepSeconds, stepSeconds);
+            buses[i].Volume.Rebase(_tick, _stepSeconds, stepSeconds);
             RebaseEffects(ref buses[i].Effects, _stepSeconds, stepSeconds);
         }
 
@@ -676,63 +672,12 @@ public sealed partial class AudioMixer
         }
     }
 
-    // Starts a ramp from its current value to a new one, TicksFor(seconds) ticks from the current tick.
-    // A zero-tick ramp leaves Active false. The caller applies the target at once instead.
-    private void StartRamp(ref Ramp ramp, float from, float to, float seconds, Ease ease)
-    {
-        long ticks = TicksFor(seconds);
-        ramp.From = from;
-        ramp.To = to;
-        ramp.StartTick = _tick;
-        ramp.EndTick = _tick + ticks;
-        ramp.Ease = ease;
-        ramp.Active = ticks > 0;
-    }
-
-    // Moves an active ramp to this tick, writing the eased value into the field it owns, and clears the
-    // ramp on the tick it lands. Returns whether the value changed, which is false for an inactive ramp.
-    private static bool AdvanceRamp(ref Ramp ramp, ref float value, long tick)
-    {
-        if (!ramp.Active)
-        {
-            return false;
-        }
-
-        if (tick >= ramp.EndTick)
-        {
-            value = ramp.To;
-            ramp.Active = false;
-
-            return true;
-        }
-
-        float fraction = (float)(tick - ramp.StartTick) / (ramp.EndTick - ramp.StartTick);
-        value = ramp.From + ((ramp.To - ramp.From) * Easing.Apply(ramp.Ease, fraction));
-
-        return true;
-    }
-
-    // Rebases an active ramp's ticks from the old step length to the new one, at the current tick,
-    // preserving the wall-clock seconds elapsed and remaining.
-    private void RebaseRamp(ref Ramp ramp, double oldStepSeconds, double newStepSeconds)
-    {
-        if (!ramp.Active)
-        {
-            return;
-        }
-
-        double elapsed = (_tick - ramp.StartTick) * oldStepSeconds;
-        double remaining = (ramp.EndTick - _tick) * oldStepSeconds;
-
-        ramp.EndTick = _tick + TicksAt(remaining, newStepSeconds);
-        ramp.StartTick = _tick - TicksAt(elapsed, newStepSeconds);
-    }
-
     // Ramps a voice to 0 over seconds on ease, then stops it on the landing tick. Shared by Stop(Voice,
     // float) and the outgoing half of CrossFade, which differ only in the curve.
     private void FadeStop(int index, float seconds, Ease ease)
     {
-        if (TicksFor(seconds) == 0)
+        long ticks = TicksFor(seconds);
+        if (ticks == 0)
         {
             End(index);
 
@@ -740,7 +685,7 @@ public sealed partial class AudioMixer
         }
 
         ref Slot slot = ref _slots[index];
-        StartRamp(ref slot.Ramp, slot.Volume, 0f, seconds, ease);
+        slot.Volume.Fade(0f, _tick, ticks, ease);
         slot.FadeStops = true;
     }
 
@@ -923,7 +868,7 @@ public sealed partial class AudioMixer
         slot.Live = false;
         slot.Clip = default;
         slot.Anchor = null;
-        slot.Ramp.Active = false;
+        slot.Volume.Cancel();
         slot.FadeStops = false;
         slot.Generation = SlotHandle.NextGeneration(slot.Generation);
     }
@@ -966,7 +911,7 @@ public sealed partial class AudioMixer
     }
 
     // A voice's own share of its gain. Its bus's volume and the master's apply on the bus, after effects.
-    private static float Gain(in Slot slot) => slot.Volume * slot.Attenuation;
+    private static float Gain(in Slot slot) => slot.Volume.Value * slot.Attenuation;
 
     private static bool IsPositional(in Slot slot) => slot.Range.MaxDistance > 0f;
 
@@ -1029,7 +974,7 @@ public sealed partial class AudioMixer
     // Raises the gain of the bus at this index: its volume, and for master the unfocused volume too.
     private void RaiseBusGain(int index)
     {
-        float gain = index == 0 ? (_unfocused ? UnfocusedVolume : 1f) * _buses[0].Volume : _buses[index].Volume;
+        float gain = index == 0 ? (_unfocused ? UnfocusedVolume : 1f) * _buses[0].Volume.Value : _buses[index].Volume.Value;
         _commands.Add(new AudioCommand(AudioCommandKind.SetBusGain, Voice.None, Bus: index, Gain: gain));
     }
 
@@ -1173,11 +1118,9 @@ public sealed partial class AudioMixer
         // The index of the bus this one adds into, 0 for the master. The master's own is 0 too.
         internal int Parent;
 
-        internal float Volume = 1f;
+        internal Ramp Volume = new(1f);
 
         internal bool Paused;
-
-        internal Ramp Ramp;
 
         internal EffectState Effects = new();
     }
@@ -1189,7 +1132,7 @@ public sealed partial class AudioMixer
         // Index into the bus table. Index 0 is master.
         internal int Bus;
 
-        internal float Volume;
+        internal Ramp Volume;
 
         internal float Pitch;
 
@@ -1232,26 +1175,83 @@ public sealed partial class AudioMixer
         // playback time.
         internal double TimeAtClock;
 
-        internal Ramp Ramp;
-
         // Whether the active ramp is a fade to 0 that stops and frees this slot on its landing tick.
         internal bool FadeStops;
     }
 
-    // A linear-time ramp on one float field, stepped by BeginStep. From and To are the values at
-    // StartTick and EndTick. Between them the field holds From plus the eased fraction of their span.
-    private struct Ramp
+    // Equal ticks mean idle. A zero-duration fade snaps immediately, and rebasing rounds
+    // each positive span up so an active fade keeps at least one tick across its two spans.
+    private struct Ramp(float value)
     {
-        internal float From;
+        private long _start;
+        private long _end;
+        private float _from;
+        private float _to;
+        private Ease _ease;
 
-        internal float To;
+        internal float Value = value;
 
-        internal long StartTick;
+        internal readonly bool Active => _start != _end;
 
-        internal long EndTick;
+        internal void Cancel() => _start = _end;
 
-        internal Ease Ease;
+        internal bool Snap(float target)
+        {
+            Cancel();
+            bool changed = Value != target;
+            Value = target;
 
-        internal bool Active;
+            return changed;
+        }
+
+        // Reports an immediate change only. A timed fade first moves on the next step.
+        internal bool Fade(float target, long tick, long ticks, Ease ease)
+        {
+            if (ticks == 0)
+            {
+                return Snap(target);
+            }
+
+            _from = Value;
+            _to = target;
+            _start = tick;
+            _end = tick + ticks;
+            _ease = ease;
+
+            return false;
+        }
+
+        internal bool Advance(long tick)
+        {
+            if (!Active)
+            {
+                return false;
+            }
+
+            if (tick >= _end)
+            {
+                Snap(_to);
+
+                return true;
+            }
+
+            float fraction = (float)(tick - _start) / (_end - _start);
+            Value = _from + ((_to - _from) * Easing.Apply(_ease, fraction));
+
+            return true;
+        }
+
+        internal void Rebase(long tick, double oldStepSeconds, double newStepSeconds)
+        {
+            if (!Active)
+            {
+                return;
+            }
+
+            double elapsed = (tick - _start) * oldStepSeconds;
+            double remaining = (_end - tick) * oldStepSeconds;
+            _end = tick + TicksAt(remaining, newStepSeconds);
+            _start = tick - TicksAt(elapsed, newStepSeconds);
+        }
     }
 }

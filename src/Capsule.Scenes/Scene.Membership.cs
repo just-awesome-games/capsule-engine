@@ -443,118 +443,116 @@ public partial class Scene
             return;
         }
 
-        _starting = true;
+        // Starts can add entities ahead of those still waiting. Merge two runs in tree order:
+        // the original batch and everything that arrived during its callbacks.
+        int next = 0;
+        int batchEnd = 0;
+        int nextArrival = 0;
+        int sortedEnd = 0;
+        int reorders = _tree.Reorders - 1;
 
+        _starting = true;
         try
         {
-            // Starts run in tree order, lowest label first, and a start may add entities that belong
-            // before ones still waiting. The wait is two runs in label order: the batch as it stood, from
-            // `first` up to `batch`, and the entities that joined since, from `second` up to `placed`.
-            // The next start is the lower head, and what lies before each head has started.
-            int first = 0;
-            int batch = 0;
-            int second = 0;
-            int placed = 0;
-            int reorders = _tree.Reorders - 1;
-            try
+            while (TakeNext() is { } pending)
             {
-                while (true)
+                pending.WaitsToStart = false;
+                if (Contains(pending))
                 {
-                    Span<Entity> waiting = CollectionsMarshal.AsSpan(_pendingStarts);
-                    if (reorders != _tree.Reorders || _waitUnsorted)
-                    {
-                        // A parent write relabels the subtree it moves, and one that left the wait and
-                        // joined again took a new label. The starts of the second run change places with the
-                        // batch still waiting, and whatever waits and is still held sorts as one batch again.
-                        reorders = _tree.Reorders;
-                        waiting[first..batch].Reverse();
-                        waiting[batch..second].Reverse();
-                        waiting[first..second].Reverse();
-                        first += second - batch;
-
-                        int kept = first;
-                        for (int index = first; index < waiting.Length; index++)
-                        {
-                            if (ReferenceEquals(waiting[index].SceneOrNull, this))
-                            {
-                                waiting[kept++] = waiting[index];
-                            }
-                        }
-
-                        _pendingStarts.RemoveRange(kept, waiting.Length - kept);
-                        _leftWaiting = 0;
-                        _waitUnsorted = false;
-                        waiting = CollectionsMarshal.AsSpan(_pendingStarts);
-                        waiting[first..].Sort(static (left, right) => left.Order.CompareTo(right.Order));
-                        batch = second = placed = waiting.Length;
-                    }
-
-                    // Arrivals usually append in order. Bound a reversed burst to one run's worth
-                    // of shifts before sorting the unstarted arrivals by their unique tree labels.
-                    int shiftsLeft = waiting.Length - second;
-                    for (; placed < waiting.Length; placed++)
-                    {
-                        Entity arrival = waiting[placed];
-                        int slot = placed;
-                        while (slot > second && waiting[slot - 1].Order > arrival.Order)
-                        {
-                            slot--;
-                        }
-
-                        shiftsLeft -= placed - slot;
-                        if (shiftsLeft < 0)
-                        {
-                            waiting[second..].Sort(static (left, right) => left.Order.CompareTo(right.Order));
-                            placed = waiting.Length;
-                            break;
-                        }
-
-                        waiting[slot..placed].CopyTo(waiting[(slot + 1)..]);
-                        waiting[slot] = arrival;
-                    }
-
-                    Entity pending;
-                    if (first < batch && (second == waiting.Length || waiting[first].Order < waiting[second].Order))
-                    {
-                        pending = waiting[first++];
-                    }
-                    else if (second < waiting.Length)
-                    {
-                        pending = waiting[second++];
-                    }
-                    else
-                    {
-                        break;
-                    }
-
-                    // Skip entities that attached and detached or were removed before their turn.
-                    pending.WaitsToStart = false;
-                    if (Contains(pending))
-                    {
-                        pending.RunStart();
-                    }
-                }
-
-                // A join never interpolates, wherever the batch's start hooks left each entity. The
-                // whole batch has started first, which covers a start that moved a peer.
-                for (int index = 0; index < _pendingStarts.Count; index++)
-                {
-                    if (Contains(_pendingStarts[index]))
-                    {
-                        _pendingStarts[index].SavePrevious();
-                    }
+                    pending.RunStart();
                 }
             }
-            finally
+
+            // A start can move a peer. Capture positions after the last callback so a new
+            // entity never interpolates from an earlier position on its first frame.
+            foreach (Entity entity in _pendingStarts)
             {
-                // What a failed start left waiting stays for the next batch.
-                _pendingStarts.RemoveRange(batch, second - batch);
-                _pendingStarts.RemoveRange(0, first);
+                if (Contains(entity))
+                {
+                    entity.SavePrevious();
+                }
             }
         }
         finally
         {
             _starting = false;
+
+            // What a failed start left waiting stays for the next batch.
+            _pendingStarts.RemoveRange(batchEnd, nextArrival - batchEnd);
+            _pendingStarts.RemoveRange(0, next);
+        }
+
+        Entity? TakeNext()
+        {
+            Span<Entity> waiting = CollectionsMarshal.AsSpan(_pendingStarts);
+            if (reorders != _tree.Reorders || _waitUnsorted)
+            {
+                RebuildBatch(waiting);
+                waiting = CollectionsMarshal.AsSpan(_pendingStarts);
+            }
+            else if (sortedEnd < waiting.Length)
+            {
+                SortArrivals(waiting[nextArrival..], sortedEnd - nextArrival);
+                sortedEnd = waiting.Length;
+            }
+
+            if (next < batchEnd && (nextArrival == waiting.Length || waiting[next].Order < waiting[nextArrival].Order))
+            {
+                return waiting[next++];
+            }
+
+            return nextArrival < waiting.Length ? waiting[nextArrival++] : null;
+        }
+
+        void RebuildBatch(Span<Entity> waiting)
+        {
+            // Reparenting or rejoining changes tree labels. Group both started prefixes
+            // together so only entities still waiting are sorted by their new labels.
+            waiting[next..batchEnd].Reverse();
+            waiting[batchEnd..nextArrival].Reverse();
+            waiting[next..nextArrival].Reverse();
+            next += nextArrival - batchEnd;
+
+            int kept = next;
+            for (int index = next; index < waiting.Length; index++)
+            {
+                if (ReferenceEquals(waiting[index].SceneOrNull, this))
+                {
+                    waiting[kept++] = waiting[index];
+                }
+            }
+
+            _pendingStarts.RemoveRange(kept, waiting.Length - kept);
+            _leftWaiting = 0;
+            _waitUnsorted = false;
+            reorders = _tree.Reorders;
+            waiting[next..kept].Sort(static (left, right) => left.Order.CompareTo(right.Order));
+            batchEnd = nextArrival = sortedEnd = kept;
+        }
+    }
+
+    // Arrivals usually append in order. Bound a reversed burst to one run's worth of shifts.
+    private static void SortArrivals(Span<Entity> arrivals, int sorted)
+    {
+        int shiftsLeft = arrivals.Length;
+        for (int index = sorted; index < arrivals.Length; index++)
+        {
+            Entity arrival = arrivals[index];
+            int slot = index;
+            while (slot > 0 && arrivals[slot - 1].Order > arrival.Order)
+            {
+                slot--;
+            }
+
+            shiftsLeft -= index - slot;
+            if (shiftsLeft < 0)
+            {
+                arrivals.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+                return;
+            }
+
+            arrivals[slot..index].CopyTo(arrivals[(slot + 1)..]);
+            arrivals[slot] = arrival;
         }
     }
 

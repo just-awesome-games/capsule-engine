@@ -36,21 +36,21 @@ public sealed partial class AudioMixer
         ref EffectState state = ref CollectionsMarshal.AsSpan(_buses)[index].Effects;
         state.Target = effects;
 
-        bool moved = Snap(ref state.HighPassRamp, ref state.HighPass, LogOf(effects.HighPassHertz, LowestLog));
-        moved |= Snap(ref state.LowPassRamp, ref state.LowPass, LogOf(effects.LowPassHertz, HighestLog));
+        bool moved = state.HighPass.Snap(LogOf(effects.HighPassHertz, LowestLog));
+        moved |= state.LowPass.Snap(LogOf(effects.LowPassHertz, HighestLog));
 
         if (effects.Echo is { } echo)
         {
             moved |= SnapEcho(ref state, in echo);
-            moved |= Snap(ref state.EchoVolumeRamp, ref state.EchoVolume, echo.Volume);
+            moved |= state.EchoVolume.Snap(echo.Volume);
         }
         else
         {
             // The echo's other values wait unheard, with no ramp left on them, for the next echo to set.
-            state.FeedbackRamp.Active = false;
-            state.LowCutRamp.Active = false;
-            state.HighCutRamp.Active = false;
-            moved |= Snap(ref state.EchoVolumeRamp, ref state.EchoVolume, 0f);
+            state.EchoFeedback.Cancel();
+            state.EchoLowCut.Cancel();
+            state.EchoHighCut.Cancel();
+            moved |= state.EchoVolume.Snap(0f);
             moved |= state.EchoDelay != 0f;
             state.EchoDelay = 0f;
         }
@@ -85,25 +85,26 @@ public sealed partial class AudioMixer
         ref EffectState state = ref CollectionsMarshal.AsSpan(_buses)[index].Effects;
         AudioEffects from = state.Target;
         state.Target = effects;
+        long ticks = TicksFor(seconds);
         bool moved = false;
 
         if (from.HighPassHertz != effects.HighPassHertz)
         {
-            moved |= Fade(ref state.HighPassRamp, ref state.HighPass, LogOf(effects.HighPassHertz, LowestLog), seconds, ease);
+            moved |= state.HighPass.Fade(LogOf(effects.HighPassHertz, LowestLog), _tick, ticks, ease);
         }
 
         if (from.LowPassHertz != effects.LowPassHertz)
         {
-            moved |= Fade(ref state.LowPassRamp, ref state.LowPass, LogOf(effects.LowPassHertz, HighestLog), seconds, ease);
+            moved |= state.LowPass.Fade(LogOf(effects.LowPassHertz, HighestLog), _tick, ticks, ease);
         }
 
         if (effects.Echo is { } echo)
         {
-            moved |= FadeEcho(ref state, from.Echo, in echo, seconds, ease);
+            moved |= FadeEcho(ref state, from.Echo, in echo, ticks, ease);
         }
         else if (from.Echo is not null)
         {
-            moved |= Fade(ref state.EchoVolumeRamp, ref state.EchoVolume, 0f, seconds, ease);
+            moved |= state.EchoVolume.Fade(0f, _tick, ticks, ease);
             moved |= SilenceEcho(ref state);
         }
 
@@ -115,11 +116,11 @@ public sealed partial class AudioMixer
 
     // A changed delay takes effect at the call. Anything else on an echo that has a line fades from where
     // it is, but an echo with no line has nothing ringing, and only its volume fades in.
-    private bool FadeEcho(ref EffectState state, AudioEcho? from, in AudioEcho echo, float seconds, Ease ease)
+    private bool FadeEcho(ref EffectState state, AudioEcho? from, in AudioEcho echo, long ticks, Ease ease)
     {
         if (state.EchoDelay == 0f)
         {
-            return SnapEcho(ref state, in echo) | Fade(ref state.EchoVolumeRamp, ref state.EchoVolume, echo.Volume, seconds, ease);
+            return SnapEcho(ref state, in echo) | state.EchoVolume.Fade(echo.Volume, _tick, ticks, ease);
         }
 
         bool moved = state.EchoDelay != echo.DelaySeconds || state.EchoInvertLeft != echo.InvertLeft;
@@ -132,22 +133,22 @@ public sealed partial class AudioMixer
 
         if (fresh || was.Volume != echo.Volume)
         {
-            moved |= Fade(ref state.EchoVolumeRamp, ref state.EchoVolume, echo.Volume, seconds, ease);
+            moved |= state.EchoVolume.Fade(echo.Volume, _tick, ticks, ease);
         }
 
         if (fresh || was.Feedback != echo.Feedback)
         {
-            moved |= Fade(ref state.FeedbackRamp, ref state.EchoFeedback, echo.Feedback, seconds, ease);
+            moved |= state.EchoFeedback.Fade(echo.Feedback, _tick, ticks, ease);
         }
 
         if (fresh || was.LowCutHertz != echo.LowCutHertz)
         {
-            moved |= Fade(ref state.LowCutRamp, ref state.EchoLowCut, LogOf(echo.LowCutHertz, LowestLog), seconds, ease);
+            moved |= state.EchoLowCut.Fade(LogOf(echo.LowCutHertz, LowestLog), _tick, ticks, ease);
         }
 
         if (fresh || was.HighCutHertz != echo.HighCutHertz)
         {
-            moved |= Fade(ref state.HighCutRamp, ref state.EchoHighCut, LogOf(echo.HighCutHertz, HighestLog), seconds, ease);
+            moved |= state.EchoHighCut.Fade(LogOf(echo.HighCutHertz, HighestLog), _tick, ticks, ease);
         }
 
         return moved;
@@ -159,9 +160,9 @@ public sealed partial class AudioMixer
         bool moved = state.EchoDelay != echo.DelaySeconds || state.EchoInvertLeft != echo.InvertLeft;
         state.EchoDelay = echo.DelaySeconds;
         state.EchoInvertLeft = echo.InvertLeft;
-        moved |= Snap(ref state.FeedbackRamp, ref state.EchoFeedback, echo.Feedback);
-        moved |= Snap(ref state.LowCutRamp, ref state.EchoLowCut, LogOf(echo.LowCutHertz, LowestLog));
-        moved |= Snap(ref state.HighCutRamp, ref state.EchoHighCut, LogOf(echo.HighCutHertz, HighestLog));
+        moved |= state.EchoFeedback.Snap(echo.Feedback);
+        moved |= state.EchoLowCut.Snap(LogOf(echo.LowCutHertz, LowestLog));
+        moved |= state.EchoHighCut.Snap(LogOf(echo.HighCutHertz, HighestLog));
 
         return moved;
     }
@@ -170,7 +171,7 @@ public sealed partial class AudioMixer
     // changed the delay.
     private static bool SilenceEcho(ref EffectState state)
     {
-        if (state.Target.Echo is not null || state.EchoDelay == 0f || state.EchoVolumeRamp.Active)
+        if (state.Target.Echo is not null || state.EchoDelay == 0f || state.EchoVolume.Active)
         {
             return false;
         }
@@ -183,56 +184,37 @@ public sealed partial class AudioMixer
     // Moves every effect ramp on this bus to the current tick. Returns whether any value changed.
     private bool AdvanceEffects(ref EffectState state)
     {
-        bool moved = AdvanceRamp(ref state.HighPassRamp, ref state.HighPass, _tick);
-        moved |= AdvanceRamp(ref state.LowPassRamp, ref state.LowPass, _tick);
-        moved |= AdvanceRamp(ref state.EchoVolumeRamp, ref state.EchoVolume, _tick);
-        moved |= AdvanceRamp(ref state.FeedbackRamp, ref state.EchoFeedback, _tick);
-        moved |= AdvanceRamp(ref state.LowCutRamp, ref state.EchoLowCut, _tick);
-        moved |= AdvanceRamp(ref state.HighCutRamp, ref state.EchoHighCut, _tick);
+        bool moved = state.HighPass.Advance(_tick);
+        moved |= state.LowPass.Advance(_tick);
+        moved |= state.EchoVolume.Advance(_tick);
+        moved |= state.EchoFeedback.Advance(_tick);
+        moved |= state.EchoLowCut.Advance(_tick);
+        moved |= state.EchoHighCut.Advance(_tick);
 
         return SilenceEcho(ref state) | moved;
     }
 
     private void RebaseEffects(ref EffectState state, double oldStepSeconds, double newStepSeconds)
     {
-        RebaseRamp(ref state.HighPassRamp, oldStepSeconds, newStepSeconds);
-        RebaseRamp(ref state.LowPassRamp, oldStepSeconds, newStepSeconds);
-        RebaseRamp(ref state.EchoVolumeRamp, oldStepSeconds, newStepSeconds);
-        RebaseRamp(ref state.FeedbackRamp, oldStepSeconds, newStepSeconds);
-        RebaseRamp(ref state.LowCutRamp, oldStepSeconds, newStepSeconds);
-        RebaseRamp(ref state.HighCutRamp, oldStepSeconds, newStepSeconds);
-    }
-
-    // Starts a ramp on one field, or for a zero-tick one sets it at once. Returns whether the field changed
-    // on this call.
-    private bool Fade(ref Ramp ramp, ref float value, float to, float seconds, Ease ease)
-    {
-        StartRamp(ref ramp, value, to, seconds, ease);
-
-        return !ramp.Active && Snap(ref ramp, ref value, to);
-    }
-
-    // Cancels the field's ramp and sets it. Returns whether that changed it.
-    private static bool Snap(ref Ramp ramp, ref float value, float to)
-    {
-        ramp.Active = false;
-        bool moved = value != to;
-        value = to;
-
-        return moved;
+        state.HighPass.Rebase(_tick, oldStepSeconds, newStepSeconds);
+        state.LowPass.Rebase(_tick, oldStepSeconds, newStepSeconds);
+        state.EchoVolume.Rebase(_tick, oldStepSeconds, newStepSeconds);
+        state.EchoFeedback.Rebase(_tick, oldStepSeconds, newStepSeconds);
+        state.EchoLowCut.Rebase(_tick, oldStepSeconds, newStepSeconds);
+        state.EchoHighCut.Rebase(_tick, oldStepSeconds, newStepSeconds);
     }
 
     private void RaiseEffects(int index)
     {
         ref readonly EffectState state = ref CollectionsMarshal.AsSpan(_buses)[index].Effects;
         EffectLevels levels = new(
-            HertzOf(state.HighPass, LowestLog, AudioEffects.LowestHertz),
-            HertzOf(state.LowPass, HighestLog, AudioEffects.HighestHertz),
+            HertzOf(state.HighPass.Value, LowestLog, AudioEffects.LowestHertz),
+            HertzOf(state.LowPass.Value, HighestLog, AudioEffects.HighestHertz),
             state.EchoDelay,
-            state.EchoFeedback,
-            state.EchoVolume,
-            HertzOf(state.EchoLowCut, LowestLog, AudioEffects.LowestHertz),
-            HertzOf(state.EchoHighCut, HighestLog, AudioEffects.HighestHertz),
+            state.EchoFeedback.Value,
+            state.EchoVolume.Value,
+            HertzOf(state.EchoLowCut.Value, LowestLog, AudioEffects.LowestHertz),
+            HertzOf(state.EchoHighCut.Value, HighestLog, AudioEffects.HighestHertz),
             state.EchoInvertLeft);
 
         _commands.Add(new AudioCommand(AudioCommandKind.SetBusEffects, Voice.None, Bus: index, Effects: levels));
@@ -295,33 +277,21 @@ public sealed partial class AudioMixer
     {
         internal AudioEffects Target;
 
-        internal float HighPass = LowestLog;
+        internal Ramp HighPass = new(LowestLog);
 
-        internal float LowPass = HighestLog;
+        internal Ramp LowPass = new(HighestLog);
 
         internal float EchoDelay;
 
-        internal float EchoFeedback;
+        internal Ramp EchoFeedback;
 
-        internal float EchoVolume;
+        internal Ramp EchoVolume;
 
-        internal float EchoLowCut = LowestLog;
+        internal Ramp EchoLowCut = new(LowestLog);
 
-        internal float EchoHighCut = HighestLog;
+        internal Ramp EchoHighCut = new(HighestLog);
 
         // Never ramps here. The host swings the repeats' left side across one block.
         internal bool EchoInvertLeft;
-
-        internal Ramp HighPassRamp;
-
-        internal Ramp LowPassRamp;
-
-        internal Ramp EchoVolumeRamp;
-
-        internal Ramp FeedbackRamp;
-
-        internal Ramp LowCutRamp;
-
-        internal Ramp HighCutRamp;
     }
 }

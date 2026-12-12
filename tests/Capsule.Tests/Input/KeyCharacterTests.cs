@@ -48,7 +48,7 @@ public sealed class KeyCharacterTests
     public void ALayoutCharacter_IsTakenOnlyForAPrintedCharacter(char character, bool prints)
     {
         Assert.Equal(prints, KeyboardSampler.PrintsCharacter(character));
-        Assert.False(KeyboardSampler.PrintsCharacter(Sdl3.KeycodeScancodeMask | (uint)Scancode.Keypad7));
+        Assert.False(KeyboardSampler.PrintsCharacter(Sdl3.KeycodeScancodeMask | (uint)Scancode.Of(Key.Numpad7)));
     }
 
     // AZERTY prints Z on W's position and A on Q's, and nothing on Shift.

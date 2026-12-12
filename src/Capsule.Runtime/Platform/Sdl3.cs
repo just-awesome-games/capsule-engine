@@ -174,7 +174,7 @@ internal static unsafe partial class Sdl3
 
     // The SDL_Keycode the active layout puts on scancode under modifiers.
     [DllImport(LibraryName, ExactSpelling = true)]
-    internal static extern uint SDL_GetKeyFromScancode(Scancode scancode, ushort modifiers, [MarshalAs(UnmanagedType.U1)] bool keyEvent);
+    internal static extern uint SDL_GetKeyFromScancode(int scancode, ushort modifiers, [MarshalAs(UnmanagedType.U1)] bool keyEvent);
 
     // A UTF-8 name for key, valid until the next call. A letter is uppercase.
     [DllImport(LibraryName, ExactSpelling = true)]
