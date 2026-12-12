@@ -16,68 +16,6 @@ public sealed partial class CollisionWorld2D
     // along then never stops it again.
     private const float Along = 1e-4f;
 
-    private static void RecordRay(
-        ref RayAccumulator accumulator,
-        Span<RayHit2D> hits,
-        ref int count,
-        float distance,
-        in CollisionTarget target,
-        Vector2 normal,
-        Vector2 origin,
-        Vector2 unit)
-    {
-        RayHit2D candidate = new(target, origin + (unit * distance), normal, distance);
-
-        if (!hits.IsEmpty)
-        {
-            Insert(hits, ref count, candidate);
-
-            // A full span is also the limit. Both walks stop looking past its farthest entry.
-            if (count == hits.Length)
-            {
-                accumulator.Distance = hits[count - 1].Distance;
-            }
-
-            return;
-        }
-
-        if (accumulator.Hit
-            && !Precedes(candidate, new RayHit2D(accumulator.Target, default, accumulator.Normal, accumulator.Distance)))
-        {
-            return;
-        }
-
-        accumulator.Hit = true;
-        accumulator.Distance = distance;
-        accumulator.Normal = normal;
-        accumulator.Target = target;
-    }
-
-    // A full span gives up its farthest entry to a nearer hit. Which hits survive then does not depend
-    // on the order the traversal met them.
-    private static void Insert(Span<RayHit2D> hits, ref int count, in RayHit2D hit)
-    {
-        if (count == hits.Length)
-        {
-            if (!Precedes(hit, hits[count - 1]))
-            {
-                return;
-            }
-
-            count--;
-        }
-
-        int position = count;
-        while (position > 0 && Precedes(hit, hits[position - 1]))
-        {
-            hits[position] = hits[position - 1];
-            position--;
-        }
-
-        hits[position] = hit;
-        count++;
-    }
-
     // Writes a contact into the run starting at first, keeping that run in slot order. A full span
     // gives up its last entry to a lower slot. Which contacts a short span keeps then does not depend on
     // broadphase order.
@@ -324,36 +262,31 @@ public sealed partial class CollisionWorld2D
             && index != _passThrough;
     }
 
-    // Walks the grids and then the tree. An empty span takes the nearest hit into the accumulator,
-    // and any other span takes the nearest hits that fit.
-    private RayAccumulator RayWalk(
-        Vector2 origin,
-        Vector2 unit,
-        float distance,
-        CollisionFilter filter,
-        ColliderHandle ignore,
-        Span<RayHit2D> hits,
-        out int count)
+    // Callers validate the ray before the walk. A nearest-hit query supplies a single slot.
+    // The grid and tree share the same distance limit.
+    private int RaycastAllWalk(Vector2 origin, Vector2 unit, float distance, CollisionFilter filter, Span<RayHit2D> hits, ColliderHandle ignore)
     {
-        RayAccumulator accumulator = new() { Distance = distance };
-        count = 0;
+        if (hits.IsEmpty)
+        {
+            return 0;
+        }
+
+        RayVisitor visitor = new(this, origin, unit, filter, ignore, hits, distance);
 
         foreach (CollisionGrid2D grid in Grids)
         {
             if (!Visits(grid, filter, ignore, out bool admitsEvery)
-                || !Rays2D.RayBoxRange(grid.Bounds, origin, unit, accumulator.Distance, out float enter, out float exit, out _))
+                || !Rays2D.RayBoxRange(grid.Bounds, origin, unit, visitor.Limit, out float enter, out float exit, out _))
             {
                 continue;
             }
 
-            WalkGrid(grid, origin, unit, enter, exit, filter, admitsEvery, ref accumulator, hits, ref count);
+            WalkGrid(grid, origin, unit, enter, exit, filter, admitsEvery, ref visitor);
         }
 
-        RayVisitor visitor = new(this, origin, unit, filter, ignore, hits, count, accumulator);
-        _tree.RayCast(origin, unit, accumulator.Distance, filter.Bits, ref visitor);
-        count = visitor.Count;
+        _tree.RayCast(origin, unit, visitor.Limit, filter.Bits, ref visitor);
 
-        return visitor.Accumulator;
+        return visitor.Count;
     }
 
     // Amanatides and Woo. A ray touches only the cells it crosses, in the order it crosses them.
@@ -365,9 +298,7 @@ public sealed partial class CollisionWorld2D
         float exit,
         CollisionFilter filter,
         bool admitsEvery,
-        ref RayAccumulator accumulator,
-        Span<RayHit2D> hits,
-        ref int count)
+        ref RayVisitor visitor)
     {
         int size = grid.CellSize;
         Vector2 start = origin + (unit * enter);
@@ -387,12 +318,12 @@ public sealed partial class CollisionWorld2D
 
         while (true)
         {
-            TestCell(grid, x, y, origin, unit, filter, admitsEvery, ref accumulator, hits, ref count);
+            TestCell(grid, x, y, origin, unit, filter, admitsEvery, ref visitor);
 
             // Re-read every step. The limit tightens as hits are taken, and a filled span puts everything
             // beyond its farthest entry out of reach. A cell entered right at the limit is still tested,
             // and the total order decides which of the cells tied there is nearest.
-            if (MathF.Min(boundaryX, boundaryY) > MathF.Min(exit, accumulator.Distance))
+            if (MathF.Min(boundaryX, boundaryY) > MathF.Min(exit, visitor.Limit))
             {
                 return;
             }
@@ -402,7 +333,7 @@ public sealed partial class CollisionWorld2D
             // and hide the exposed face of the cell never visited.
             if (boundaryX == boundaryY && (uint)(y + stepY) < (uint)grid.Height)
             {
-                TestCell(grid, x, y + stepY, origin, unit, filter, admitsEvery, ref accumulator, hits, ref count);
+                TestCell(grid, x, y + stepY, origin, unit, filter, admitsEvery, ref visitor);
             }
 
             if (boundaryX <= boundaryY)
@@ -432,16 +363,14 @@ public sealed partial class CollisionWorld2D
         Vector2 unit,
         CollisionFilter filter,
         bool admitsEvery,
-        ref RayAccumulator accumulator,
-        Span<RayHit2D> hits,
-        ref int count)
+        ref RayVisitor visitor)
     {
         if (!TryCell(grid, x, y, filter, out CellState2D state, out CollisionLayer layer))
         {
             return;
         }
 
-        float limit = accumulator.Distance;
+        float limit = visitor.Limit;
         float t;
         Vector2 normal;
 
@@ -469,15 +398,7 @@ public sealed partial class CollisionWorld2D
             return;
         }
 
-        RecordRay(
-            ref accumulator,
-            hits,
-            ref count,
-            t,
-            CollisionTarget.ForGridCell(grid.Handle, x, y, layer),
-            normal,
-            origin,
-            unit);
+        visitor.Record(t, CollisionTarget.ForGridCell(grid.Handle, x, y, layer), normal);
     }
 
     // The first live edge of an edge cell the ray crosses inwards. A ray travelling along an edge or away
@@ -1101,13 +1022,12 @@ public sealed partial class CollisionWorld2D
         CollisionFilter filter,
         ColliderHandle ignore,
         Span<RayHit2D> hits,
-        int count,
-        RayAccumulator accumulator) : IRayVisitor2D
+        float distance) : IRayVisitor2D
     {
         private readonly Span<RayHit2D> _hits = hits;
 
-        internal int Count = count;
-        internal RayAccumulator Accumulator = accumulator;
+        internal int Count;
+        internal float Limit = distance;
 
         public float Visit(int proxyId, float maxFraction)
         {
@@ -1119,23 +1039,45 @@ public sealed partial class CollisionWorld2D
             ref ColliderSlot slot = ref world._slots[index];
 
             // A one-way collider meets only a ray arriving from outside on a surface it keeps.
-            if (!Rays2D.RayShape(slot.World, origin, unit, Accumulator.Distance, out float t, out Vector2 normal)
+            if (!Rays2D.RayShape(slot.World, origin, unit, Limit, out float t, out Vector2 normal)
                 || (slot.OneWay && !(t > 0f && CollisionGrid2D.OneWayKeeps(normal, slot.SolidSides))))
             {
                 return maxFraction;
             }
 
-            RecordRay(
-                ref Accumulator,
-                _hits,
-                ref Count,
-                t,
-                CollisionTarget.ForCollider(world.HandleAt(index), slot.Layer),
-                normal,
-                origin,
-                unit);
+            Record(t, CollisionTarget.ForCollider(world.HandleAt(index), slot.Layer), normal);
 
-            return Accumulator.Distance;
+            return Limit;
+        }
+
+        // A full span keeps the nearest hits regardless of traversal order. Ties at the limit
+        // still compete for the last slot.
+        internal void Record(float distance, in CollisionTarget target, Vector2 normal)
+        {
+            RayHit2D hit = new(target, origin + (unit * distance), normal, distance);
+            if (Count == _hits.Length)
+            {
+                if (!Precedes(hit, _hits[Count - 1]))
+                {
+                    return;
+                }
+
+                Count--;
+            }
+
+            int position = Count;
+            while (position > 0 && Precedes(hit, _hits[position - 1]))
+            {
+                _hits[position] = _hits[position - 1];
+                position--;
+            }
+
+            _hits[position] = hit;
+            Count++;
+            if (Count == _hits.Length)
+            {
+                Limit = _hits[Count - 1].Distance;
+            }
         }
     }
 

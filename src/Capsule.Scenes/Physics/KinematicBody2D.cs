@@ -82,14 +82,6 @@ public sealed partial class KinematicBody2D : Component
 
     private float _ceilingCornerCorrection;
 
-    // Whether the last grounded walk stepped up while its move rose. The swept pose then took the whole
-    // rise, and the sink that stood on the floor below ends.
-    private bool _steppedRising;
-
-    // What the last resolved move's steps and corner correction added to it, which Travel reports as the
-    // move's Correction.
-    private Vector2 _correction;
-
     /// <summary>
     /// Whether a <see cref="BodyMode.Grounded"/> walk on a slope covers the move's whole X horizontally,
     /// true by default.
@@ -592,7 +584,7 @@ public sealed partial class KinematicBody2D : Component
         Vector2 origin = Swept(entity, blocking);
         float sunk = _sink;
         bool rests = RestsOnCenter && _mode == BodyMode.Grounded;
-        bool rising = Vector2.Dot(translation, Up) > 0f;
+        float requestedRise = -translation.Y;
         Vector2 swept = translation;
         if (sunk != 0f && rests)
         {
@@ -603,12 +595,12 @@ public sealed partial class KinematicBody2D : Component
             _sink = 0f;
         }
 
-        MoveResult2D result = Sweep(world, shape, origin, swept, blocking, through, Vector2.Dot(translation, Up));
-        if (_steppedRising)
+        MoveResult2D result = Sweep(world, shape, origin, swept, blocking, through, requestedRise, out bool steppedRising);
+        if (steppedRising)
         {
             // The entity hung its sink below the swept pose. The step lifts it by that sink on top of the
             // rise the move asked for.
-            _correction.Y -= sunk;
+            result = result with { Correction = result.Correction - new Vector2(0f, sunk) };
             _sink = 0f;
         }
 
@@ -616,7 +608,7 @@ public sealed partial class KinematicBody2D : Component
         if (rests)
         {
             float cleared = 0f;
-            if (_sink > 2f * CollisionTolerance.LinearSlop && IsOnFloor && !rising && !through && swept.X != 0f && MathF.Sign(swept.X) == -_restSide)
+            if (_sink > 2f * CollisionTolerance.LinearSlop && IsOnFloor && requestedRise <= 0f && !through && swept.X != 0f && MathF.Sign(swept.X) == -_restSide)
             {
                 result = KeepClear(world, shape, origin, swept, blocking, result);
                 cleared = _sink;
@@ -630,56 +622,54 @@ public sealed partial class KinematicBody2D : Component
         Vector2 moved = result.Translation + new Vector2(0f, _sink - sunk);
         Displace(entity, moved);
 
-        return result with { Translation = moved, Correction = _correction };
+        return result with { Translation = moved };
     }
 
-    // Resolves the move, and runs it again with room for every contact while the span overflows. A run
-    // with more room can take a path the cut-short run passed up, a step or a corner correction, and
-    // find more contacts again. The span only grows, and the world holds finitely many contacts.
-    // `asked` is the rise the caller asked for, before the sink took any of it.
-    private MoveResult2D Sweep(CollisionWorld2D world, in Shape2D shape, Vector2 origin, Vector2 translation, CollisionFilter blocking, bool through, float asked)
-    {
-        MoveResult2D result = Resolve(world, shape, origin, translation, blocking, through, asked);
-        while (result.ContactCount > _found.Length)
-        {
-            Collider2D.Grow(ref _found, result.ContactCount);
-            Collider2D.Grow(ref _stopped, result.ContactCount);
-            result = Resolve(world, shape, origin, translation, blocking, through, asked);
-        }
-
-        return result;
-    }
-
-    // Runs the whole move against the world, writing nothing of the body but the contacts and whether a
-    // rising walk stepped. An overflowing contact span can be grown and the move run again. Kept out of line, because each inlined copy
-    // would add a sweep that MoveWith's frame zeroes on every move.
+    // A retry with more room can find a step or corner that adds still more contacts. Each
+    // attempt starts at the original pose and only the completed sweep supplies the correction.
+    // Keep the sweep out of the caller's stack frame.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private MoveResult2D Resolve(CollisionWorld2D world, in Shape2D shape, Vector2 origin, Vector2 translation, CollisionFilter blocking, bool through, float asked)
+    private MoveResult2D Sweep(
+        CollisionWorld2D world,
+        in Shape2D shape,
+        Vector2 origin,
+        Vector2 translation,
+        CollisionFilter blocking,
+        bool through,
+        float requestedRise,
+        out bool steppedRising)
     {
-        MoveSweep sweep = new(world, shape, origin, blocking, _collider.Handle, through, _found, _stopped);
-        _steppedRising = false;
-        _correction = Vector2.Zero;
-
-        if (_mode == BodyMode.Floating)
+        while (true)
         {
-            sweep.Slide(translation);
-        }
-        else
-        {
-            Walk(ref sweep, translation, through, asked);
-        }
+            MoveSweep sweep = new(world, shape, origin, blocking, _collider.Handle, through, _found, _stopped);
+            if (_mode == BodyMode.Floating)
+            {
+                sweep.Slide(translation);
+                steppedRising = false;
+            }
+            else
+            {
+                steppedRising = Walk(ref sweep, translation, through, requestedRise);
+            }
 
-        return sweep.Result;
+            if (sweep.Found <= _found.Length)
+            {
+                return sweep.Result;
+            }
+
+            Collider2D.Grow(ref _found, sweep.Found);
+            Collider2D.Grow(ref _stopped, sweep.Found);
+        }
     }
 
     // The grounded move. The part across up walks along the floor, the part along up falls onto floors
     // and rises into ceilings or past their edges, and a body that stood on a floor follows it down. A rising move steps only
     // by the air step and never follows the floor down, even when the sink took its whole rise. A rising
-    // move that steps leaves the floor the sink stood on, and its swept pose rises by all of `asked`.
-    private void Walk(ref MoveSweep sweep, Vector2 translation, bool through, float asked)
+    // move that steps leaves the floor the sink stood on. Return true when the sweep took the full
+    // requested rise and the body can release that sink.
+    private bool Walk(ref MoveSweep sweep, Vector2 translation, bool through, float requestedRise)
     {
-        float rise = Vector2.Dot(translation, Up);
-        bool rising = asked > 0f;
+        bool rising = requestedRise > 0f;
 
         // Lateral is horizontal while up is -Y. Its length and direction need no square root.
         float length = MathF.Abs(translation.X);
@@ -698,11 +688,8 @@ public sealed partial class KinematicBody2D : Component
             stepped = Across(ref sweep, direction, length, climb);
         }
 
-        if (stepped && rising)
-        {
-            rise = asked;
-            _steppedRising = true;
-        }
+        bool steppedRising = stepped && rising;
+        float rise = steppedRising ? requestedRise : -translation.Y;
 
         float walked = sweep.At.Y;
         int across = sweep.Written;
@@ -731,7 +718,7 @@ public sealed partial class KinematicBody2D : Component
         }
 
         // A rise goes on from the lip it stepped onto and leaves that lip behind.
-        if (_steppedRising)
+        if (steppedRising)
         {
             LeaveFloors(across);
         }
@@ -750,10 +737,12 @@ public sealed partial class KinematicBody2D : Component
                 {
                     float before = sweep.At.Y;
                     sweep.Snap(-Up * down, _floorCos);
-                    _correction.Y += sweep.At.Y - before;
+                    sweep.Correction.Y += sweep.At.Y - before;
                 }
             }
         }
+
+        return steppedRising;
     }
 
     // Walks `left` on from `direction`, turning along each walkable surface it meets. The walk spends
@@ -841,7 +830,7 @@ public sealed partial class KinematicBody2D : Component
                 Supersede(from, risen, landed);
 
                 // The walk between the rise and the landing follows the floor, which no step adds.
-                _correction.Y += sweep.At.Y - walked - lifted;
+                sweep.Correction.Y += sweep.At.Y - walked - lifted;
                 return true;
             }
         }
@@ -897,7 +886,7 @@ public sealed partial class KinematicBody2D : Component
         if (!sweep.Pass(new Vector2(shift, 0f)).Blocked && !sweep.Pass(rest).Blocked)
         {
             LeaveCeilings(from + ceiling.Written);
-            _correction.X += shift;
+            sweep.Correction.X += shift;
             return;
         }
 

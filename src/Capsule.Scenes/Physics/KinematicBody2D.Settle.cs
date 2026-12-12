@@ -91,7 +91,7 @@ public sealed partial class KinematicBody2D
         }
 
         float reach = MathF.Max(0f, (MathF.Abs(result.Translation.X) * wall.Fraction) - CollisionTolerance.LinearSlop);
-        result = Sweep(world, shape, origin, new Vector2(MathF.Sign(swept.X) * reach, swept.Y), blocking, false, 0f);
+        result = Sweep(world, shape, origin, new Vector2(MathF.Sign(swept.X) * reach, swept.Y), blocking, false, 0f, out _);
 
         int count = result.ContactCount;
         if (count == _found.Length)
@@ -103,7 +103,7 @@ public sealed partial class KinematicBody2D
         _found[count] = new Contact2D(wall.Target, wall.Point, wall.Normal, 0f);
         _stopped[count] = true;
 
-        return new MoveResult2D(result.Translation, true, count + 1);
+        return result with { Blocked = true, ContactCount = count + 1 };
     }
 
     // Sets the sink after a move that ended on a floor with the swept pose at `pose`. The entity's bottom

@@ -138,6 +138,8 @@ public sealed class CeilingCornerTests
 
         Assert.Equal(StartX - 4f, body.Position.X, CollisionFixtures.Tolerance);
         Assert.Equal(StartY - Rise, body.Position.Y, CollisionFixtures.Tolerance);
+        Assert.Equal(-4f, result.Correction.X, CollisionFixtures.Tolerance);
+        Assert.Equal(0f, result.Correction.Y, CollisionFixtures.Tolerance);
         Assert.Equal(result.ContactCount, body.Mover.MoveContacts.Length);
         Assert.False(body.Mover.IsOnCeiling);
     }

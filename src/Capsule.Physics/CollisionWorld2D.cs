@@ -551,10 +551,9 @@ public sealed partial class CollisionWorld2D
     // The nearest-hit ray walk, for a caller that has validated every argument.
     private bool RaycastWalk(Vector2 origin, Vector2 unit, float distance, CollisionFilter filter, ColliderHandle ignore, out RayHit2D hit)
     {
-        RayAccumulator nearest = RayWalk(origin, unit, distance, filter, ignore, default, out _);
-        hit = nearest.Hit ? new RayHit2D(nearest.Target, origin + (unit * nearest.Distance), nearest.Normal, nearest.Distance) : default;
+        hit = default;
 
-        return nearest.Hit;
+        return RaycastAllWalk(origin, unit, distance, filter, new Span<RayHit2D>(ref hit), ignore) != 0;
     }
 
     // The nearest hit on the segment from one point to another, for a caller that has validated the filter: a
@@ -616,19 +615,6 @@ public sealed partial class CollisionWorld2D
         Vector2 unit = RequireRayQuery(origin, direction, distance, filter, ignore);
 
         return RaycastAllWalk(origin, unit, distance, filter, hits, ignore);
-    }
-
-    // The all-hits ray walk, for a caller that has validated every argument.
-    private int RaycastAllWalk(Vector2 origin, Vector2 unit, float distance, CollisionFilter filter, Span<RayHit2D> hits, ColliderHandle ignore)
-    {
-        if (hits.IsEmpty)
-        {
-            return 0;
-        }
-
-        RayWalk(origin, unit, distance, filter, ignore, hits, out int count);
-
-        return count;
     }
 
     /// <summary>
@@ -1332,14 +1318,6 @@ public sealed partial class CollisionWorld2D
 
             return true;
         }
-    }
-
-    private struct RayAccumulator
-    {
-        internal float Distance;
-        internal Vector2 Normal;
-        internal CollisionTarget Target;
-        internal bool Hit;
     }
 
     private struct CastAccumulator

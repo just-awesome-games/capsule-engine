@@ -20,13 +20,16 @@ internal ref struct MoveSweep(
     internal const int MaxPasses = 4;
 
     private readonly CollisionWorld2D _world = world;
-    private readonly Shape2D _shape = shape;
+    private readonly ref readonly Shape2D _shape = ref shape;
     private readonly CollisionFilter _filter = filter;
     private readonly ColliderHandle _ignore = ignore;
     private readonly bool _throughOneWay = throughOneWay;
     private readonly Span<Contact2D> _contacts = contacts;
     private readonly Span<bool> _stopped = stopped;
     private Vector2 _at = origin;
+
+    // A grounded body records the displacement its steps and corner shifts add to this attempt.
+    internal Vector2 Correction;
 
     internal Vector2 Applied { get; private set; }
 
@@ -36,7 +39,7 @@ internal ref struct MoveSweep(
 
     internal int Found { get; private set; }
 
-    internal readonly MoveResult2D Result => new(Applied, Blocked, Found);
+    internal readonly MoveResult2D Result => new(Applied, Blocked, Found) { Correction = Correction };
 
     internal readonly Vector2 At => _at;
 
