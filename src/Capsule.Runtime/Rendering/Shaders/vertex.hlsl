@@ -10,7 +10,7 @@
 // placed from CapsuleLayerCorner, and where CapsuleGrid is set the frame snaps, as the runtime's GridPlacement
 // describes: the point's offset from the layer's unsnapped corner is rounded once to whole pixels. Its outputs
 // are the pixel stage's inputs in location order: tint, flash, texture coordinate with where the pixel falls on
-// the light after it, coverage, quad, offset from the pivot. The tint, the flash and the coverage are the same at
+// the light after it, coverage, quad, offset from the pivot and layer position. The tint, the flash and the coverage are the same at
 // every corner and are not interpolated, which a GPU would pay for on every pixel it shades. The build compiles
 // this file to the vertex.<format>.shader files beside it.
 
@@ -55,6 +55,7 @@ struct CapsuleVertexOutput
     [[vk::location(3)]] nointerpolation float Coverage : TEXCOORD1;
     [[vk::location(4)]] float4 Quad : TEXCOORD2;
     [[vk::location(5)]] float2 FromPivot : TEXCOORD3;
+    [[vk::location(6)]] float2 WorldPosition : TEXCOORD4;
     float4 Position : SV_Position;
 };
 
@@ -83,6 +84,14 @@ float4 CapsuleTint(CapsuleSprite sprite)
 float2 CapsuleLightUV(float4 position)
 {
     return (position.xy * CapsuleLightPlace.xy) + CapsuleLightPlace.zw;
+}
+
+// Undo the placement in the layer that drew this vertex. A snapped layer uses the same whole-pixel
+// shift as GridPlacement.PointAt, including at a half-pixel tie.
+float2 CapsuleWorldPosition(float2 vertex)
+{
+    float2 corner = CapsuleGrid > 0.0 ? (CapsuleOrigin - floor(CapsuleBias)) / CapsuleGrid : CapsuleLayerCorner;
+    return (vertex - CapsuleFrameCorner) + corner;
 }
 
 // The surface pixel from the layer's corner, rounded as the runtime's PixelGrid.Pixels rounds it.
@@ -142,6 +151,7 @@ CapsuleVertexOutput CapsuleTriangleVertex(CapsuleSprite sprite, uint index)
     output.Coverage = CapsuleCoverage;
     output.Quad = float4(offset, 0.0, 0.0);
     output.FromPivot = offset;
+    output.WorldPosition = CapsuleWorldPosition(placed + offset);
     return output;
 }
 
@@ -276,6 +286,7 @@ CapsuleVertexOutput CapsuleVertex(uint vertexId : SV_VertexID)
     // From sprite.Origin at the final scale, never the local origin, which the grid's branch zeroes after
     // folding it into the position. Origin is mirrored on a flipped axis and the corners are not, so the
     // offset stays unmirrored whichever way the frame faces.
+    output.WorldPosition = CapsuleWorldPosition(vertex);
     output.FromPivot = (abs(drawn) * axes) - (sprite.Origin * abs(scale));
     return output;
 }

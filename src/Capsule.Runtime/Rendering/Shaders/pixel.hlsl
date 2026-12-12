@@ -13,7 +13,7 @@
 // alpha stays zero, and the flash adds a silhouette of the texel's coverage. A zero amount leaves the
 // colour exactly as the fragment returned it.
 // The inputs are in location order: tint, flash, texture coordinate with the light's after it, coverage,
-// quad, offset from the pivot. Coverage, the quad, the offset and the light's coordinate come from the vertex
+// quad, offset from the pivot and layer position. Coverage, the quad, the offset and the light's coordinate come from the vertex
 // stage. A pixel stage reads no uniform of the engine's unless its fragment calls SampleScreen, whose uniforms
 // the renderer pushes with the copy it makes.
 //
@@ -46,6 +46,9 @@ struct SpritePixel
     float2 Position;
     float2 Size;
     float2 FromPivot;
+    float2 ScreenPosition;
+    float2 ScreenUV;
+    float2 WorldPosition;
 };
 
 // The light at this pixel, alpha 1: the scene's ambient colour where no light reaches, each light added over
@@ -58,7 +61,7 @@ float4 SampleLight()
 
 // <Fragment>
 
-float4 CapsulePixel(nointerpolation float4 tint : COLOR0, nointerpolation float4 flash : COLOR1, float4 uvs : TEXCOORD0, nointerpolation float coverage : TEXCOORD1, float4 quad : TEXCOORD2, float2 fromPivot : TEXCOORD3, float4 surface : SV_Position) : SV_Target0
+float4 CapsulePixel(nointerpolation float4 tint : COLOR0, nointerpolation float4 flash : COLOR1, float4 uvs : TEXCOORD0, nointerpolation float coverage : TEXCOORD1, float4 quad : TEXCOORD2, float2 fromPivot : TEXCOORD3, float2 worldPosition : TEXCOORD4, float4 surface : SV_Position) : SV_Target0
 {
     CapsuleSpriteCoverage = coverage;
     CapsuleScreenPixel = surface.xy;
@@ -72,6 +75,9 @@ float4 CapsulePixel(nointerpolation float4 tint : COLOR0, nointerpolation float4
     pixel.Position = quad.xy;
     pixel.Size = quad.zw;
     pixel.FromPivot = fromPivot;
+    pixel.ScreenPosition = surface.xy;
+    pixel.ScreenUV = uvs.zw;
+    pixel.WorldPosition = worldPosition;
 
     float4 color = Fragment(pixel);
     if (flash.a > 0.0)

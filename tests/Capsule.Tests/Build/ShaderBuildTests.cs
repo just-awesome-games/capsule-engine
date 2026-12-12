@@ -202,6 +202,7 @@ public sealed class ShaderBuildTests
     [InlineData("float4 Fragment(SpritePixel pixel) { return SampleScreen(float2(0.0, 0.0)); }")]
     [InlineData("float4 Fragment(SpritePixel pixel) { return pixel.Tint * SampleScreen(pixel.Position); }")]
     [InlineData("float4 Fragment(SpritePixel pixel) { return pixel.Texel * frac(pixel.FromPivot.y); }")]
+    [InlineData("float4 Fragment(SpritePixel pixel) { return float4(pixel.WorldPosition, pixel.ScreenUV) + pixel.ScreenPosition.xyxy; }")]
     public void AFragmentIgnoringItsInputs_StillLinksToTheVertexStage(string fragment)
     {
         using TempWorkspace workspace = new("capsule-shader-");

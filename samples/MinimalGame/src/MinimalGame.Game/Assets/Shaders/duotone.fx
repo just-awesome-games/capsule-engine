@@ -14,5 +14,8 @@ float4 Fragment(SpritePixel pixel)
 {
     float4 color = pixel.Texel * pixel.Tint;
     float shade = Luminance(color.rgb * SampleLight().rgb) / max(color.a, 0.0001);
-    return lerp(Shadow, Light, saturate(shade)) * color.a;
+    // A pool of warmth at the centre of the view spans the seams between tiles.
+    float2 distanceFromCentre = pixel.ScreenUV - 0.5;
+    float warmth = 1.0 - dot(distanceFromCentre, distanceFromCentre);
+    return lerp(Shadow, Light, saturate(shade * warmth)) * color.a;
 }
