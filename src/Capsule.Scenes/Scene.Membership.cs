@@ -489,6 +489,9 @@ public partial class Scene
                         batch = second = placed = waiting.Length;
                     }
 
+                    // Arrivals usually append in order. Bound a reversed burst to one run's worth
+                    // of shifts before sorting the unstarted arrivals by their unique tree labels.
+                    int shiftsLeft = waiting.Length - second;
                     for (; placed < waiting.Length; placed++)
                     {
                         Entity arrival = waiting[placed];
@@ -496,6 +499,14 @@ public partial class Scene
                         while (slot > second && waiting[slot - 1].Order > arrival.Order)
                         {
                             slot--;
+                        }
+
+                        shiftsLeft -= placed - slot;
+                        if (shiftsLeft < 0)
+                        {
+                            waiting[second..].Sort(static (left, right) => left.Order.CompareTo(right.Order));
+                            placed = waiting.Length;
+                            break;
                         }
 
                         waiting[slot..placed].CopyTo(waiting[(slot + 1)..]);

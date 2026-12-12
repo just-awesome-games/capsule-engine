@@ -63,6 +63,39 @@ public sealed class SceneYSortTests
         Assert.Equal([5, 1, 2, 3, 4, 6], Order(run.Simulation.View.Sprites));
     }
 
+    [Fact]
+    public void ReversingABandThenTyingEveryRoot_RestoresTreeOrder()
+    {
+        Scene scene = new() { YSort = true };
+        // Reversing 64 roots exceeds the insertion budget and exercises the full sort.
+        int[] order = Enumerable.Range(0, 64).ToArray();
+        Node[] roots = new Node[order.Length];
+        foreach (int index in order)
+        {
+            roots[index] = scene.Add(Root(index, index));
+        }
+
+        using SimulationHost run = new(scene);
+        run.Step();
+        Assert.Equal(order, Order(run.Simulation));
+
+        for (int index = 0; index < roots.Length; index++)
+        {
+            roots[index].Position = new Vector2(0f, roots.Length - index);
+        }
+
+        run.Step();
+        Assert.Equal(order.Reverse(), Order(run.Simulation));
+
+        foreach (Node root in roots)
+        {
+            root.Position = Vector2.Zero;
+        }
+
+        run.Step();
+        Assert.Equal(order, Order(run.Simulation));
+    }
+
     // The arrival lands between two roots by its Y while a held root moves past both, and a root that
     // leaves and returns is read where it then stands.
     [Fact]

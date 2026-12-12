@@ -383,7 +383,7 @@ public sealed class TileChunkTests
     }
 
     // A source whose every write draws its one tile from further along the texture, under the same stamps.
-    private sealed class Shifting : ITileSource
+    internal sealed class Shifting : ITileSource
     {
         private int _writes;
 

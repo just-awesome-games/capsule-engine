@@ -235,11 +235,13 @@ internal sealed class Tracks
             return;
         }
 
-        Array.Resize(ref _columnOffsets, children);
-        Array.Resize(ref _columnSizes, children);
-        Array.Resize(ref _rowOffsets, children);
-        Array.Resize(ref _rowSizes, children);
-        Array.Resize(ref _cellRows, children);
+        // The solve rewrites every used slot. Only a flow that grows after layout needs spare room.
+        int capacity = Math.Max(children, _cellRows.Length * 2);
+        _columnOffsets = new float[capacity];
+        _columnSizes = new float[capacity];
+        _rowOffsets = new float[capacity];
+        _rowSizes = new float[capacity];
+        _cellRows = new int[capacity];
     }
 
     private int Column(int cell) => Flows ? cell : cell % Columns;

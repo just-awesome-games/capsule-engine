@@ -570,7 +570,7 @@ internal sealed class SceneDrawing
         // that bands nothing and sorts nothing by Y needs no sort.
         if (ySort)
         {
-            CollectionsMarshal.AsSpan(_keys).Sort(CollectionsMarshal.AsSpan(_renderers));
+            CollectionsMarshal.AsSpan(_keys).Sort(CollectionsMarshal.AsSpan(_renderers), DrawKeyOrder.Instance);
         }
         else if (lowest != highest)
         {
@@ -586,7 +586,7 @@ internal sealed class SceneDrawing
         Span<Renderer> renderers = CollectionsMarshal.AsSpan(_renderers);
         if ((ulong)(highest - lowest) >= MostCountedBands)
         {
-            keys.Sort(renderers);
+            keys.Sort(renderers, DrawKeyOrder.Instance);
             return;
         }
 
@@ -673,8 +673,6 @@ internal sealed class SceneDrawing
         Span<Renderer> arrivedRenderers = CollectionsMarshal.AsSpan(_spareRenderers);
         if (!inOrder)
         {
-            // A sort given no comparer allocates on every call in a NativeAOT build, and one given a
-            // Comparison wraps it in a new comparer on every call.
             arrivedKeys.Sort(arrivedRenderers, DrawKeyOrder.Instance);
         }
 
@@ -776,8 +774,7 @@ internal sealed class SceneDrawing
         }
     }
 
-    // Refreshes each key's Y and re-sorts the order the last frame kept. Motion barely reorders between
-    // frames, and an insertion sort is linear on input that is nearly sorted.
+    // Repair small crossings in the last frame's order. A reversal would cost quadratic work.
     private void Resort()
     {
         Span<DrawKey> keys = CollectionsMarshal.AsSpan(_keys);
@@ -791,24 +788,35 @@ internal sealed class SceneDrawing
             }
         }
 
+        // Each renderer visited adds to the shift budget. A dense prefix can exhaust it
+        // before the pass reaches the rest of a large scene.
+        const int shiftsPerRenderer = 24;
+        long shiftsLeft = 256;
         for (int index = 1; index < keys.Length; index++)
         {
+            shiftsLeft += shiftsPerRenderer;
             DrawKey key = keys[index];
             if (keys[index - 1].CompareTo(key) <= 0)
             {
                 continue;
             }
 
-            Renderer renderer = renderers[index];
-            int slot = index;
-            do
+            int slot = index - 1;
+            while (slot > 0 && keys[slot - 1].CompareTo(key) > 0)
             {
-                keys[slot] = keys[slot - 1];
-                renderers[slot] = renderers[slot - 1];
                 slot--;
             }
-            while (slot > 0 && keys[slot - 1].CompareTo(key) > 0);
 
+            shiftsLeft -= index - slot;
+            if (shiftsLeft < 0)
+            {
+                keys.Sort(renderers, DrawKeyOrder.Instance);
+                return;
+            }
+
+            Renderer renderer = renderers[index];
+            keys[slot..index].CopyTo(keys[(slot + 1)..]);
+            renderers[slot..index].CopyTo(renderers[(slot + 1)..]);
             keys[slot] = key;
             renderers[slot] = renderer;
         }
@@ -851,6 +859,7 @@ internal sealed class SceneDrawing
         }
     }
 
+    // NativeAOT allocates on each paired sort without a cached comparer.
     private sealed class DrawKeyOrder : IComparer<DrawKey>
     {
         internal static readonly DrawKeyOrder Instance = new();

@@ -91,6 +91,30 @@ public sealed class EntityStartOrderTests
         Assert.Equal(expected, log.Where(static entry => entry.EndsWith('!')));
     }
 
+    [Fact]
+    public void ChildrenJoiningInReverseDuringAStart_InterleaveWithPendingParentsInTreeOrder()
+    {
+        Scene scene = new();
+        List<int> starts = [];
+        SceneFixtures.Starter[] parents = new SceneFixtures.Starter[32];
+        scene.Add(new SceneFixtures.Starter(_ =>
+        {
+            for (int index = parents.Length - 1; index >= 0; index--)
+            {
+                int child = (index * 2) + 1;
+                new SceneFixtures.Starter(_ => starts.Add(child)) { Parent = parents[index] };
+            }
+        }));
+        for (int index = 0; index < parents.Length; index++)
+        {
+            int parent = index * 2;
+            parents[index] = scene.Add(new SceneFixtures.Starter(_ => starts.Add(parent)));
+        }
+
+        using SceneSimulation simulation = new(scene);
+        Assert.Equal(Enumerable.Range(0, parents.Length * 2), starts);
+    }
+
     private sealed class Joiner(List<string> log) : Entity(Vector2.Zero)
     {
         internal Entity? Adopter { get; set; }

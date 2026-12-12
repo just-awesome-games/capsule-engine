@@ -35,6 +35,9 @@ internal sealed class TileChunks : IDisposable
 
     private readonly Dictionary<Key, Chunk> _chunks = [];
 
+    // Chunks tied for oldest in dictionary order. A draw between misses can rescue a candidate.
+    private readonly Queue<Chunk> _oldest = new(NewPerFrame - 1);
+
     // Whether each chunk drawn as kept is compared with a fresh write, which makes every chunk keep its instances.
     private readonly bool _checks;
 
@@ -69,6 +72,7 @@ internal sealed class TileChunks : IDisposable
         _frame++;
         _drawn = 0;
         _taken = 0;
+        _oldest.Clear();
         _pending.Clear();
         _writtenCount = 0;
         if (_frame % Unused == 0)
@@ -171,6 +175,7 @@ internal sealed class TileChunks : IDisposable
 
         _pages.Clear();
         _chunks.Clear();
+        _oldest.Clear();
     }
 
     // The sprites of the cells the frame shows of the run's chunk, styled, as a frame that expands its tiles writes
@@ -242,6 +247,7 @@ internal sealed class TileChunks : IDisposable
     // Frees the slot of every chunk no frame has drawn for age frames.
     private void Release(int age)
     {
+        _oldest.Clear();
         foreach (Chunk chunk in _chunks.Values)
         {
             if (_frame - chunk.Frame >= age)
@@ -263,12 +269,31 @@ internal sealed class TileChunks : IDisposable
             return null;
         }
 
+        while (_oldest.TryDequeue(out Chunk? candidate))
+        {
+            if (candidate.Frame != _frame)
+            {
+                _chunks.Remove(candidate.Key);
+                return candidate;
+            }
+        }
+
         Chunk? oldest = null;
         foreach (Chunk chunk in _chunks.Values)
         {
-            if (chunk.Frame != _frame && (oldest is null || chunk.Frame < oldest.Frame))
+            if (chunk.Frame == _frame)
+            {
+                continue;
+            }
+
+            if (oldest is null || chunk.Frame < oldest.Frame)
             {
                 oldest = chunk;
+                _oldest.Clear();
+            }
+            else if (chunk.Frame == oldest.Frame && _oldest.Count < NewPerFrame - 1)
+            {
+                _oldest.Enqueue(chunk);
             }
         }
 

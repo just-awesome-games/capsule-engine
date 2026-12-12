@@ -1,6 +1,7 @@
 using System.Numerics;
 using Capsule.Rendering;
 using Capsule.Scenes;
+using Capsule.Tests.Scenes;
 using Capsule.Tests.UI;
 using Capsule.UI;
 
@@ -13,11 +14,7 @@ public sealed class ContainerAllocationTests
     [Fact]
     public void AContainerMenuResizedEveryStep_AllocatesNothingOnceWarm()
     {
-        Column column = new();
-        Scene scene = new();
-        scene.Add(column);
-
-        using SimulationHost run = new(scene, run: new Run { Canvas = new Vector2(320f, 180f) });
+        using SimulationHost run = SceneFixtures.Simulate(new Run { Canvas = SceneFixtures.Viewport }, new Column());
 
         StepSample[] samples = StepMeasurement.Measure(run.Simulation);
 
@@ -33,10 +30,7 @@ public sealed class ContainerAllocationTests
         FlowContainer flow = new(Anchor.TopLeft, Vector2.Zero);
         ColorRect[] cells = [.. Enumerable.Range(0, 5).Select(_ => ContainerTests.Leaf(flow, Anchor.TopLeft, new Vector2(4f, 4f)))];
         cells[4].Entity!.Visible = false;
-        Scene scene = new();
-        scene.Add(flow);
-
-        using SimulationHost run = new(scene, run: new Run { Canvas = new Vector2(320f, 180f) });
+        using SimulationHost run = SceneFixtures.Simulate(new Run { Canvas = SceneFixtures.Viewport }, flow);
         _ = cells[3].Bounds;
         cells[4].Entity!.Visible = true;
 
@@ -45,6 +39,28 @@ public sealed class ContainerAllocationTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(16f, shown.Left);
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
+    public void AGrowingFlow_LaysOutTheNextChildWithoutAnotherAllocation()
+    {
+        FlowContainer flow = new(Anchor.TopLeft, Vector2.Zero) { MaxSize = new Vector2(12f, float.PositiveInfinity) };
+        using SimulationHost run = SceneFixtures.Simulate(new Run { Canvas = SceneFixtures.Viewport }, flow);
+        Vector2 size = new(4f, 4f);
+
+        // The fifth cell grows the tracks. The sixth uses the spare room on the second row.
+        for (int index = 0; index < 5; index++)
+        {
+            _ = ContainerTests.Leaf(flow, Anchor.TopLeft, size).Bounds;
+        }
+
+        ColorRect next = ContainerTests.Leaf(flow, Anchor.TopLeft, size);
+        long before = StepMeasurement.Start();
+        Rect bounds = next.Bounds;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(new Rect(8f, 4f, 4f, 4f), bounds);
         Assert.Equal(0L, allocated);
     }
 
