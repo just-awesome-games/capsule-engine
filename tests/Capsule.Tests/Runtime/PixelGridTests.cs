@@ -44,6 +44,28 @@ public sealed class PixelGridTests
         Vector2 far = PixelGrid.Pixels(origin, new Vector2(1000f, 1000f), 3f);
 
         Assert.Equal(new Vector2(984f * 3f, 984f * 3f), far - near);
+
+        // Direct subtraction and rounding can put these edges 257 pixels apart instead of 256.
+        origin = new Vector2(0.4687509536743164f);
+        near = PixelGrid.Pixels(origin, Vector2.One, 1f);
+        far = PixelGrid.Pixels(origin, new Vector2(257f), 1f);
+
+        Assert.Equal(new Vector2(256f), far - near);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f / 65536f)]
+    public void APointAtTheSnapThreshold_DoesNotStepBackAsTheCameraMoves(float drift)
+    {
+        const float Threshold = 40.53125f;
+        for (int frame = 0; frame < 4; frame++)
+        {
+            float corner = ((2 * frame) + 1) / 4096f;
+            float point = corner + Threshold + (frame * drift);
+
+            Assert.Equal(new Vector2(41f), PixelGrid.Pixels(new Vector2(corner), new Vector2(point), 1f));
+        }
     }
 
     // The corner sweeps a whole pixel. Each pair is a whole number of pixels apart, a fraction of a pixel off the

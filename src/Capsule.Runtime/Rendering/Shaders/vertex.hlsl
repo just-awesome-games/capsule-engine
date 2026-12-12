@@ -85,12 +85,13 @@ float2 CapsuleLightUV(float4 position)
     return (position.xy * CapsuleLightPlace.xy) + CapsuleLightPlace.zw;
 }
 
-// The whole surface pixel value lands on, counted from the layer's corner, as the runtime's PixelGrid.Pixels
-// rounds it: value at the grid, less the corner's whole pixels, plus the bias its place within a pixel makes.
+// The surface pixel from the layer's corner, rounded as the runtime's PixelGrid.Pixels rounds it.
 float2 CapsulePixel(float2 value)
 {
     precise float2 offset = (value * CapsuleGrid) - CapsuleOrigin;
-    return floor(offset + CapsuleBias);
+    float2 whole = floor(offset);
+    precise float2 fraction = offset - whole;
+    return whole + floor(fraction + CapsuleBias);
 }
 
 // The edges of a quad at a whole number of quarter turns, in whole pixels from the frame's corner: the low

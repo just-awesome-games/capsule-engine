@@ -12,10 +12,6 @@ internal static class PixelGrid
     // Below what a display can show, above what float error at any plausible world extent reaches.
     private const double MidpointMargin = 1.0 / 32.0;
 
-    // How finely the rounding resolves the camera's place within a pixel. The bias it makes adds exactly to any whole
-    // count under 16384, wider than any surface, and a point within half a step of a rounding edge can round either way.
-    private const double PhaseSteps = 1024.0;
-
     // The whole surface pixels value lands on from corner, the camera's unsnapped corner, at scale surface pixels per
     // world unit, as the vertex stage rounds it, in float. Corner is split into whole pixels and a bias, which
     // Rounding gives. A point on the world's pixel grid then counts exactly, and two such points a whole number of
@@ -23,17 +19,20 @@ internal static class PixelGrid
     internal static Vector2 Pixels(Vector2 corner, Vector2 value, float scale)
     {
         (Vector2 origin, Vector2 bias) = Rounding(corner, scale);
+        Vector2 offset = (value * scale) - origin;
 
-        return Pixels(value, scale, origin, bias);
+        return new Vector2(Pixel(offset.X, bias.X), Pixel(offset.Y, bias.Y));
     }
 
-    // The vertex stage's rounding: value at scale, less origin's whole pixels, plus bias, rounded down.
-    internal static Vector2 Pixels(Vector2 value, float scale, Vector2 origin, Vector2 bias) => new(
-        MathF.Floor(((value.X * scale) - origin.X) + bias.X),
-        MathF.Floor(((value.Y * scale) - origin.Y) + bias.Y));
+    // The bias applies to the fraction so the rounding threshold stays the same across the viewport.
+    private static float Pixel(float offset, float bias)
+    {
+        float whole = MathF.Floor(offset);
+        return whole + MathF.Floor((offset - whole) + bias);
+    }
 
-    // corner at scale as whole pixels, Origin, and what each count adds before rounding down, Bias: a half less the
-    // corner's place within its pixel, in PhaseSteps, and less the midpoint margin. Taken in double.
+    // The corner at scale is split into whole surface pixels and a bias for the fractional offset.
+    // The bias is a half pixel less the midpoint margin and the corner's fraction, taken in double.
     internal static (Vector2 Origin, Vector2 Bias) Rounding(Vector2 corner, float scale)
     {
         (float originX, float biasX) = Rounding(corner.X, scale);
@@ -46,9 +45,7 @@ internal static class PixelGrid
     {
         double pixels = (double)corner * scale;
         double whole = Math.Floor(pixels);
-        double phase = Math.Round((pixels - whole) * PhaseSteps) / PhaseSteps;
-
-        return ((float)whole, (float)(0.5 - MidpointMargin - phase));
+        return ((float)whole, (float)(0.5 - MidpointMargin - (pixels - whole)));
     }
 
     // value on the whole surface pixel nearest it at scale, in world units, where a pixel-perfect frame places the
