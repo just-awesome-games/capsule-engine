@@ -61,6 +61,26 @@ public sealed class CastTraversalTests
         AssertBand(world.GridCellsTested, BandCells(MoverWidth, MoverHeight, 0f), "a map-length flat cast");
     }
 
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(-1f)]
+    public void ShapeCast_VerticallyAcrossASeam_VisitsBothColumnsToTheGridEdge(float direction)
+    {
+        CollisionWorld2D world = CollisionWorkload.World();
+        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid);
+        Vector2 origin = new(TileSize - (MoverWidth / 2f), direction > 0f ? -MoverHeight : Down);
+
+        world.ResetDiagnostics();
+        Assert.True(world.ShapeCast(
+            Shape2D.Box(Vector2.Zero, new Vector2(MoverWidth, MoverHeight)),
+            origin,
+            new Vector2(0f, direction * (Down + MoverHeight)),
+            filter,
+            out _));
+
+        Assert.Equal(2L * TilesHigh, world.GridCellsTested);
+    }
+
     [Fact]
     public void Raycast_AcrossTheMapDiagonal_TestsOnlyTheCellsTheRayCrosses()
     {

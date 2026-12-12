@@ -777,12 +777,20 @@ public sealed partial class CollisionWorld2D
             int maxX = Math.Min(width - 1, CollisionGrid2D.FloorDiv(swept.Max.X, size));
             ReadOnlySpan<CellState2D> states = grid.States;
 
-            // Column by column, and within each only the rows the sweep passes through. That band is
-            // narrower than the bounding rectangle of a long diagonal. ColumnRows keeps the band on the
-            // grid, and an empty cell is passed over without a call.
+            // An axis-aligned sweep crosses the same rows in every column. Only a diagonal
+            // needs the narrower band where its path crosses each column.
+            bool diagonal = translation.X != 0f && translation.Y != 0f;
+            int minY = 0;
+            int maxY = 0;
+            if (!diagonal)
+            {
+                minY = Math.Max(0, CollisionGrid2D.FloorDiv(swept.Min.Y, size));
+                maxY = Math.Min(grid.Height - 1, CollisionGrid2D.FloorDiv(swept.Max.Y, size));
+            }
+
             for (int x = minX; x <= maxX; x++)
             {
-                if (!ColumnRows(start, translation, x, size, grid.Height, out int minY, out int maxY))
+                if (diagonal && !ColumnRows(start, translation, x, size, grid.Height, out minY, out maxY))
                 {
                     continue;
                 }
@@ -804,7 +812,7 @@ public sealed partial class CollisionWorld2D
         accumulator = visitor.Accumulator;
     }
 
-    // The rows one column shares with the swept shape. The sweep is inside the column's slab over a
+    // The rows a diagonal sweep crosses in one column. The sweep is inside the column's slab over a
     // single interval of the translation. Over that interval the shape's Y range is bounded by its
     // position at the two ends, which makes the band exact.
     private static bool ColumnRows(
@@ -821,27 +829,13 @@ public sealed partial class CollisionWorld2D
 
         float low = x * (float)size;
         float high = low + size;
-        float enter = 0f;
-        float exit = 1f;
-
-        if (translation.X == 0f)
+        float first = (low - start.Max.X) / translation.X;
+        float second = (high - start.Min.X) / translation.X;
+        float enter = MathF.Max(0f, MathF.Min(first, second));
+        float exit = MathF.Min(1f, MathF.Max(first, second));
+        if (enter > exit)
         {
-            if (start.Max.X < low || start.Min.X > high)
-            {
-                return false;
-            }
-        }
-        else
-        {
-            float first = (low - start.Max.X) / translation.X;
-            float second = (high - start.Min.X) / translation.X;
-            enter = MathF.Max(0f, MathF.Min(first, second));
-            exit = MathF.Min(1f, MathF.Max(first, second));
-
-            if (enter > exit)
-            {
-                return false;
-            }
+            return false;
         }
 
         bool downwards = translation.Y >= 0f;
