@@ -13,7 +13,7 @@ internal sealed class SceneVisibility
     private readonly List<VisibleOnScreenNotifier2D?> _arrivals = [];
 
     // The frame's visible region, held so notifiers settle against it.
-    private Rect _region;
+    private Camera.VisibilityFrame _frame;
 
     internal SceneVisibility(Scene scene)
     {
@@ -28,7 +28,7 @@ internal sealed class SceneVisibility
     internal void Track(VisibleOnScreenNotifier2D notifier)
     {
         _notifiers.Add(notifier);
-        if (!_scene.Stepping || notifier.Entity!.Held)
+        if (!_scene.Stepping || !notifier.CanSettle)
         {
             _arrivals.Add(notifier);
         }
@@ -53,7 +53,7 @@ internal sealed class SceneVisibility
         }
     }
 
-    internal void Frame(Rect region) => _region = region;
+    internal void Frame(Camera.VisibilityFrame frame) => _frame = frame;
 
     // Notifiers that joined between steps settle against the last frame before any entity steps. Each first step
     // reads that frame as one landing with a step's deferred adds does. A held one waits for the step its entity
@@ -63,10 +63,10 @@ internal sealed class SceneVisibility
     {
         for (int index = 0; index < _arrivals.Count; index++)
         {
-            if (_arrivals[index] is { } notifier && !notifier.Entity!.Held)
+            if (_arrivals[index] is { } notifier && notifier.CanSettle)
             {
                 _arrivals[index] = null;
-                notifier.SettleVisibility(_region);
+                notifier.SettleVisibility(_frame);
             }
         }
 
@@ -82,9 +82,9 @@ internal sealed class SceneVisibility
         {
             while (_notifiers.TryNext(out VisibleOnScreenNotifier2D? notifier))
             {
-                if (!notifier.Entity!.Held)
+                if (notifier.CanSettle)
                 {
-                    notifier.SettleVisibility(_region);
+                    notifier.SettleVisibility(_frame);
                 }
             }
         }

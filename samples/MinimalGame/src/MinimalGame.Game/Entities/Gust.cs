@@ -36,6 +36,7 @@ public sealed class Gust : Entity
         Add(area);
 
         // Streaks born across the whole area outrun the wind they show.
+        const float longestLife = 0.4f;
         float streak = Velocity.Length() * 2f;
         _streaks = new ParticleEmitter(Sprite.White, capacity: 24)
         {
@@ -43,12 +44,20 @@ public sealed class Gust : Entity
             Shape = EmitShape.Rect(Size.X, Size.Y),
             Direction = Velocity,
             Speed = (streak, streak),
-            Lifetime = (0.2f, 0.4f),
+            Lifetime = (0.2f, longestLife),
             Rate = 40f,
-            PrewarmSeconds = 0.4f,
+            PrewarmSeconds = longestLife,
             Color = ColorRgba.FromHex("#ffffff78"),
         };
-        Add(_streaks);
+        // Let the streaks sleep beyond their longest flight while the wind keeps its rhythm.
+        Entity air = new(this);
+        air.Add(_streaks);
+        air.Add(new VisibleOnScreenNotifier2D
+        {
+            Rect = new Rect(Vector2.Zero, Size),
+            Margin = Rect.FromEdges(streak * longestLife),
+            PauseWhenOffScreen = true,
+        });
 
         // Blowing and calm in turn from the scene's first step, or blowing throughout with no calm.
         _blowing = new ValueAnimator<bool>(blowing => _streaks.Emitting = blowing);

@@ -57,18 +57,21 @@ public sealed class RoomTests
         Assert.True(highestFeet < BrickRowBottom, "the second jump never rose past the brick's row");
     }
 
-    // A bolt fired up from under the brick breaks it and bursts there, short of its range.
+    // A bolt fired into a row of bricks breaks only the one it hits and bursts there, short of its range.
     [Fact]
     public void ABoltFiredAtTheBrick_BreaksIt_AndStopsThere()
     {
         using SimulationHost room = RoomFixture.Simulate();
         TileMap map = RoomFixture.TerrainOf(room);
+        map.SetTiles(new TileRegion(1, 8, 3, 1), "brick");
         Vector2 underTheBrick = new(40f, BrickRowBottom + 8f);
         Bolt bolt = room.Scene.Pool<Bolt>().Take().Fire(underTheBrick, -Vector2.UnitY, BoltTuning.Default);
         room.Scene.Add(bolt);
 
         Assert.True(room.RunUntil(() => bolt.SceneOrNull is null, StepBudget), "the bolt never ended");
         Assert.Equal(TileGrid.EmptyTileName, map.TileAt(2, 8).Name);
+        Assert.IsType<Brick>(map.TileAt(1, 8));
+        Assert.IsType<Brick>(map.TileAt(3, 8));
         Assert.True(bolt.Position.Y > BrickRowBottom - 1f, $"the bolt flew on to {bolt.Position.Y}");
     }
     // The ledges are one-way: the same jump that passes up through one from below is stopped by it

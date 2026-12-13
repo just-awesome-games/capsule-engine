@@ -21,9 +21,8 @@ namespace Capsule.Rendering;
 /// </para>
 /// <para>
 /// The rect's corner and size are multiplied by the entity's world scale, and a negative axis mirrors the rect
-/// about the entity's position. <see cref="Margin"/> is in world units and never scales. Rotation in the ancestry
-/// and an <see cref="Entity.ScrollFactor"/> other than one or an <see cref="Entity.ScrollOffset"/> other than zero are
-/// refused while the notifier is present.
+/// about the entity's position. <see cref="Margin"/> is in world units and never scales. The region follows the root's
+/// <see cref="Entity.ScrollFactor"/> and <see cref="Entity.ScrollOffset"/>. Rotation in the ancestry is refused.
 /// </para>
 /// </remarks>
 /// <example>
@@ -100,10 +99,38 @@ public sealed class VisibleOnScreenNotifier2D : Component, ISettleListEntry
     /// </summary>
     public bool IsOnScreen { get; private set; }
 
-    internal override TransformSupport Supports => TransformSupport.Resize;
+    /// <summary>
+    /// Holds this entity and children inheriting its step mode until the rect is on screen, off by default.
+    /// The change takes effect next step and leaves the entity's own <see cref="Entity.StepMode"/> in force.
+    /// </summary>
+    /// <remarks>
+    /// The notifier keeps watching through its own hold. Scene pauses and freezes still follow the step mode.
+    /// Any one such notifier on screen lets the entity step. Drawing and collision continue.
+    /// </remarks>
+    public bool PauseWhenOffScreen { get; init; }
+
+    internal bool CanSettle => !Entity!.Held || (PauseWhenOffScreen && Entity.HeldOffScreen);
+
+    internal override TransformSupport Supports => TransformSupport.Scale;
 
     // Its place among its scene's notifiers.
     int ISettleListEntry.SettleSlot { get; set; }
+
+    internal override void OnAttachedTo(Entity entity)
+    {
+        if (PauseWhenOffScreen)
+        {
+            entity.RefreshScreenHold();
+        }
+    }
+
+    internal override void OnDetachingFrom(Entity entity)
+    {
+        if (PauseWhenOffScreen)
+        {
+            entity.RefreshScreenHold();
+        }
+    }
 
     /// <inheritdoc/>
     protected internal override void OnAddedToScene()
@@ -123,15 +150,23 @@ public sealed class VisibleOnScreenNotifier2D : Component, ISettleListEntry
         if (IsOnScreen)
         {
             IsOnScreen = false;
+            if (PauseWhenOffScreen)
+            {
+                Entity?.RefreshScreenHold();
+            }
+
             Raise(ScreenExited);
         }
     }
 
     // A partial overlap counts as on screen, matching how the renderer shows a partly framed sprite. The open
     // overlap test also takes an axis with no extent as a line strictly inside the region.
-    internal void SettleVisibility(in Rect region)
+    internal void SettleVisibility(in Camera.VisibilityFrame frame)
     {
-        bool onScreen = !region.IsEmpty && region.Grown(_margin).Intersects(WorldRect(Entity!.World));
+        Entity owner = Entity!;
+        bool onScreen = frame.HasArea && (owner.Scrolled
+            ? frame.ForLayer(owner.ScrollFactor, owner.ScrollOffset)
+            : frame.Region).Grown(_margin).Intersects(WorldRect(owner.World));
 
         if (onScreen == IsOnScreen)
         {
@@ -139,6 +174,11 @@ public sealed class VisibleOnScreenNotifier2D : Component, ISettleListEntry
         }
 
         IsOnScreen = onScreen;
+        if (PauseWhenOffScreen)
+        {
+            owner.RefreshScreenHold();
+        }
+
         Raise(onScreen ? ScreenEntered : ScreenExited);
     }
 

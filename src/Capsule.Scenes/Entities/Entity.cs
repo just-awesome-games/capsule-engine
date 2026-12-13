@@ -445,14 +445,13 @@ public partial class Entity
     /// world speed, zero is fixed to the screen, below one is further away and above one is nearer.
     /// </summary>
     /// <remarks>
-    /// The root's factor applies to its whole subtree. The factor affects drawing only. Position,
+    /// The root's factor applies to its whole subtree. The factor moves the drawing and its screen notifiers. Position,
     /// colliders and bounds stay in authored space. The camera's <see cref="Camera.ScrollCenter"/>
     /// anchors every layer.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Non-one factors are forbidden on children, screen-layer entities, and subtrees holding a component
-    /// that answers at the authored position: a collider, a body, a <see cref="Tiles.TileMapCollider2D"/>
-    /// or a <see cref="Rendering.VisibleOnScreenNotifier2D"/>.
+    /// that answers at the authored position: a collider, a body or a <see cref="Tiles.TileMapCollider2D"/>.
     /// </exception>
     public Vector2 ScrollFactor
     {
@@ -472,10 +471,9 @@ public partial class Entity
 
             if (value != _scrollFactor)
             {
-                WakeTree();
+                _scrollFactor = value;
+                ScrollTree(HasScroll);
             }
-
-            _scrollFactor = value;
         }
     }
 
@@ -484,7 +482,7 @@ public partial class Entity
     /// defaulting to zero.
     /// </summary>
     /// <remarks>
-    /// The offset affects drawing only. Position, colliders and bounds stay in authored space. A positive
+    /// The offset moves the drawing and its screen notifiers. Position, colliders and bounds stay in authored space. A positive
     /// offset moves the drawing as the same change of <see cref="Position"/> would, and a write cuts to the
     /// new place without interpolating. Move an ordinary root by its <see cref="Position"/>. The offset is for
     /// a root that cannot move, such as a <see cref="Tiles.TileMap"/>.
@@ -516,15 +514,16 @@ public partial class Entity
 
             if (value != _scrollOffset)
             {
-                WakeTree();
+                _scrollOffset = value;
+                ScrollTree(HasScroll);
             }
-
-            _scrollOffset = value;
         }
     }
 
     // Whether the subtree draws apart from its authored place, by its root's scroll factor or offset.
-    internal bool Scrolled => _root._scrollFactor != Vector2.One || _root._scrollOffset != Vector2.Zero;
+    internal bool Scrolled => Marked(StepMarks.Scrolled);
+
+    private bool HasScroll => _scrollFactor != Vector2.One || _scrollOffset != Vector2.Zero;
 
     /// <summary>The scene holding this entity, or the one it is leaving while its removal hooks run.</summary>
     /// <exception cref="InvalidOperationException">The entity is in no scene and is not running its removal hooks.</exception>
@@ -665,8 +664,10 @@ public partial class Entity
         }
     }
 
-    private void WakeTree()
+    // A notifier reads this bit each step without following the root or comparing both vectors.
+    private void ScrollTree(bool scrolled)
     {
+        Mark(StepMarks.Scrolled, scrolled);
         if (_holdsRest)
         {
             WakeRenderers();
@@ -674,7 +675,7 @@ public partial class Entity
 
         foreach (Entity child in Children)
         {
-            child.WakeTree();
+            child.ScrollTree(scrolled);
         }
     }
 
@@ -1111,6 +1112,9 @@ public partial class Entity
         Collected = 512,
 
         RemovalQueued = 1024,
+        OffScreen = 2048,
+        HeldOffScreen = 4096,
+        Scrolled = 8192,
     }
 
     [Flags]

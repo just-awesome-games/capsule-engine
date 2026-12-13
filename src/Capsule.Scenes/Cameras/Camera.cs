@@ -139,7 +139,20 @@ public partial class Camera
     /// it is the rect the host draws at the settled centre, less a shake that does not move it, and a
     /// step handed no output resolves the declared span.
     /// </remarks>
-    public Rect VisibleRegion { get; private set; }
+    public Rect VisibleRegion => Visibility.Region;
+
+    internal VisibilityFrame Visibility { get; private set; }
+
+    /// <summary>
+    /// The settled <see cref="VisibleRegion"/> in a layer's world units, accounting for its scroll factor
+    /// and offset. It is empty until the first frame settles.
+    /// </summary>
+    public Rect GetVisibleRegion(Vector2 scrollFactor, Vector2 scrollOffset = default)
+    {
+        Guard.Finite(scrollFactor, nameof(scrollFactor));
+        Guard.Finite(scrollOffset, nameof(scrollOffset));
+        return Visibility.ForLayer(scrollFactor, scrollOffset);
+    }
 
     /// <summary>
     /// The entity positional sound is heard from, or null, the default, to hear it from the centre of
@@ -210,7 +223,7 @@ public partial class Camera
         internal set
         {
             _scene = value;
-            VisibleRegion = default;
+            Visibility = default;
             _canvasMap = null;
             _settled = false;
         }
@@ -249,7 +262,7 @@ public partial class Camera
         Guard.Finite(scrollFactor, nameof(scrollFactor));
         CanvasMap map = CurrentCanvasMap();
 
-        return map.Origin + (canvasPoint * map.Scale) + LayerShift(map, scrollFactor);
+        return map.Origin + (canvasPoint * map.Scale) + LayerShift(map.Parallax, scrollFactor);
     }
 
     /// <summary>The position in canvas pixels at which <paramref name="worldPoint"/> is drawn.</summary>
@@ -274,7 +287,7 @@ public partial class Camera
         Guard.Finite(scrollFactor, nameof(scrollFactor));
         CanvasMap map = CurrentCanvasMap();
 
-        return (worldPoint - LayerShift(map, scrollFactor) - map.Origin) / map.Scale;
+        return (worldPoint - LayerShift(map.Parallax, scrollFactor) - map.Origin) / map.Scale;
     }
 
     /// <summary>
@@ -424,13 +437,16 @@ public partial class Camera
         }
 
         _settled = true;
-        (VisibleRegion, _canvasMap) = Frame(layout, shaken: true);
+        (Rect region, CanvasMap map) = Frame(layout, shaken: true);
+        _canvasMap = map;
 
         // The canvas map stays the drawn picture's. A pointer lands where the player sees it.
         if (!ShakeMovesVisibleRegion && ShakeOffset != Vector2.Zero)
         {
-            VisibleRegion = Frame(layout, shaken: false).Region;
+            (region, map) = Frame(layout, shaken: false);
         }
+
+        Visibility = new VisibilityFrame(region, map.Parallax);
     }
 
     private CanvasMap CurrentCanvasMap() => _canvasMap ?? Frame(null, shaken: true).Map;
@@ -438,8 +454,16 @@ public partial class Camera
     // A layer at factor f is drawn as if the camera's centre sat at C + (c - C) * f, where C is the
     // resolved ScrollCenter and c the placed region's centre. A canvas point lands (C - c) * (1 - f)
     // away from its world point on that layer.
-    private static Vector2 LayerShift(in CanvasMap map, Vector2 scrollFactor) =>
-        map.Parallax * (Vector2.One - scrollFactor);
+    private static Vector2 LayerShift(Vector2 parallax, Vector2 scrollFactor) =>
+        parallax * (Vector2.One - scrollFactor);
+
+    internal readonly record struct VisibilityFrame(Rect Region, Vector2 Parallax)
+    {
+        internal bool HasArea { get; } = !Region.IsEmpty;
+
+        internal Rect ForLayer(Vector2 factor, Vector2 offset) =>
+            HasArea ? Region.Translated(LayerShift(Parallax, factor) - offset) : Region;
+    }
 
     // The region and canvas map of the frame the host draws through its layout. The region is the camera
     // placed at the layout's quantised span. With no layout the region is the declared span, and the

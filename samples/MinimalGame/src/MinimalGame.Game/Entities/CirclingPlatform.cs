@@ -35,6 +35,6 @@ public sealed class CirclingPlatform : Entity
     {
         float angle = MathF.Tau * tick / TurnTicks;
 
-        return _centre + (Radius * new Vector2(DeterministicMath.Cos(angle), DeterministicMath.Sin(angle))) - (Size / 2f);
+        return _centre + (Radius * DeterministicMath.FromAngle(angle)) - (Size / 2f);
     }
 }

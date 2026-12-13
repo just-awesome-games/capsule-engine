@@ -300,6 +300,7 @@ public partial class Entity
             if (previous)
             {
                 entity._root = entity._parent?._root ?? entity;
+                entity.Mark(StepMarks.Scrolled, entity._parent?.Scrolled ?? entity.HasScroll);
                 entity.Laid = entity.OnScreen || entity._parent is { Laid: true };
                 entity._appearanceStale = true;
                 entity.ClipFresh = false;

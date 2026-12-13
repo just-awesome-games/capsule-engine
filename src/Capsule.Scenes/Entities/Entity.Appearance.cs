@@ -1,3 +1,4 @@
+using System.Numerics;
 using Capsule.Rendering;
 using Capsule.UI;
 
@@ -152,6 +153,36 @@ public partial class Entity
     /// </code>
     /// </example>
     public Material? Material { get; set; }
+
+    /// <summary>Returns the smallest rect covering the renderer bounds of this entity and all its descendants.</summary>
+    /// <remarks>
+    /// Includes hidden renderers and skips empty <see cref="Renderer.Bounds"/>. The result is in world units
+    /// before camera scroll under a world root, or canvas pixels with anchors resolved under a screen root.
+    /// An empty result is positioned at this entity's origin in the same space.
+    /// </remarks>
+    public Rect GetRenderBounds()
+    {
+        Rect bounds = default;
+        Include(this, ref bounds);
+
+        return bounds.IsEmpty ? new Rect(WorldPosition + SpaceOrigin, Vector2.Zero) : bounds;
+
+        static void Include(Entity entity, ref Rect bounds)
+        {
+            foreach (Component component in entity.Components)
+            {
+                if (component is Renderer renderer && renderer.Bounds is { IsEmpty: false } drawn)
+                {
+                    bounds = bounds.IsEmpty ? drawn : Rect.Union(bounds, drawn);
+                }
+            }
+
+            foreach (Entity child in entity.Children)
+            {
+                Include(child, ref bounds);
+            }
+        }
+    }
 
     // Whether this entity and every ancestor is visible. Focus reads this and not the tint. A faded
     // item can still hold the focus.

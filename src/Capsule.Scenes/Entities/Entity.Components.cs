@@ -24,7 +24,7 @@ public partial class Entity
     /// <typeparam name="T">The component's type, which the call site keeps.</typeparam>
     /// <exception cref="InvalidOperationException">
     /// The component is already attached to an entity, or this entity refuses it. An entity refuses a
-    /// component past its 65,535th, a second <see cref="Physics.KinematicBody2D"/>, a collider, body, tile-map collider or notifier
+    /// component past its 65,535th, a second <see cref="Physics.KinematicBody2D"/>, a collider, body or tile-map collider
     /// when its <see cref="ScrollFactor"/> is not one, its <see cref="ScrollOffset"/> is not zero, or anything in its ancestry is scaled, and a
     /// component that cannot rotate when anything in its ancestry is rotated. Only a
     /// <see cref="Tiles.TileMap"/> whose palette names a layer takes one

@@ -822,7 +822,7 @@ public partial class Scene
 
         // The frame's visible region is final. Notifiers settle against it after deferred adds land.
         Camera.Settle(context, _cameraHeldThisStep);
-        Visibility.Frame(Camera.VisibleRegion);
+        Visibility.Frame(Camera.Visibility);
     }
 
     // Draw the scene, camera, and entities in step order after the step settles and deferred adds land.

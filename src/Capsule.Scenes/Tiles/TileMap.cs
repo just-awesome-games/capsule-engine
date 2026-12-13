@@ -232,6 +232,87 @@ public class TileMap : Entity
         return new Vector2((x * (float)TileSize) + half, (y * (float)TileSize) + half);
     }
 
+    /// <summary>Returns the cells of a world rectangle whose edges lie on the map's cell boundaries.</summary>
+    public TileRegion Region(Rect bounds)
+    {
+        int left = AlignedCell(bounds.Left, Width);
+        int top = AlignedCell(bounds.Top, Height);
+        int right = AlignedCell(bounds.Right, Width);
+        int bottom = AlignedCell(bounds.Bottom, Height);
+        if (right < left || bottom < top)
+        {
+            throw new ArgumentException("The bounds have reversed edges. Give a rectangle with a nonnegative size.", nameof(bounds));
+        }
+
+        return new TileRegion(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>Returns the rectangle a region covers in world units.</summary>
+    public Rect BoundsOf(TileRegion region)
+    {
+        RequireOnGrid(region, nameof(region));
+
+        return Rect.FromEdges(region.X * (float)TileSize, region.Y * (float)TileSize,
+            region.Right * (float)TileSize, region.Bottom * (float)TileSize);
+    }
+
+    /// <summary>Paints every cell of the region with one tile and transform.</summary>
+    /// <remarks>Each edit has the same collision and neighbour-rule effects as <see cref="SetTile"/>.</remarks>
+    public void SetTiles(TileRegion region, string name, TileTransform transform = TileTransform.None)
+    {
+        RequireOnGrid(region, nameof(region));
+        ValidatePaint(name, transform);
+        int palette = PaintIndex(name, transform);
+        foreach ((int x, int y) in region)
+        {
+            Paint(x, y, palette, transform);
+        }
+    }
+
+    /// <summary>Clears every cell of the region.</summary>
+    public void ClearTiles(TileRegion region) => SetTiles(region, TileGrid.EmptyTileName);
+
+    /// <summary>Copies a region's tile names and transforms to the destination starting at <paramref name="x"/> and <paramref name="y"/>.</summary>
+    /// <remarks>The destination palette must contain every copied name. Rule tiles use the destination's neighbours. Regions in the same map may overlap.</remarks>
+    public void CopyTiles(TileMap source, TileRegion region, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        source.RequireOnGrid(region, nameof(region));
+        ArgumentOutOfRangeException.ThrowIfNegative(x);
+        ArgumentOutOfRangeException.ThrowIfNegative(y);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(x, Width - region.Width);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(y, Height - region.Height);
+
+        if (region.Width == 0 || region.Height == 0 || (source == this && x == region.X && y == region.Y))
+        {
+            return;
+        }
+
+        foreach ((int sx, int sy) in region)
+        {
+            int sourceValue = source._cells.ValueAt(sx, sy);
+            var transform = (TileTransform)source._cells.VariantAt(sx, sy);
+            _ = PaintIndex(source._grid.Slots[sourceValue].Name, transform);
+        }
+
+        // Traverse away from the destination to preserve source data when the two ranges overlap.
+        bool bottomFirst = source == this && y > region.Y;
+        bool rightFirst = source == this && y == region.Y && x > region.X;
+        for (int row = 0; row < region.Height; row++)
+        {
+            int dy = bottomFirst ? region.Height - 1 - row : row;
+            for (int column = 0; column < region.Width; column++)
+            {
+                int dx = rightFirst ? region.Width - 1 - column : column;
+                int sx = region.X + dx;
+                int sy = region.Y + dy;
+                string name = source._grid.Slots[source._cells.ValueAt(sx, sy)].Name;
+                var transform = (TileTransform)source._cells.VariantAt(sx, sy);
+                Paint(x + dx, y + dy, PaletteIndexOf(name), transform);
+            }
+        }
+    }
+
     /// <summary>
     /// Clears the tile at a tile coordinate to <see cref="TileGrid.EmptyTileName"/> with
     /// <see cref="TileTransform.None"/>.
@@ -265,6 +346,43 @@ public class TileMap : Entity
     /// </example>
     public void SetTile(int x, int y, string name, TileTransform transform = TileTransform.None)
     {
+        ValidatePaint(name, transform);
+        _cells.RequireOnGrid(x, y);
+        Paint(x, y, PaintIndex(name, transform), transform);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void CollectAssets(AssetCollection assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+
+        if (_grid.Texture is { } texture && texture != default)
+        {
+            assets.Add(texture);
+        }
+    }
+
+    private int AlignedCell(float edge, int limit)
+    {
+        double cell = (double)edge / TileSize;
+        if (!double.IsFinite(cell) || cell < 0d || cell > limit || cell != Math.Truncate(cell))
+        {
+            throw new ArgumentException("The bounds must lie on cell edges within the map. Align the rectangle to the grid.", "bounds");
+        }
+
+        return (int)cell;
+    }
+
+    private void RequireOnGrid(TileRegion region, string parameterName)
+    {
+        if (region.X < 0 || region.Y < 0 || region.Right > Width || region.Bottom > Height)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, region, "The region must fit within the map. Check its position and size.");
+        }
+    }
+
+    private static void ValidatePaint(string name, TileTransform transform)
+    {
         ArgumentNullException.ThrowIfNull(name);
         if (!TileTransforms.IsDefined(transform))
         {
@@ -273,9 +391,21 @@ public class TileMap : Entity
                 transform,
                 $"transform is {(byte)transform}. Use a TileTransform in 0..{TileTransforms.Count - 1}.");
         }
+    }
 
-        _cells.RequireOnGrid(x, y);
+    private int PaintIndex(string name, TileTransform transform)
+    {
         int palette = PaletteIndexOf(name);
+        if (_grid.Slots[palette].Rules is not null && transform != TileTransform.None)
+        {
+            throw new ArgumentException($"\"{name}\" is a rule tile, which picks its own look. Paint it without a transform.", nameof(transform));
+        }
+
+        return palette;
+    }
+
+    private void Paint(int x, int y, int palette, TileTransform transform)
+    {
         if (_grid.Rules is not { } rules)
         {
             if (Write(x, y, palette, (int)transform))
@@ -288,11 +418,6 @@ public class TileMap : Entity
 
         int before = _cells.ValueAt(x, y);
         int value = rules.Pick(_cells, x, y, palette);
-        if (value != palette && transform != TileTransform.None)
-        {
-            throw new ArgumentException($"\"{name}\" is a rule tile, which picks its own look. Paint it without a transform.", nameof(transform));
-        }
-
         if (!Write(x, y, value, (int)transform))
         {
             return;
@@ -318,17 +443,6 @@ public class TileMap : Entity
             {
                 Write(nx, ny, rules.Pick(_cells, nx, ny, held), 0);
             }
-        }
-    }
-
-    /// <inheritdoc/>
-    protected internal override void CollectAssets(AssetCollection assets)
-    {
-        ArgumentNullException.ThrowIfNull(assets);
-
-        if (_grid.Texture is { } texture && texture != default)
-        {
-            assets.Add(texture);
         }
     }
 

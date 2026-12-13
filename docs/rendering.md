@@ -165,8 +165,8 @@ place. The entity draws as if by a camera centred at
 factor answers before the offset, and the caller subtracts it.
 
 A document may author either instead, as `scrollFactor` and `scrollOffset` on an entry. Both are for a root
-on the world layer. A component that answers at the authored position, such as a collider or a
-`VisibleOnScreenNotifier2D`, refuses a factor other than one and an offset other than zero.
+on the world layer. Colliders require a factor of one and a zero offset. Screen notifiers follow
+the layer's view, which `Camera.GetVisibleRegion` gives in the layer's coordinates.
 
 ## Particles
 
@@ -272,3 +272,6 @@ emits its own per-glyph sprites. A label given a text key shows it in the run's 
 A `VisibleOnScreenNotifier2D` reports when a rect on its entity meets the camera's `VisibleRegion`. Its
 rect follows scale up the ancestry as a `BoxCollider2D` does. An entity with a scale of `(-1, 1)` mirrors
 its sprite, its box and its notifier together.
+
+Set `PauseWhenOffScreen` on the notifier to step the entity only near the view. Give the rect a
+`Margin` to wake it before it shows. Children with their own step mode keep following that mode.

@@ -157,6 +157,42 @@ public static class DeterministicMath
         return new Vector2((float)(current.X + (gapX * scale)), (float)(current.Y + (gapY * scale)));
     }
 
+    /// <summary>
+    /// The shortest signed turn in radians from <paramref name="from"/> to <paramref name="to"/>, in [-pi, pi].
+    /// Half-turn ties subtract the nearest even number of whole turns from the difference.
+    /// </summary>
+    public static float AngleDifference(float from, float to)
+    {
+        float difference = to - from;
+        if (float.IsFinite(difference))
+        {
+            return MathF.IEEERemainder(difference, MathF.Tau);
+        }
+
+        return float.IsFinite(from) && float.IsFinite(to)
+            ? (float)Math.IEEERemainder((double)to - from, MathF.Tau)
+            : float.NaN;
+    }
+
+    /// <summary>
+    /// Turns <paramref name="current"/> toward <paramref name="target"/> by at most <paramref name="maxDelta"/>
+    /// radians along the shortest arc. The result stays on the same continuous arc through zero or any full turn.
+    /// </summary>
+    public static float RotateToward(float current, float target, float maxDelta)
+    {
+        if (!float.IsFinite(maxDelta) || maxDelta < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxDelta), maxDelta, "Maximum turn must be finite and at least zero.");
+        }
+
+        float turn = AngleDifference(current, target);
+        return float.IsNaN(turn) ? turn : current + MathF.CopySign(MathF.Min(MathF.Abs(turn), maxDelta), turn);
+    }
+
+    /// <summary>The unit direction at <paramref name="radians"/> clockwise from positive X in Y-down space.</summary>
+    /// <param name="radians">The angle in radians, with the accuracy and range of <see cref="Sin"/> and <see cref="Cos"/>.</param>
+    public static Vector2 FromAngle(float radians) => new(Cos(radians), Sin(radians));
+
     /// <summary>The sine of <paramref name="radians"/>, within 6e-8 of the true sine in absolute terms.</summary>
     /// <param name="radians">The angle in radians. Accurate to a magnitude of 2^24.</param>
     public static float Sin(float radians) =>

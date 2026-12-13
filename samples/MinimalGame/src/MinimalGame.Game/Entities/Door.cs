@@ -31,9 +31,9 @@ public sealed class Door : Entity
         ZIndex = -5;
         Add(new SpriteRenderer(Arch));
 
-        // Centred over the arch and sized to the name in any language. It stands in the world and scrolls with
-        // the door on every frame.
-        BoxContainer plate = new(Axis.Horizontal, Anchor.Bottom, new Vector2(Arch.Bounds.Size.X / 2f, -2f))
+        // Centre the plate over the arch before adding the other visuals to the door.
+        Rect arch = GetRenderBounds().Translated(-WorldPosition);
+        BoxContainer plate = new(Axis.Horizontal, Anchor.Bottom, new Vector2(arch.Center.X, arch.Top - 2f))
         {
             Parent = this,
             Padding = new Insets(3f, 1f, 3f, 1f),

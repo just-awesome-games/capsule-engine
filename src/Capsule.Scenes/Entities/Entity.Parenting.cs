@@ -133,7 +133,7 @@ public partial class Entity
         }
 
         // The entity's own settings, not its current root's: a child of a scrolled root may move to another parent.
-        if (_scrollFactor != Vector2.One || _scrollOffset != Vector2.Zero)
+        if (HasScroll)
         {
             throw new InvalidOperationException(
                 $"A {GetType().Name} carrying a scroll factor or offset cannot be placed by a parent. Set the scroll factor and offset on the root instead.");

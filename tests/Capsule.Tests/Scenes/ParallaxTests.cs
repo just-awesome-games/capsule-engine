@@ -253,8 +253,7 @@ public sealed class ParallaxTests
         Assert.Equal(Vector2.One, drifter.ScrollFactor);
     }
 
-    // An entity draws where it collides and watches the screen from where it is: each refuses a factor or an
-    // offset, from either side of the attach.
+    // A collider refuses a factor or an offset from either side of the attach.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -266,16 +265,11 @@ public sealed class ParallaxTests
         Assert.Throws<InvalidOperationException>(() => scrolled.Add(box));
         Assert.Null(box.Entity);
         Assert.Throws<InvalidOperationException>(() => scrolled.Add(new KinematicBody2D(box)));
-        Assert.Throws<InvalidOperationException>(() => scrolled.Add(new VisibleOnScreenNotifier2D()));
         Assert.Empty(scrolled.Components.ToArray());
 
         SceneFixtures.Body body = new(Vector2.Zero);
         Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(body, byOffset));
         Assert.Equal((Vector2.One, Vector2.Zero), (body.ScrollFactor, body.ScrollOffset));
-
-        SceneFixtures.Drifter watching = new(Vector2.Zero);
-        watching.Add(new VisibleOnScreenNotifier2D());
-        Assert.Throws<InvalidOperationException>(() => SceneFixtures.Scroll(watching, byOffset));
 
         // A factor of one and no offset are the world, which every component is at home in.
         body.ScrollFactor = Vector2.One;

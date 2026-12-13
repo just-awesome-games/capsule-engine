@@ -36,16 +36,49 @@ public partial class Entity
     // screen settles. It still draws, collides and runs its structural hooks.
     internal bool Held { get; private set; }
 
+    // A notifier may wake its own entity, but never bypass a pause, a freeze or a held parent.
+    internal bool HeldOffScreen => Marked(StepMarks.HeldOffScreen);
+
+    // Reconsider the watched rects only when one enters, exits, attaches or detaches.
+    internal void RefreshScreenHold()
+    {
+        bool offScreen = false;
+        foreach (Component component in Components)
+        {
+            if (component is Rendering.VisibleOnScreenNotifier2D { PauseWhenOffScreen: true } watch)
+            {
+                offScreen = !watch.IsOnScreen;
+                if (!offScreen)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (offScreen != Marked(StepMarks.OffScreen))
+        {
+            Mark(StepMarks.OffScreen, offScreen);
+            SceneOrNull?.InvalidateHolds();
+        }
+    }
+
     // A parent precedes its children in the scene's list and attaches before them. An inherited mode
     // is one read of the parent's resolved mode.
     internal void ResolveHold(bool paused, bool frozen)
     {
         _resolvedStepMode = ModeUnderParent;
         Held = _resolvedStepMode.Holds(paused, frozen);
+        bool sleep = !Held && Marked(StepMarks.OffScreen);
+        Mark(StepMarks.HeldOffScreen, sleep);
+        if (sleep)
+        {
+            _resolvedStepMode = StepMode.Never;
+            Held = true;
+        }
     }
 
     // Whether the mode the entity resolves to under its parent now differs from the one it resolved.
-    internal bool HoldMoved => ModeUnderParent != _resolvedStepMode;
+    internal bool HoldMoved => HeldOffScreen || ModeUnderParent != _resolvedStepMode;
 
     private StepMode ModeUnderParent =>
         StepMode == StepMode.Inherit ? _parent?._resolvedStepMode ?? StepMode.Pausable : StepMode;
