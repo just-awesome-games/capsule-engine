@@ -1,4 +1,4 @@
-![Capsule, a hero stepping out of a glowing capsule as a game world materializes around it](https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/docs/assets/capsule-hero.png)
+![Capsule Engine emblem with a gold crystal suspended inside a violet housing](https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/docs/assets/capsule-hero.png)
 
 # Capsule Engine
 

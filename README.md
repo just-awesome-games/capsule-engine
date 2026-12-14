@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/capsule-hero.png" alt="Capsule, a hero stepping out of a glowing capsule as a game world materializes around it" width="720">
+  <img src="docs/assets/capsule-hero.png" alt="Capsule Engine emblem with a gold crystal suspended inside a violet housing" width="720">
 </p>
 
 <h1 align="center">Capsule Engine</h1>
