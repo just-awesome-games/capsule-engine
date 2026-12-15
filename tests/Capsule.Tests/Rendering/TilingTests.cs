@@ -90,7 +90,7 @@ public sealed class TilingTests
         FrameView view = new();
         SpriteIntent mirrored = At(new Vector2(3, 5)) with { FlipX = true, Sprite = Frame with { Pivot = new Vector2(16, 0) } };
 
-        view.Add(mirrored, new Vector2(12, 0), new Vector2(6, float.PositiveInfinity), fromEnd: true);
+        view.Add(mirrored, new Vector2(12, 0), new Vector2(6, float.PositiveInfinity), FillFrom.End);
 
         SpriteIntent copy = Assert.Single(view.Sprites.ToArray());
         Assert.True(copy.FlipX);
@@ -201,8 +201,8 @@ public sealed class TilingTests
         FrameView flatView = new();
         FrameView turnedView = new();
 
-        flatView.Add(flat, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), fromEnd: true);
-        turnedView.Add(turned, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), fromEnd: true);
+        flatView.Add(flat, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), FillFrom.End);
+        turnedView.Add(turned, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), FillFrom.End);
 
         SpriteIntent[] expected = flatView.Sprites.ToArray();
         SpriteIntent[] copies = turnedView.Sprites.ToArray();

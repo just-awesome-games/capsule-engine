@@ -647,16 +647,16 @@ public sealed class FrameView
             return;
         }
 
-        AddTiled(in sprite, tiling, space, WholeRun, fromEnd: false);
+        AddTiled(in sprite, tiling, space, WholeRun, FillFrom.Start);
     }
 
     // The share of a run that keeps all of it, on both axes.
     internal static readonly Vector2 WholeRun = new(float.PositiveInfinity);
 
-    // Adds a run that keeps only kept of itself on each axis, rounded once to whole texels, from its drawn far end
-    // when fromEnd is set and from its start otherwise. A share kept from the end cuts into the run's first copy as
-    // the extent cuts into its last. A share shorter than its axis's run needs a finite axis.
-    internal void Add(in SpriteIntent sprite, Vector2 tiling, Vector2 kept, bool fromEnd)
+    // Adds a run that keeps only kept of itself on each axis, rounded once to whole texels, placed in the run as drawn
+    // by from. A share not kept from the start cuts into the run's first copy as the extent cuts into its last. A
+    // share shorter than its axis's run needs a finite axis.
+    internal void Add(in SpriteIntent sprite, Vector2 tiling, Vector2 kept, FillFrom from)
     {
         if (tiling == Vector2.Zero)
         {
@@ -664,10 +664,10 @@ public sealed class FrameView
             return;
         }
 
-        AddTiled(in sprite, tiling, Space, kept, fromEnd);
+        AddTiled(in sprite, tiling, Space, kept, from);
     }
 
-    private void AddTiled(in SpriteIntent sprite, Vector2 tiling, RenderSpace space, Vector2 kept, bool fromEnd)
+    private void AddTiled(in SpriteIntent sprite, Vector2 tiling, RenderSpace space, Vector2 kept, FillFrom from)
     {
         // Negated comparisons refuse a NaN extent along with the negative ones.
         if (!(tiling.X >= 0f) || !(tiling.Y >= 0f) || !sprite.TryGetSweptBounds(out Rect swept))
@@ -681,33 +681,33 @@ public sealed class FrameView
         Route route = RouteOf(space);
         if (sprite.PreviousRotation != 0f || sprite.Rotation != 0f)
         {
-            AddTurnedTiled(in sprite, tiling, route, kept, fromEnd);
+            AddTurnedTiled(in sprite, tiling, route, kept, from);
             return;
         }
 
         bool culls = route.Culls;
         Rect against = route.Bounds;
         TextureRegion region = sprite.Sprite.Region;
-        TileRange columns = TileRange.ForAxis(tiling.X, sprite.Size.X, swept.Left, swept.Right, culls, against.Left, against.Right, kept.X, fromEnd, region.Width);
-        TileRange rows = TileRange.ForAxis(tiling.Y, sprite.Size.Y, swept.Top, swept.Bottom, culls, against.Top, against.Bottom, kept.Y, fromEnd, region.Height);
+        TileRange columns = TileRange.ForAxis(tiling.X, sprite.Size.X, swept.Left, swept.Right, culls, against.Left, against.Right, kept.X, from, region.Width);
+        TileRange rows = TileRange.ForAxis(tiling.Y, sprite.Size.Y, swept.Top, swept.Bottom, culls, against.Top, against.Bottom, kept.Y, from, region.Height);
         EmitTiled(in sprite, route, space, (columns, rows), turned: false);
     }
 
     // Tiles a turned sprite in its own frame, with the pivot at the origin, and turns the run about the pivot.
     // Every copy shares the sprite's positions and rotations and carries its own pivot. The run then turns as one
     // rigid piece at every point of the step. The copies are culled together, in the frame's own axes.
-    private void AddTurnedTiled(in SpriteIntent sprite, Vector2 tiling, Route route, Vector2 kept, bool fromEnd)
+    private void AddTurnedTiled(in SpriteIntent sprite, Vector2 tiling, Route route, Vector2 kept, FillFrom from)
     {
         if (!route.Culls)
         {
-            EmitTurned(in sprite, route, TurnedRanges(in sprite, tiling, kept, fromEnd, culls: false, default));
+            EmitTurned(in sprite, route, TurnedRanges(in sprite, tiling, kept, from, culls: false, default));
             return;
         }
 
         Transform2D start = new(sprite.PreviousPosition, sprite.PreviousRotation, Vector2.One);
         Transform2D end = new(sprite.Position, sprite.Rotation, Vector2.One);
         float turn = MathF.Abs(StepInterpolation.Interpolate(sprite.PreviousRotation, sprite.Rotation, 1f) - sprite.PreviousRotation);
-        (TileRange Columns, TileRange Rows) swept = TurnedRanges(in sprite, tiling, kept, fromEnd, culls: true, LocalCullBox(route.Bounds, start, end, turn));
+        (TileRange Columns, TileRange Rows) swept = TurnedRanges(in sprite, tiling, kept, from, culls: true, LocalCullBox(route.Bounds, start, end, turn));
         if (!swept.Columns.Truncated && !swept.Rows.Truncated)
         {
             EmitTurned(in sprite, route, swept);
@@ -717,25 +717,25 @@ public sealed class FrameView
         // A fast turn seen from far along the run can sweep more copies than the cap holds, and the cap keeps
         // the low ones whether seen or not. The copies seen at either end of the step are kept instead, and a
         // frame between the ends may miss some.
-        (TileRange Columns, TileRange Rows) atStart = TurnedRanges(in sprite, tiling, kept, fromEnd, culls: true, LocalCullBox(route.Bounds, start, start, 0f));
+        (TileRange Columns, TileRange Rows) atStart = TurnedRanges(in sprite, tiling, kept, from, culls: true, LocalCullBox(route.Bounds, start, start, 0f));
         EmitTurned(in sprite, route, atStart);
-        EmitTurned(in sprite, route, TurnedRanges(in sprite, tiling, kept, fromEnd, culls: true, LocalCullBox(route.Bounds, end, end, 0f)), skip: atStart);
+        EmitTurned(in sprite, route, TurnedRanges(in sprite, tiling, kept, from, culls: true, LocalCullBox(route.Bounds, end, end, 0f)), skip: atStart);
     }
 
-    private static (TileRange Columns, TileRange Rows) TurnedRanges(in SpriteIntent sprite, Vector2 tiling, Vector2 kept, bool fromEnd, bool culls, Rect cull)
+    private static (TileRange Columns, TileRange Rows) TurnedRanges(in SpriteIntent sprite, Vector2 tiling, Vector2 kept, FillFrom from, bool culls, Rect cull)
     {
         Vector2 size = sprite.Size;
         Vector2 corner = sprite.DrawOrigin * new Vector2(size.X / sprite.Sprite.Region.Width, size.Y / sprite.Sprite.Region.Height);
 
         return (
-            Axis(tiling.X, size.X, -corner.X, kept.X, fromEnd, sprite.Sprite.Region.Width, culls, cull.Left, cull.Right),
-            Axis(tiling.Y, size.Y, -corner.Y, kept.Y, fromEnd, sprite.Sprite.Region.Height, culls, cull.Top, cull.Bottom));
+            Axis(tiling.X, size.X, -corner.X, kept.X, from, sprite.Sprite.Region.Width, culls, cull.Left, cull.Right),
+            Axis(tiling.Y, size.Y, -corner.Y, kept.Y, from, sprite.Sprite.Region.Height, culls, cull.Top, cull.Bottom));
 
         // An untiled axis is culled here too, since the copies are stored without a cull of their own.
-        static TileRange Axis(float extent, float period, float low, float kept, bool fromEnd, int texels, bool culls, float cullLow, float cullHigh) =>
+        static TileRange Axis(float extent, float period, float low, float kept, FillFrom from, int texels, bool culls, float cullLow, float cullHigh) =>
             extent == 0f && culls && !(low + period > cullLow && low < cullHigh)
                 ? new TileRange(1, 0, period, period)
-                : TileRange.ForAxis(extent, period, low, low + period, culls, cullLow, cullHigh, kept, fromEnd, texels);
+                : TileRange.ForAxis(extent, period, low, low + period, culls, cullLow, cullHigh, kept, from, texels);
     }
 
     private void EmitTurned(in SpriteIntent sprite, Route route, (TileRange Columns, TileRange Rows) ranges, (TileRange Columns, TileRange Rows)? skip = null) =>

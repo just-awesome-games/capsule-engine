@@ -91,7 +91,7 @@ public sealed class SpriteAllocationTests
         long bytes = StepMeasurement.Bytes(
             step =>
             {
-                renderer.FillOrigin = (FillOrigin)(step % 4);
+                renderer.FillOrigin = (FillOrigin)(step % 6);
                 renderer.FillAmount = step % 10 / 10f;
                 run.Step();
                 _ = run.Simulation.View;

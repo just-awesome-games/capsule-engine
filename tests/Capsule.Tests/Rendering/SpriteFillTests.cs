@@ -6,8 +6,8 @@ using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Rendering;
 
-// A fill draws a share of the frame, grown from one edge in whole texels. The texels kept draw where the whole
-// frame draws them, and everything but the draw reads the whole frame.
+// A fill draws a share of the frame, grown from one edge or one axis's center line in whole texels. The texels kept
+// draw where the whole frame draws them, and everything but the draw reads the whole frame.
 public sealed class SpriteFillTests
 {
     private static readonly TextureHandle Atlas = new("atlas", ".png");
@@ -25,7 +25,9 @@ public sealed class SpriteFillTests
     [InlineData(FillOrigin.Right, 15, 20, 5, 6, 103f, 49f, 108f, 55f)]
     [InlineData(FillOrigin.Top, 10, 20, 10, 3, 98f, 49f, 108f, 52f)]
     [InlineData(FillOrigin.Bottom, 10, 23, 10, 3, 98f, 52f, 108f, 55f)]
-    public void EachEdge_KeepsItsShareFromThatEdge_WhereTheWholeFrameDrawsIt(
+    [InlineData(FillOrigin.CenterHorizontal, 12, 20, 6, 6, 100f, 49f, 106f, 55f)]
+    [InlineData(FillOrigin.CenterVertical, 10, 22, 10, 2, 98f, 51f, 108f, 53f)]
+    public void EachOrigin_KeepsItsShareFromThere_WhereTheWholeFrameDrawsIt(
         FillOrigin origin, int x, int y, int width, int height, float left, float top, float right, float bottom)
     {
         SpriteRenderer renderer = new(Frame) { FillOrigin = origin, FillAmount = 0.5f };
@@ -61,6 +63,42 @@ public sealed class SpriteFillTests
 
         Assert.Equal(read, renderer.FillAmount);
         Assert.Equal(read == 0f ? [] : [Frame], Draw(renderer).Select(sprite => sprite.Sprite));
+    }
+
+    // A center fill drops the same whole texels from each end and keeps the frame's parity. 10 texels at 0.5 ask
+    // for 5 and keep 6. A share under half a texel draws nothing, odd or even, and one just over it the middle.
+    [Theory]
+    [InlineData(10, 0.5f, 6)]
+    [InlineData(10, 0.75f, 8)]
+    [InlineData(10, 0.04f, 0)]
+    [InlineData(9, 0.5f, 5)]
+    [InlineData(9, 0.04f, 0)]
+    [InlineData(9, 0.06f, 1)]
+    [InlineData(10, 0.06f, 2)]
+    public void ACenterFill_DropsTheSameTexelsFromEachEnd(int width, float amount, int kept)
+    {
+        Sprite frame = Frame with { Region = Frame.Region with { Width = width } };
+        SpriteIntent[] drawn = Draw(new SpriteRenderer(frame) { FillOrigin = FillOrigin.CenterHorizontal, FillAmount = amount });
+
+        Assert.Equal(kept == 0 ? [] : [(10 + ((width - kept) / 2), kept)], drawn.Select(sprite => (sprite.Sprite.Region.X, sprite.Sprite.Region.Width)));
+    }
+
+    // Any flip, the frame's own, the renderer's or a negative scale, leaves a center fill on the middle of the
+    // frame as it draws: the same texels, two in from each side of the whole frame's cover.
+    [Theory]
+    [InlineData(true, false, 1f)]
+    [InlineData(false, true, 1f)]
+    [InlineData(false, false, -1f)]
+    public void AFlip_LeavesACenterFillInPlace(bool frameFlip, bool rendererFlip, float scaleX)
+    {
+        Sprite frame = Frame with { FlipX = frameFlip };
+        Vector2 scale = new(scaleX, 1f);
+        Rect whole = Covered(DrawnOnce(new SpriteRenderer(frame) { FlipX = rendererFlip }, scale));
+
+        SpriteIntent drawn = DrawnOnce(new SpriteRenderer(frame) { FlipX = rendererFlip, FillOrigin = FillOrigin.CenterHorizontal, FillAmount = 0.5f }, scale);
+
+        Assert.Equal(new TextureRegion(12, 20, 6, 6), drawn.Sprite.Region);
+        Assert.Equal(Rect.FromEdges(whole.Left + 2f, whole.Top, whole.Right - 2f, whole.Bottom), Covered(drawn));
     }
 
     // A fill of 0 draws nothing, untiled or across a finite run, where a tiling of 0 would draw the frame once.
@@ -146,16 +184,19 @@ public sealed class SpriteFillTests
         Assert.Equal(Rect.FromEdges(98f, 49f, 108f, 55f), renderer.Bounds);
     }
 
-    // A finite run fills as a whole. From its near edge it ends early, and from its far edge it starts late, cutting
-    // into its first copy. Each pair is a copy's position and extent along the run, 20 of its 40 units drawn.
+    // A finite run fills as a whole. From its near edge it ends early, from its far edge it starts late, cutting
+    // into its first copy, and from its center line it does both. Each pair is a copy's position and extent along
+    // the run, half its units drawn.
     [Theory]
     [InlineData(FillOrigin.Left, new[] { 0f, 16f, 16f, 4f })]
     [InlineData(FillOrigin.Right, new[] { 20f, 12f, 32f, 8f })]
     [InlineData(FillOrigin.Top, new[] { 0f, 8f, 8f, 2f })]
     [InlineData(FillOrigin.Bottom, new[] { 10f, 6f, 16f, 4f })]
-    public void AFiniteRun_FillsAsAWholeFromEachEdge(FillOrigin origin, float[] copies)
+    [InlineData(FillOrigin.CenterHorizontal, new[] { 10f, 6f, 16f, 14f })]
+    [InlineData(FillOrigin.CenterVertical, new[] { 5f, 3f, 8f, 7f })]
+    public void AFiniteRun_FillsAsAWholeFromEachOrigin(FillOrigin origin, float[] copies)
     {
-        bool across = origin is FillOrigin.Left or FillOrigin.Right;
+        bool across = origin is FillOrigin.Left or FillOrigin.Right or FillOrigin.CenterHorizontal;
         float extent = across ? 40f : 20f;
         SpriteRenderer renderer = new(Tile) { Tiling = across ? new Vector2(extent, 0f) : new Vector2(0f, extent), FillOrigin = origin, FillAmount = 0.5f };
 
@@ -184,13 +225,27 @@ public sealed class SpriteFillTests
         }
     }
 
-    // A flip or a negative scale moves a run's fill to its other end with the art, and a run one frame long fills as
-    // the frame alone does.
+    // A center fill of a run keeps the parity of the run's whole texels: 5 over a 3-texel frame and 5 units, 6 over 6.
+    [Theory]
+    [InlineData(5f, 0.5f, 3)]
+    [InlineData(5f, 0.04f, 0)]
+    [InlineData(6f, 0.75f, 4)]
+    public void ACenterFilledRun_KeepsTheRunsParity(float extent, float amount, int texels)
+    {
+        Sprite frame = Tile with { Region = Tile.Region with { Width = 3 } };
+        SpriteRenderer renderer = new(frame) { Tiling = new Vector2(extent, 0f), FillOrigin = FillOrigin.CenterHorizontal, FillAmount = amount };
+
+        Assert.Equal(texels, Draw(renderer, Vector2.Zero).Sum(sprite => sprite.Sprite.Region.Width));
+    }
+
+    // A flip or a negative scale moves a run's fill with the art, to its other end or nowhere from the middle, and a
+    // run one frame long fills as the frame alone does.
     [Theory]
     [InlineData(FillOrigin.Left, true, 1f)]
     [InlineData(FillOrigin.Right, true, 1f)]
     [InlineData(FillOrigin.Left, false, -1f)]
     [InlineData(FillOrigin.Right, false, -1f)]
+    [InlineData(FillOrigin.CenterHorizontal, true, 1f)]
     public void AMirroredRunOneFrameLong_FillsAsTheFrameAlone(FillOrigin origin, bool flip, float scaleX)
     {
         Vector2 scale = new(scaleX, 1f);

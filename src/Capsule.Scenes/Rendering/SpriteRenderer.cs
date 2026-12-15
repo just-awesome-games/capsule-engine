@@ -147,11 +147,12 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
     /// <summary>The share of the frame drawn, from 0 to 1, grown from <see cref="FillOrigin"/> in whole texels. 1 by default, which draws it all.</summary>
     /// <remarks>
-    /// A value outside 0 to 1 clamps to it, and NaN reads as 0. The share rounds to the nearest whole texel of
-    /// the frame, and the texels kept stay where the whole frame draws them. A fill never moves the art. On an
-    /// axis with a finite <see cref="Tiling"/> the share is of the whole run, which grows from that edge of the
-    /// run. An axis tiled without bound ignores the fill, 0 included. Anywhere else 0 draws nothing. The fill
-    /// changes only what is drawn: <see cref="Bounds"/>, a screen rect's fit, sockets and boxes all read the
+    /// A value outside 0 to 1 clamps to it, and NaN reads as 0. A fill from an edge rounds the share to the nearest
+    /// whole texel of the frame. A fill from the middle keeps the frame's parity and steps two texels at a time.
+    /// The texels kept stay where the whole frame draws them, and a fill never moves the art. On an axis with a
+    /// finite <see cref="Tiling"/> the share is of the whole run, which grows from that edge or middle of the run.
+    /// An axis tiled without bound ignores the fill, 0 included. Anywhere else 0 draws nothing. The fill changes
+    /// only what is drawn: <see cref="Bounds"/>, a screen rect's fit, sockets and boxes all read the
     /// whole frame.
     /// </remarks>
     /// <example>
@@ -179,13 +180,23 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         }
     }
 
-    /// <summary>The edge of the frame, as it draws before this renderer's flips, that the fill grows from. Left by default.</summary>
+    /// <summary>Where the fill grows from on the frame as it draws before this renderer's flips: an edge, or the middle of one axis. Left by default.</summary>
     /// <remarks>
     /// The edge is the frame's own: a frame whose <see cref="Sprite.FlipX"/> is set grows from the left edge of
     /// its mirrored texels. <see cref="FlipX"/>, <see cref="FlipY"/> and a negative scale mirror the fill with the
     /// art, as they mirror the frame about its pivot. On a tiled axis they move the fill to the run's other end,
-    /// where the frame's edge then shows, and a run one frame long fills as the frame alone does.
+    /// where the frame's edge then shows, and a run one frame long fills as the frame alone does. A fill from the
+    /// middle drops the same texels from both ends of the frame, or of a finite run, and a flip leaves it in place.
+    /// A share under half a texel draws nothing from any origin. Above that, the least share a fill from the middle
+    /// draws is the middle texel of an odd count and the middle two of an even one.
     /// </remarks>
+    /// <example>
+    /// A bar that grows outwards from its middle:
+    /// <code>
+    /// bar.FillOrigin = FillOrigin.CenterHorizontal;
+    /// bar.FillAmount = _grow.Value;
+    /// </code>
+    /// </example>
     public FillOrigin FillOrigin
     {
         get => _extras?.FillOrigin ?? FillOrigin.Left;
@@ -453,7 +464,8 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     }
 
     // A filled run grows from the edge the frame shows there, which a flip or a negative scale moves to the run's
-    // other end. A scale can turn negative without a write here, and the end is chosen per draw.
+    // other end, or from its middle, which no mirror moves. A scale can turn negative without a write here, and the
+    // end is chosen per draw.
     private void DrawSettled(FrameView view, Extras extras)
     {
         // The frame is read in place: copying it out of a nullable each draw cost variant sprites a fifth of the frame build.
@@ -469,8 +481,9 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         }
 
         Transform2D current = RenderTransform;
-        bool fromEnd = extras.FromFar ^ (extras.Across ? _flipX ^ (current.Scale.X < 0f) : _flipY ^ (current.Scale.Y < 0f));
-        view.Add(Intent(in extras.Cut, PreviousRenderTransform, current), extras.Tiling, extras.Kept, fromEnd);
+        bool mirrored = extras.Across ? _flipX ^ (current.Scale.X < 0f) : _flipY ^ (current.Scale.Y < 0f);
+        FillFrom from = mirrored ? extras.From switch { FillFrom.Start => FillFrom.End, FillFrom.End => FillFrom.Start, _ => extras.From } : extras.From;
+        view.Add(Intent(in extras.Cut, PreviousRenderTransform, current), extras.Tiling, extras.Kept, from);
     }
 
     // The far corner of the rect the frame covers in its entity's own space, which a screen rect fits from its
@@ -526,7 +539,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         }
 
         Sprite? whole = DrawnFrame;
-        bool across = FillOrigin is FillOrigin.Left or FillOrigin.Right;
+        bool across = Across(FillOrigin);
         float tiling = across ? Tiling.X : Tiling.Y;
         extras.Cut = whole.GetValueOrDefault();
         extras.Draws = whole is not null;
@@ -553,37 +566,47 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
             return;
         }
 
-        // A finite run keeps its share from its near or its far end. The draw picks one by the facing it meets.
+        // A finite run keeps its share from its near end, its far end or its middle. The draw swaps the ends by the
+        // facing it meets.
         extras.Runs = true;
         extras.Across = across;
-        extras.FromFar = FillOrigin is FillOrigin.Right or FillOrigin.Bottom;
+        extras.From = From(FillOrigin);
         extras.Kept = across ? FrameView.WholeRun with { X = kept } : FrameView.WholeRun with { Y = kept };
     }
 
-    // The frame cut to amount of its texels on the axis origin names, kept from that edge as the frame draws and
-    // left where they drew: the region shrinks, and a frame kept from its far edge moves its pivot back. Null where
-    // no texel is kept.
+    // The frame cut to amount of its texels on the axis origin names, kept from that edge or the middle as the frame
+    // draws, and left where they drew. The region shrinks, and the pivot moves back by the texels dropped before the
+    // kept ones. Null where no texel is kept.
     private static Sprite? Crop(in Sprite frame, FillOrigin origin, float amount)
     {
         TextureRegion region = frame.Region;
-        bool across = origin is FillOrigin.Left or FillOrigin.Right;
+        bool across = Across(origin);
         int texels = across ? region.Width : region.Height;
-        int kept = TileRange.Texels(texels * amount, 1f, texels);
+        (long start, long share) = TileRange.Keep(texels * amount, texels, From(origin));
+        int kept = (int)share;
         if (kept == 0)
         {
             return null;
         }
 
         // The texels the frame draws first are the region's last on an axis the frame itself flips.
-        int dropped = texels - kept;
-        bool far = origin is FillOrigin.Right or FillOrigin.Bottom;
-        int skipped = far != (across ? frame.FlipX : frame.FlipY) ? dropped : 0;
-        float shift = far ? dropped : 0f;
+        int dropped = (int)start;
+        int skipped = (across ? frame.FlipX : frame.FlipY) ? texels - kept - dropped : dropped;
 
         return across
-            ? frame with { Region = new TextureRegion(region.X + skipped, region.Y, kept, region.Height), Pivot = frame.Pivot - new Vector2(shift, 0f) }
-            : frame with { Region = new TextureRegion(region.X, region.Y + skipped, region.Width, kept), Pivot = frame.Pivot - new Vector2(0f, shift) };
+            ? frame with { Region = new TextureRegion(region.X + skipped, region.Y, kept, region.Height), Pivot = frame.Pivot - new Vector2(dropped, 0f) }
+            : frame with { Region = new TextureRegion(region.X, region.Y + skipped, region.Width, kept), Pivot = frame.Pivot - new Vector2(0f, dropped) };
     }
+
+    private static bool Across(FillOrigin origin) => origin is FillOrigin.Left or FillOrigin.Right or FillOrigin.CenterHorizontal;
+
+    // Where the unmirrored frame keeps its share along the fill's axis.
+    private static FillFrom From(FillOrigin origin) => origin switch
+    {
+        FillOrigin.Right or FillOrigin.Bottom => FillFrom.End,
+        FillOrigin.CenterHorizontal or FillOrigin.CenterVertical => FillFrom.Center,
+        _ => FillFrom.Start,
+    };
 
     // A negative world scale axis mirrors the frame about the pivot as a flip does.
     private SpriteIntent Intent(in Sprite frame, in Transform2D previous, in Transform2D current)
@@ -819,15 +842,15 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         internal SpriteVariant? Variant;
         internal Sprite? Drawn;
         // Whether a variant or a fill replaces the held frame's draw with Cut, which draws only where Draws is set,
-        // across Tiling. Where the fill cuts a finite run on the Across axis, the run keeps its share Kept from one
-        // end, and FromFar names the end the unmirrored frame grows from.
+        // across Tiling. Where the fill cuts a finite run on the Across axis, the run keeps its share Kept, placed
+        // where From names for the unmirrored frame.
         internal bool Replaces;
         internal Sprite Cut;
         internal bool Draws;
         internal Vector2 Tiling;
         internal bool Runs;
         internal bool Across;
-        internal bool FromFar;
+        internal FillFrom From;
         internal Vector2 Kept;
         internal float FillAmount = 1f;
         internal FillOrigin FillOrigin;

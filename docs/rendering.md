@@ -108,9 +108,10 @@ a sprite that turns or flips in place.
 | `PolygonLight` | Light in a flat convex polygon, such as a beam's cone. |
 
 A `SpriteRenderer` draws a share of its frame through `FillAmount`, grown in whole texels from the
-`FillOrigin` edge, for a gauge or a stroke that wipes in. The kept texels draw where the whole frame draws
-them, and the renderer's flips mirror the fill with the art. A finite `Tiling` fills as one run, and an axis
-tiled without bound ignores the fill. `Bounds`, a screen rect's fit, sockets and boxes read the whole frame:
+`FillOrigin` edge, or outwards from the middle of one axis, for a gauge or a stroke that wipes in. The kept
+texels draw where the whole frame draws them, and the renderer's flips mirror the fill with the art. A finite
+`Tiling` fills as one run, and an axis tiled without bound ignores the fill. `Bounds`, a screen rect's fit,
+sockets and boxes read the whole frame:
 
 ```csharp
 stroke.FillOrigin = FillOrigin.Bottom;
