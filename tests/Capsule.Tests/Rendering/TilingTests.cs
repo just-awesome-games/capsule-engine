@@ -82,6 +82,23 @@ public sealed class TilingTests
         Assert.Equal(Rect.FromEdges(19, 5, 27, 13), far);
     }
 
+    // A run kept only for a tail back from its drawn end cuts into its first copy, keeping the copy's far texels as
+    // drawn, which on a mirrored axis are the region's near texels. Here one copy is cut at both ends, keeping 6 to 12.
+    [Fact]
+    public void ATail_CutsTheFirstCopysNearTexels_FromTheFarSideOfAMirroredRegion()
+    {
+        FrameView view = new();
+        SpriteIntent mirrored = At(new Vector2(3, 5)) with { FlipX = true, Sprite = Frame with { Pivot = new Vector2(16, 0) } };
+
+        view.Add(mirrored, new Vector2(12, 0), new Vector2(6, float.PositiveInfinity), fromEnd: true);
+
+        SpriteIntent copy = Assert.Single(view.Sprites.ToArray());
+        Assert.True(copy.FlipX);
+        Assert.Equal(new TextureRegion(8, 2, 6, 8), copy.Sprite.Region);
+        Assert.True(copy.TryGetSweptBounds(out Rect kept));
+        Assert.Equal(Rect.FromEdges(9, 5, 15, 13), kept);
+    }
+
     // The camera passes the frame in either direction: every copy on screen is there and none
     // off it is, whichever side of the authored frame the camera is on.
     [Theory]
@@ -161,11 +178,14 @@ public sealed class TilingTests
     }
 
     // A turned run is the unturned run turned about the frame's pivot as one piece: each copy keeps its region,
-    // size and drawn corner, and shares the frame's positions and turns at both ends.
+    // size and drawn corner, and shares the frame's positions and turns at both ends. A run kept only for a tail cuts
+    // into its first copy the same way.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ATurnedRun_IsTheUnturnedRunTurnedAboutThePivot(bool mirrored)
+    [InlineData(false, float.PositiveInfinity)]
+    [InlineData(true, float.PositiveInfinity)]
+    [InlineData(false, 20f)]
+    [InlineData(true, 20f)]
+    public void ATurnedRun_IsTheUnturnedRunTurnedAboutThePivot(bool mirrored, float tail)
     {
         SpriteIntent flat = new(
             Frame with { Pivot = new Vector2(5, 3) },
@@ -181,8 +201,8 @@ public sealed class TilingTests
         FrameView flatView = new();
         FrameView turnedView = new();
 
-        flatView.Add(flat, new Vector2(40, 0));
-        turnedView.Add(turned, new Vector2(40, 0));
+        flatView.Add(flat, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), fromEnd: true);
+        turnedView.Add(turned, new Vector2(40, 0), new Vector2(tail, float.PositiveInfinity), fromEnd: true);
 
         SpriteIntent[] expected = flatView.Sprites.ToArray();
         SpriteIntent[] copies = turnedView.Sprites.ToArray();
@@ -196,7 +216,7 @@ public sealed class TilingTests
             Assert.Equal((0.3f, 0.5f), (copies[i].PreviousRotation, copies[i].Rotation));
         }
 
-        Assert.Equal(new RenderMetrics(Submitted: 3, Visible: 3), turnedView.Metrics);
+        Assert.Equal(new RenderMetrics(Submitted: expected.Length, Visible: expected.Length), turnedView.Metrics);
     }
 
     // A turned run is culled along its own axes. A long run with only its start in view emits only the copies

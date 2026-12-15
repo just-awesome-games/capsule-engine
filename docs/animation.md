@@ -113,7 +113,8 @@ _animator = new SpriteAnimator(avatar, hat);
 
 A `ValueClip<T>` is a run of keys, each a value held for whole ticks, and a `ValueAnimator<T>` plays one by
 handing each value to the setter it was built with. The setter runs on `Play` and then whenever the
-value changes. `Play`, `IsFinished`, `Paused` and `Speed` work as they do on `SpriteAnimator`:
+value changes. `Play`, `IsFinished`, `Paused` and `Speed` work as they do on `SpriteAnimator`, and `Finish`
+spends the rest of a non-looping clip at once, as a skipped cutscene lands on its rest pose:
 
 ```csharp
 _glow = new ValueAnimator<float>(row => _material.Set("Row", row));

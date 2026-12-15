@@ -194,6 +194,54 @@ public sealed class ValueAnimatorTests
         Assert.Equal([5f, 5f, 6f], ValuesOver(run, animator, 3));
     }
 
+    // Finishing mid-blend lands on the last key whole, and the setter hears it once. A finished clip holds it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Finish_LandsOnTheLastValueFinished_AndTheSetterHearsItOnce(bool linear)
+    {
+        (ValueAnimator<float> animator, List<float> set, SimulationHost run) = Animating();
+        (float, int)[] keys = [(0f, 4), (8f, 1)];
+        animator.Play(linear ? ValueClip.Linear(keys) : new ValueClip<float>(keys));
+        run.Step(2);
+        animator.Paused = true;
+        float[] before = [.. set];
+
+        animator.Finish();
+        animator.Finish();
+
+        Assert.True(animator.IsFinished);
+        Assert.Equal([.. before, 8f], set);
+        Assert.Equal([8f, 8f], ValuesOver(run, animator, 2));
+    }
+
+    // A pooled entity finished before it rejoins keeps its last value, and the rewind it replaced never runs.
+    [Fact]
+    public void FinishOutOfTheScene_ReplacesTheRewind()
+    {
+        (ValueAnimator<float> animator, List<float> set, SimulationHost run) = Animating();
+        animator.Play(new ValueClip<float>([(1f, 2), (2f, 1)]));
+        Entity entity = animator.Entity!;
+        run.Simulation.Scene.Remove(entity);
+
+        animator.Finish();
+        run.Simulation.Scene.Add(entity);
+        run.Step();
+
+        Assert.Equal([1f, 2f], set);
+        Assert.True(animator.IsFinished);
+    }
+
+    [Fact]
+    public void Finish_RefusesAnAnimatorWithNoClipOrALoopingOne()
+    {
+        (ValueAnimator<float> animator, _, _) = Animating();
+
+        Assert.Throws<InvalidOperationException>(animator.Finish);
+        animator.Play(new ValueClip<float>([(1f, 1)], loop: true));
+        Assert.Throws<InvalidOperationException>(animator.Finish);
+    }
+
     // Wherever in a step the Play came from, the first key holds for exactly its own ticks.
     [Theory]
     [InlineData(PlaySite.EntityStep)]
@@ -216,7 +264,7 @@ public sealed class ValueAnimatorTests
         Assert.Equal([1f, 2f], set);
     }
 
-    // An animator whose clip has finished costs its entity no step, and a replay steps it again.
+    // An animator whose clip has finished, or was finished, costs its entity no step, and a replay steps it again.
     [Fact]
     public void AnAnimator_StepsItsEntityOnlyWhileItsClipHasTicksToSpend()
     {
@@ -234,6 +282,8 @@ public sealed class ValueAnimatorTests
 
         animator.Play(clip, restart: true);
         Assert.True(holder.Steps);
+        animator.Finish();
+        Assert.False(holder.Steps);
     }
 
     private static (ValueAnimator<float> Animator, List<float> Set, SimulationHost Run) Animating()

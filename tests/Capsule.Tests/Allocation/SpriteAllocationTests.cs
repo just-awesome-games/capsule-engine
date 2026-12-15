@@ -1,3 +1,4 @@
+using System.Numerics;
 using Capsule.Animation;
 using Capsule.Physics;
 using Capsule.Rendering;
@@ -76,5 +77,28 @@ public sealed class SpriteAllocationTests
 
         Assert.Equal(0, bytes);
         Assert.Same(looks[0], renderer.Variant);
+    }
+
+    // A gauge writes its fill every step, from each edge in turn, and draws the cut frame.
+    [Fact]
+    public void AFillWrittenAndDrawnEveryStep_AllocatesNothingOnceWarm()
+    {
+        SpriteRenderer renderer = new(SceneFixtures.Frame(16, 8));
+        EntityHierarchyFixtures.Node gauge = new(Vector2.Zero);
+        gauge.Add(renderer);
+        SimulationHost run = SceneFixtures.Simulate(gauge);
+
+        long bytes = StepMeasurement.Bytes(
+            step =>
+            {
+                renderer.FillOrigin = (FillOrigin)(step % 4);
+                renderer.FillAmount = step % 10 / 10f;
+                run.Step();
+                _ = run.Simulation.View;
+            },
+            warmup: 10,
+            measured: 100);
+
+        Assert.Equal(0, bytes);
     }
 }

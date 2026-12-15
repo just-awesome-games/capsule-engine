@@ -73,6 +73,26 @@ public sealed class RendererRestTests
         Assert.False(fixture.Renderer.Resting);
     }
 
+    // A fill changes the texels drawn and leaves the rect the sprite covers, and each of its writes still wakes it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFillWrite_WakesASpriteAtRest(bool origin)
+    {
+        using SimulationHost run = Rested(out Fixture fixture);
+
+        if (origin)
+        {
+            fixture.Renderer.FillOrigin = FillOrigin.Right;
+        }
+        else
+        {
+            fixture.Renderer.FillAmount = 0.5f;
+        }
+
+        Assert.False(fixture.Renderer.Resting);
+    }
+
     [Fact]
     public void ASpriteMovingOutOfView_DoesNotRestUntilItStandsStill()
     {

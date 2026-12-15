@@ -123,6 +123,11 @@ public sealed class FitTests
         sprite.FlipX = true;
         Assert.Equal(new Vector2(4f, 7f), row.Extent);
 
+        // A fill draws less of the frame and fits it whole, even where it draws none.
+        sprite.FillAmount = 0f;
+        Assert.Equal(new Vector2(4f, 7f), row.Extent);
+        sprite.FillAmount = 1f;
+
         // A finite tiling reaches from the frame's low edge, and an unbounded or negative one asks for nothing.
         sprite.Tiling = new Vector2(20f, float.PositiveInfinity);
         Assert.Equal(new Vector2(16f, 0f), row.Extent);

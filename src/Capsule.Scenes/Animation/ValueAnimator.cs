@@ -15,7 +15,8 @@ namespace Capsule.Animation;
 /// <para>
 /// The animator never runs the setter on its own while its entity is out of a scene. Removal, including a
 /// scene stopping, rewinds the clip without running it, and the first value reaches the setter as the
-/// entity next joins a scene. Only a <c>Play</c> made out of a scene runs it there.
+/// entity next joins a scene. A <c>Play</c> or <c>Finish</c> made out of a scene runs it there instead, and
+/// nothing more is owed on joining.
 /// </para>
 /// <para>
 /// An entity reading the animator in <see cref="Entity.OnStep"/> sees the value the previous step set.
@@ -49,7 +50,7 @@ public sealed class ValueAnimator<T> : Component
 
     /// <summary>
     /// The value last handed to the setter. Reads the type's default until a clip plays, and the value before
-    /// a removal until the entity joins a scene again.
+    /// a removal until the entity joins a scene again or a <c>Play</c> or <see cref="Finish"/> hands over another.
     /// </summary>
     public T Value { get; private set; } = default!;
 
@@ -61,7 +62,7 @@ public sealed class ValueAnimator<T> : Component
 
     /// <summary>Whether the clip holds its current value while the entity keeps stepping.</summary>
     /// <remarks>
-    /// A held clip neither moves nor finishes. A held step spends the step a <c>Play</c> holds its first
+    /// A held clip neither moves nor finishes, though <see cref="Finish"/> still ends it. A held step spends the step a <c>Play</c> holds its first
     /// value for. <c>Play</c> leaves this as it is. Removal from the scene clears it.
     /// </remarks>
     public bool Paused { get; set; }
@@ -115,6 +116,41 @@ public sealed class ValueAnimator<T> : Component
         Write(clip.Values[0], clip.ValueId(0));
     }
 
+    /// <summary>Spends the rest of <see cref="Clip"/> at once, landing on its last value, finished.</summary>
+    /// <remarks>
+    /// The setter hears the last value on this call unless it already holds it, in or out of a scene, and a
+    /// rewind out of a scene no longer owes it the first. A finished clip stays finished, and
+    /// <see cref="Paused"/> does not hold it back.
+    /// </remarks>
+    /// <example>
+    /// Skipping an entrance to its rest pose:
+    /// <code>
+    /// _fade.Finish();
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">No clip has been played, or the clip loops and has no end.</exception>
+    public void Finish()
+    {
+        if (Clip is not { } clip)
+        {
+            throw new InvalidOperationException("No clip has been played. Play a clip before finishing it.");
+        }
+
+        if (clip.Loop)
+        {
+            throw new InvalidOperationException("A looping clip has no end to finish on. Play a non-looping clip, or set Paused to hold this one.");
+        }
+
+        int last = clip.Values.Length - 1;
+        _playback.SeekFrame(last, clip.KeyTicks[last], finished: true);
+        _rewound = false;
+        FollowSteps();
+        if (clip.IsLinear ? !clip.Same(clip.Values[last], Value) : clip.ValueId(last) != _valueId)
+        {
+            Write(clip.Values[last], clip.ValueId(last));
+        }
+    }
+
     /// <summary>
     /// Counts a clip played out of a scene from the tick the entity joins this one, and hands a clip rewound
     /// by a removal its first value.
@@ -132,8 +168,8 @@ public sealed class ValueAnimator<T> : Component
 
     /// <summary>
     /// Rewinds to <see cref="Clip"/>'s first key, keeps the clip and clears <see cref="Paused"/>, without
-    /// running the setter: it hears the first key as the entity joins a scene again. A reused entity replays
-    /// that clip from its first key.
+    /// running the setter: it hears the first key as the entity joins a scene again, unless a <c>Play</c> or
+    /// <see cref="Finish"/> comes first. A reused entity replays that clip from its first key.
     /// </summary>
     /// <inheritdoc/>
     protected internal override void OnRemovedFromScene()

@@ -24,8 +24,9 @@ namespace Capsule.Rendering;
 /// entity's rect fits from its top-left corner to the far corner of the rect the frame covers, as placed
 /// by its pivot at <see cref="Offset"/>, mirrored by its flips and extended by a finite
 /// <see cref="Tiling"/>. An axis tiled without bound or by a negative or NaN extent asks for nothing, as
-/// does a frame that draws nothing. An unflipped, untiled frame pivoted at its top-left corner with no
-/// offset sizes the rect to itself.
+/// does a frame that cannot draw. A frame <see cref="FillAmount"/> draws in part, or not at all, fits
+/// whole. An unflipped, untiled frame pivoted at its top-left corner with no offset sizes the rect to
+/// itself.
 /// </remarks>
 public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: true)
 {
@@ -34,7 +35,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     private bool _flipX;
     private bool _flipY;
 
-    // The first Socket, Box or Variant call allocates this, because most renderers use none of them.
+    // The first Socket or Box call, or a variant or partial fill set, allocates this, because most renderers use none of them.
     private Extras? _extras;
 
     /// <summary>The frame this renderer holds, which it draws unless <see cref="Variant"/> maps it.</summary>
@@ -53,7 +54,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
             // at rest stays there, and a screen rect keeps its fit.
             Sprite? drawn = DrawnFrame;
             _sprite = value;
-            Resolve();
+            Settle();
             if (!SameCover(drawn, DrawnFrame))
             {
                 Wake();
@@ -92,15 +93,10 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         set
         {
             Wake();
-            if (value is not null)
+            if (value is not null || _extras is not null)
             {
                 (_extras ??= new()).Variant = value;
-                Resolve();
-            }
-            else if (_extras is { } extras)
-            {
-                extras.Variant = null;
-                extras.Drawn = null;
+                Settle();
             }
 
             ScreenEntity.Remeasure(Entity);
@@ -144,7 +140,64 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         {
             field = value;
             Wake();
+            Settle();
             ScreenEntity.Remeasure(Entity);
+        }
+    }
+
+    /// <summary>The share of the frame drawn, from 0 to 1, grown from <see cref="FillOrigin"/> in whole texels. 1 by default, which draws it all.</summary>
+    /// <remarks>
+    /// A value outside 0 to 1 clamps to it, and NaN reads as 0. The share rounds to the nearest whole texel of
+    /// the frame, and the texels kept stay where the whole frame draws them. A fill never moves the art. On an
+    /// axis with a finite <see cref="Tiling"/> the share is of the whole run, which grows from that edge of the
+    /// run. An axis tiled without bound ignores the fill, 0 included. Anywhere else 0 draws nothing. The fill
+    /// changes only what is drawn: <see cref="Bounds"/>, a screen rect's fit, sockets and boxes all read the
+    /// whole frame.
+    /// </remarks>
+    /// <example>
+    /// A gauge that empties towards its left edge, and a stroke that wipes in upwards:
+    /// <code>
+    /// gauge.FillAmount = reading / capacity;
+    ///
+    /// stroke.FillOrigin = FillOrigin.Bottom;
+    /// stroke.FillAmount = _wipe.Value;
+    /// </code>
+    /// </example>
+    public float FillAmount
+    {
+        get => _extras?.FillAmount ?? 1f;
+
+        set
+        {
+            float amount = float.IsNaN(value) ? 0f : Math.Clamp(value, 0f, 1f);
+            Wake();
+            if (amount < 1f || _extras is not null)
+            {
+                (_extras ??= new()).FillAmount = amount;
+                Settle();
+            }
+        }
+    }
+
+    /// <summary>The edge of the frame, as it draws before this renderer's flips, that the fill grows from. Left by default.</summary>
+    /// <remarks>
+    /// The edge is the frame's own: a frame whose <see cref="Sprite.FlipX"/> is set grows from the left edge of
+    /// its mirrored texels. <see cref="FlipX"/>, <see cref="FlipY"/> and a negative scale mirror the fill with the
+    /// art, as they mirror the frame about its pivot. On a tiled axis they move the fill to the run's other end,
+    /// where the frame's edge then shows, and a run one frame long fills as the frame alone does.
+    /// </remarks>
+    public FillOrigin FillOrigin
+    {
+        get => _extras?.FillOrigin ?? FillOrigin.Left;
+
+        set
+        {
+            Wake();
+            if (value != FillOrigin.Left || _extras is not null)
+            {
+                (_extras ??= new()).FillOrigin = value;
+                Settle();
+            }
         }
     }
 
@@ -195,21 +248,22 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
     /// On an entity with a non-zero world rotation this reports the box of the frame's bounding
     /// circle about the pivot, which covers it at every angle, instead of the tighter rect it
     /// draws, and a tiled frame reports the circle around its whole run. It measures the frame drawn,
-    /// which <see cref="Variant"/> may replace. Reads empty whenever the frame draws nothing: a variant
+    /// which <see cref="Variant"/> may replace, and covers the whole frame whatever share
+    /// <see cref="FillAmount"/> draws, 0 included. Reads empty where the frame itself cannot draw: a variant
     /// mapping it to nothing, a region with no texels, an invalid tiling, or a world scale with a zero axis.
     /// </remarks>
     public override Rect Bounds
     {
         get
         {
-            if (Entity is null || DrawnFrame is null || !(Tiling.X >= 0f) || !(Tiling.Y >= 0f))
+            if (Entity is null || DrawnFrame is not { } drawn || !(Tiling.X >= 0f) || !(Tiling.Y >= 0f))
             {
                 return default;
             }
 
             // Bounds describe the entity's current transform. This is the rect at rest, not the swept one.
             Transform2D at = RenderTransform;
-            SpriteIntent intent = Intent(at, at);
+            SpriteIntent intent = Intent(in drawn, at, at);
             if (!intent.TryGetSweptBounds(out Rect frame))
             {
                 return default;
@@ -387,13 +441,36 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         ArgumentNullException.ThrowIfNull(view);
 
         // Every sprite in a frame passes here. Copying the nullable frame per draw, and the code that grows
-        // this method past what the JIT inlines, cost the frame build about a quarter.
-        if (_extras is { Variant: not null, Drawn: null })
+        // this method past what the JIT inlines, cost the frame build about a quarter. A variant or a fill is
+        // settled at write time and drawn by its own method, which forcing out of line cost plain sprites 3%.
+        if (_extras is { Replaces: true } extras)
+        {
+            DrawSettled(view, extras);
+            return;
+        }
+
+        view.Add(Intent(in _sprite, PreviousRenderTransform, RenderTransform), Tiling);
+    }
+
+    // A filled run grows from the edge the frame shows there, which a flip or a negative scale moves to the run's
+    // other end. A scale can turn negative without a write here, and the end is chosen per draw.
+    private void DrawSettled(FrameView view, Extras extras)
+    {
+        // The frame is read in place: copying it out of a nullable each draw cost variant sprites a fifth of the frame build.
+        if (!extras.Draws)
         {
             return;
         }
 
-        view.Add(Intent(PreviousRenderTransform, RenderTransform), Tiling);
+        if (!extras.Runs)
+        {
+            view.Add(Intent(in extras.Cut, PreviousRenderTransform, RenderTransform), extras.Tiling);
+            return;
+        }
+
+        Transform2D current = RenderTransform;
+        bool fromEnd = extras.FromFar ^ (extras.Across ? _flipX ^ (current.Scale.X < 0f) : _flipY ^ (current.Scale.Y < 0f));
+        view.Add(Intent(in extras.Cut, PreviousRenderTransform, current), extras.Tiling, extras.Kept, fromEnd);
     }
 
     // The far corner of the rect the frame covers in its entity's own space, which a screen rect fits from its
@@ -403,7 +480,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         get
         {
             Transform2D at = Transform2D.Identity;
-            if (DrawnFrame is null || !Intent(at, at).TryGetSweptBounds(out Rect frame))
+            if (DrawnFrame is not { } drawn || !Intent(in drawn, at, at).TryGetSweptBounds(out Rect frame))
             {
                 return Vector2.Zero;
             }
@@ -429,21 +506,88 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
                 && was.FlipX == now.FlipX && was.FlipY == now.FlipY
             : before is null && after is null;
 
-    // Settled on every write to Sprite or Variant, and never by a draw.
-    private void Resolve()
+    // Settled on every write to Sprite, Variant, Tiling, FillAmount or FillOrigin, and never by a draw. A
+    // renderer with neither a variant nor a fill draws its held frame and settles nothing.
+    private void Settle()
     {
-        if (_extras is not { Variant: { } variant } extras)
+        if (_extras is not { } extras)
         {
             return;
         }
 
-        extras.Drawn = variant.TryGet(_sprite, out Sprite? drawn) ? drawn : _sprite;
+        extras.Drawn = extras.Variant is { } variant ? variant.TryGet(_sprite, out Sprite? mapped) ? mapped : _sprite : null;
+        extras.Replaces = extras.Variant is not null || FillAmount < 1f;
+        if (!extras.Replaces)
+        {
+            // Holds no frame it no longer draws.
+            extras.Cut = default;
+            extras.Draws = false;
+            return;
+        }
+
+        Sprite? whole = DrawnFrame;
+        bool across = FillOrigin is FillOrigin.Left or FillOrigin.Right;
+        float tiling = across ? Tiling.X : Tiling.Y;
+        extras.Cut = whole.GetValueOrDefault();
+        extras.Draws = whole is not null;
+        extras.Tiling = Tiling;
+        extras.Runs = false;
+        if (whole is not { } frame || FillAmount >= 1f || float.IsPositiveInfinity(tiling))
+        {
+            return;
+        }
+
+        // An untiled axis crops the frame. A fill of 0 draws nothing, and never reaches a tiling, where 0 draws once.
+        if (!(tiling > 0f))
+        {
+            Sprite? cut = FillAmount > 0f ? Crop(in frame, FillOrigin, FillAmount) : null;
+            extras.Cut = cut.GetValueOrDefault();
+            extras.Draws = cut is not null;
+            return;
+        }
+
+        float kept = tiling * FillAmount;
+        if (!(kept > 0f))
+        {
+            extras.Draws = false;
+            return;
+        }
+
+        // A finite run keeps its share from its near or its far end. The draw picks one by the facing it meets.
+        extras.Runs = true;
+        extras.Across = across;
+        extras.FromFar = FillOrigin is FillOrigin.Right or FillOrigin.Bottom;
+        extras.Kept = across ? FrameView.WholeRun with { X = kept } : FrameView.WholeRun with { Y = kept };
+    }
+
+    // The frame cut to amount of its texels on the axis origin names, kept from that edge as the frame draws and
+    // left where they drew: the region shrinks, and a frame kept from its far edge moves its pivot back. Null where
+    // no texel is kept.
+    private static Sprite? Crop(in Sprite frame, FillOrigin origin, float amount)
+    {
+        TextureRegion region = frame.Region;
+        bool across = origin is FillOrigin.Left or FillOrigin.Right;
+        int texels = across ? region.Width : region.Height;
+        int kept = TileRange.Texels(texels * amount, 1f, texels);
+        if (kept == 0)
+        {
+            return null;
+        }
+
+        // The texels the frame draws first are the region's last on an axis the frame itself flips.
+        int dropped = texels - kept;
+        bool far = origin is FillOrigin.Right or FillOrigin.Bottom;
+        int skipped = far != (across ? frame.FlipX : frame.FlipY) ? dropped : 0;
+        float shift = far ? dropped : 0f;
+
+        return across
+            ? frame with { Region = new TextureRegion(region.X + skipped, region.Y, kept, region.Height), Pivot = frame.Pivot - new Vector2(shift, 0f) }
+            : frame with { Region = new TextureRegion(region.X, region.Y + skipped, region.Width, kept), Pivot = frame.Pivot - new Vector2(0f, shift) };
     }
 
     // A negative world scale axis mirrors the frame about the pivot as a flip does.
-    private SpriteIntent Intent(in Transform2D previous, in Transform2D current)
+    private SpriteIntent Intent(in Sprite frame, in Transform2D previous, in Transform2D current)
     {
-        Sprite frame = _extras is { Variant: not null } extras ? extras.Drawn.GetValueOrDefault() : _sprite;
         Vector2 size = new Vector2(frame.Region.Width, frame.Region.Height) * current.Scale;
 
         return SpriteIntent.Signed(frame, previous.TransformPoint(Offset), current.TransformPoint(Offset), previous.Rotation, current.Rotation, size, FlipX, FlipY, Color, Blend);
@@ -631,6 +775,8 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         panel.Field("Offset", Offset);
         panel.Field("Tiling", Tiling);
+        panel.Field("Fill amount", FillAmount);
+        panel.Field("Fill origin", FillOrigin);
         panel.Field("Color", Color);
         panel.Field("Blend", Blend.ToString());
         panel.Toggle("FlipX", FlipX, on => FlipX = on);
@@ -662,7 +808,8 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         internal bool Carried;
     }
 
-    // What a renderer holds only once it binds a socket or a box or draws through a variant.
+    // What a renderer holds only once it binds a socket or a box, draws through a variant or sets a fill. A fill
+    // lives here because a field on every renderer costs each spawn its bytes.
     private sealed class Extras
     {
         internal List<SocketBinding>? Sockets;
@@ -671,6 +818,19 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
         // variant keeps this object. A renderer that switches its variant on and off allocates once.
         internal SpriteVariant? Variant;
         internal Sprite? Drawn;
+        // Whether a variant or a fill replaces the held frame's draw with Cut, which draws only where Draws is set,
+        // across Tiling. Where the fill cuts a finite run on the Across axis, the run keeps its share Kept from one
+        // end, and FromFar names the end the unmirrored frame grows from.
+        internal bool Replaces;
+        internal Sprite Cut;
+        internal bool Draws;
+        internal Vector2 Tiling;
+        internal bool Runs;
+        internal bool Across;
+        internal bool FromFar;
+        internal Vector2 Kept;
+        internal float FillAmount = 1f;
+        internal FillOrigin FillOrigin;
     }
 
     // One bound box: the collider it places and the rect the current frame carries for it, if any.

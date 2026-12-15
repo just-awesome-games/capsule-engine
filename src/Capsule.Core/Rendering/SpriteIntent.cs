@@ -132,7 +132,7 @@ public readonly record struct SpriteIntent(
     }
 
     // How far a finite extent's copies reach: the whole copies before the last, and the whole texels the last
-    // keeps, rounded as TileRange.Crop rounds them.
+    // keeps.
     private static float Run(float extent, float period, float texel, int texels)
     {
         if (!(extent > 0f) || !float.IsFinite(extent))
@@ -143,6 +143,6 @@ public readonly record struct SpriteIntent(
         int count = (int)Math.Clamp(Math.Ceiling(extent / period), 1, int.MaxValue);
         float whole = (count - 1) * period;
 
-        return whole + (Math.Clamp((int)MathF.Round((extent - whole) / texel), 0, texels) * texel);
+        return whole + (TileRange.Texels(extent - whole, texel, texels) * texel);
     }
 }
