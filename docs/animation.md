@@ -97,6 +97,18 @@ chained with `then:` hands over without raising it, and the clip after it raises
 _animator.Finished += () => _burst.Visible = false;
 ```
 
+A routine awaits the animator itself. It goes on inside the animator's step that meets the wait, before contacts
+settle:
+
+```csharp
+_animator.Play(CapsuleAssets.Sprites.DoorSheet.Clips.Opening);
+await _animator.UntilReached(CapsuleAssets.Sprites.DoorSheet.Events.Opened);
+_doorway.Enabled = false;
+await _animator.UntilFinished();
+```
+
+`Until(static animator => animator.FrameIndex == 3)` waits on any reading of the animator.
+
 ## Variants and layers
 
 A sheet naming its base sheet in `"variantOf"` redraws each base frame from its own texture, and a frame
@@ -113,7 +125,7 @@ _animator = new SpriteAnimator(avatar, hat);
 
 A `ValueClip<T>` is a run of keys, each a value held for whole ticks, and a `ValueAnimator<T>` plays one by
 handing each value to the setter it was built with. The setter runs on `Play` and then whenever the
-value changes. `Play`, `IsFinished`, `Paused` and `Speed` work as they do on `SpriteAnimator`, and `Finish`
+value changes. `Play`, `IsFinished`, `UntilFinished`, `Paused` and `Speed` work as they do on `SpriteAnimator`, and `Finish`
 spends the rest of a non-looping clip at once, as a skipped cutscene lands on its rest pose:
 
 ```csharp
@@ -137,7 +149,8 @@ and its last key holds unless the clip loops back to the first. A type that does
 
 A `ValueTween<T>` on an entity eases a `float`, `Vector2`, `Vector4` or `ColorRgba` from where it stands to a
 target and hands each value to a setter. It steps late, and a run a press starts shows its first tick on that press's
-step. It raises `Finished` on the step it lands:
+step. A position that meets contacts eases with a `Tween` its entity steps instead. It raises `Finished` on the step it
+lands:
 
 ```csharp
 _fade = Add(new ValueTween<float>(alpha => _panel.Tint = ColorRgba.White with { A = (byte)(alpha * 255f) }));

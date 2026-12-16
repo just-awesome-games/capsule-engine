@@ -15,7 +15,7 @@ public sealed class SequenceTests
     private int _checks;
 
     // An unoptimized build emits each async state machine as a class the call allocates.
-    private static bool Optimized =>
+    internal static bool Optimized =>
         typeof(SequenceTests).Assembly.GetCustomAttribute<DebuggableAttribute>() is not { IsJITOptimizerDisabled: true };
 
     [Fact]

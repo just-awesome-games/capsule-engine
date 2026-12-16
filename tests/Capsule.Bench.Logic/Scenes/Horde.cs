@@ -91,7 +91,7 @@ public sealed class Horde : Scene
             Add(_animator);
         }
 
-        internal void Respawn() => Position = _hero.Position + OnRim(_spawns += 7, Rim);
+        internal void Respawn() => Teleport(_hero.Position + OnRim(_spawns += 7, Rim));
 
         protected override void OnStart() => _animator.Play(CapsuleAssets.Sprites.WalkerSheet.Clips.Walk);
 

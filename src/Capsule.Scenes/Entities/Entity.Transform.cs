@@ -120,7 +120,7 @@ public partial class Entity
     /// <remarks>The write follows the rules <see cref="Transform"/> describes.</remarks>
     public void Teleport(Vector2 position)
     {
-        Position = position;
+        Store(position, _local.Rotation, _local.Scale, teleport: true);
         _previousLocal = _local;
         Invalidate(previous: true);
         CountTeleport();
@@ -203,7 +203,7 @@ public partial class Entity
 
     // The single write path for the local values, shared by every transform property. A collider beneath
     // may reject the position, and then every value is restored, including the previous ones.
-    private void Store(Vector2 position, float rotation, Vector2 scale)
+    private void Store(Vector2 position, float rotation, Vector2 scale, bool teleport = false)
     {
         if (Anchored)
         {
@@ -261,14 +261,14 @@ public partial class Entity
 
         try
         {
-            NotifyMoved();
+            NotifyMoved(teleport);
         }
         catch
         {
             _local = held;
             _previousLocal = heldPrevious;
             Invalidate(previous: true);
-            NotifyMoved();
+            NotifyMoved(teleport);
             throw;
         }
     }
@@ -348,14 +348,14 @@ public partial class Entity
 
     // Notifies every component on this entity, then recurses into each branch that holds a collider.
     // The last child is visited by the loop instead of a call. A deep chain then costs no stack.
-    private void NotifyMoved()
+    private void NotifyMoved(bool teleport)
     {
         Entity entity = this;
         while (true)
         {
             foreach (Component component in entity.LiveComponents)
             {
-                component.OnEntityMoved();
+                component.OnEntityMoved(teleport);
             }
 
             ReadOnlySpan<Entity> children = entity.Children;
@@ -364,7 +364,7 @@ public partial class Entity
                 // A handler that removed a sibling outside a step leaves its slot empty in this span.
                 if (children[index] is { _movementTrackers: > 0 } child)
                 {
-                    child.NotifyMoved();
+                    child.NotifyMoved(teleport);
                 }
             }
 

@@ -49,6 +49,12 @@ public sealed class Sequence
     // Set when the owner leaves while the routine runs. The routine is abandoned at its next wait.
     private bool _stopping;
 
+    // The tick the owner last stepped this sequence or it parked, which a wait's source resumes it on.
+    private long? _armedTick;
+
+    // The parked call a source's wake found over, which that wake runs once every wait there is checked.
+    private RoutineCall? _ready;
+
     /// <summary>Whether a routine is running. False before the first start and once the routine returns or is stopped.</summary>
     public bool IsRunning => _root is not null;
 
@@ -76,6 +82,9 @@ public sealed class Sequence
     /// Spends one tick of the current wait, or checks its condition, and runs the routine on to its next
     /// wait once it is over. On a sequence that is not running it does nothing.
     /// </summary>
+    /// <remarks>
+    /// A wait an animator gave can also resume inside that animator's step, on a tick this sequence has stepped.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">Called from this sequence's own routine.</exception>
     public void Step()
     {
@@ -92,8 +101,13 @@ public sealed class Sequence
         }
         else if (over)
         {
+            parked.Wait.Source?.Unpark(this);
             parked.Wait = default;
             Run(parked);
+        }
+        else if (parked.Wait.Source is { } source)
+        {
+            _armedTick = source.Tick;
         }
     }
 
@@ -110,6 +124,7 @@ public sealed class Sequence
     private void Run(RoutineCall call)
     {
         _parked = null;
+        _ready = null;
         _inRoutine = true;
         try
         {
@@ -123,6 +138,11 @@ public sealed class Sequence
                     if (_stopping)
                     {
                         Abandon();
+                    }
+                    else if (call.Wait.Source is { } source)
+                    {
+                        source.Park(this);
+                        _armedTick = source.Tick;
                     }
 
                     return;
@@ -158,6 +178,27 @@ public sealed class Sequence
         {
             _inRoutine = false;
         }
+    }
+
+    internal bool IsParkedOn(WaitSource source) => _parked is { } parked && parked.Wait.Source == source;
+
+    // A source's wake checks its wait, which is over only on a tick this sequence stepped or parked.
+    internal void CheckWake(WaitSource source)
+    {
+        _ready = IsParkedOn(source) && _armedTick is { } armed && armed == source.Tick && Check(_parked!.Wait) ? _parked : null;
+    }
+
+    // Then runs the routine on, unless another routine resumed in the same wake stopped or restarted this one.
+    internal void Resume()
+    {
+        if (_ready is not { } ready || ready != _parked)
+        {
+            return;
+        }
+
+        _ready = null;
+        ready.Wait = default;
+        Run(ready);
     }
 
     private bool Check(Wait wait)
@@ -197,6 +238,8 @@ public sealed class Sequence
     private void Abandon()
     {
         _stopping = false;
+        _ready = null;
+        _parked?.Wait.Source?.Unpark(this);
         RoutineCall? call = _parked ?? _root;
         _root = null;
         _parked = null;

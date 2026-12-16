@@ -6,30 +6,45 @@ namespace Capsule.Animation;
 /// What a <see cref="Routine"/> awaits before it goes on.
 /// </summary>
 /// <remarks>
-/// The default value continues at once.
+/// The default value continues at once. A wait an animator gives, such as <c>UntilFinished</c>, also resumes inside
+/// that animator's step. The routine goes on in the step the animation meets it.
 /// </remarks>
 public readonly partial struct Wait
 {
-    private static readonly Func<object?, Delegate, bool> Stateless = static (_, condition) => ((Func<bool>)condition)();
+    private static readonly Func<object?, object?, bool> Stateless = static (_, condition) => ((Func<bool>)condition!)();
 
     private readonly object? _state;
 
-    private readonly Delegate? _condition;
+    // The condition, or what a source's check reads beside its state.
+    private readonly object? _argument;
 
-    // Calls the condition with its state. Each state type shares one, and a wait allocates nothing.
-    private readonly Func<object?, Delegate, bool>? _check;
+    // Reads the state and argument. Each kind of wait shares one, and a wait allocates nothing.
+    private readonly Func<object?, object?, bool>? _check;
 
     internal int TickCount { get; }
 
     internal bool HasCondition => _check is not null;
 
+    internal WaitSource? Source { get; }
+
+    internal bool Suspends { get; }
+
     private Wait(int ticks) => TickCount = ticks;
 
-    private Wait(object? state, Delegate condition, Func<object?, Delegate, bool> check)
+    private Wait(object? state, object? argument, Func<object?, object?, bool> check)
     {
         _state = state;
-        _condition = condition;
+        _argument = argument;
         _check = check;
+    }
+
+    // A wait its source checks in its own step, as well as its sequence on each step. One that suspends is not checked
+    // at the await. It waits for a change still to come.
+    internal Wait(WaitSource source, object state, object? argument, Func<object?, object?, bool> check, bool suspends = false)
+        : this(state, argument, check)
+    {
+        Source = source;
+        Suspends = suspends;
     }
 
     /// <summary>
@@ -66,7 +81,6 @@ public readonly partial struct Wait
     /// </remarks>
     /// <example>
     /// <code>
-    /// await Wait.Until(_animator, static animator =&gt; animator.IsFinished);
     /// await Wait.Until(this, static avatar =&gt; avatar.IsOnFloor);
     /// </code>
     /// </example>
@@ -83,12 +97,12 @@ public readonly partial struct Wait
     [EditorBrowsable(EditorBrowsableState.Never)]
     public Awaiter GetAwaiter() => new(this);
 
-    internal bool IsMet() => _check!(_state, _condition!);
+    internal bool IsMet() => _check!(_state, _argument);
 
     private static class StateCheck<TState>
         where TState : class
     {
-        internal static readonly Func<object?, Delegate, bool> Check =
-            static (state, condition) => ((Func<TState, bool>)condition)((TState)state!);
+        internal static readonly Func<object?, object?, bool> Check =
+            static (state, condition) => ((Func<TState, bool>)condition!)((TState)state!);
     }
 }

@@ -28,13 +28,16 @@ namespace Capsule.Animation;
 /// ValueAnimator&lt;float&gt; glow = new(row => material.Set("Row", row));
 /// Add(glow);
 /// glow.Play(CapsuleAssets.Clips.PulseClip);
-/// await Wait.Until(() => glow.IsFinished);
+/// await glow.UntilFinished();
 /// </code>
 /// </example>
 /// <typeparam name="T">The type of value the clips it plays hold.</typeparam>
 public sealed class ValueAnimator<T> : Component
 {
+    private static readonly Func<object?, object?, bool> FinishedCheck = static (animator, _) => ((ValueAnimator<T>)animator!).IsFinished;
+
     private readonly Action<T> _setter;
+    private readonly WaitSource _waits;
 
     private AnimationPlayback _playback;
     private AnimationClock _clock = new();
@@ -74,6 +77,7 @@ public sealed class ValueAnimator<T> : Component
         ArgumentNullException.ThrowIfNull(setter);
 
         _setter = setter;
+        _waits = CreateWaitSource();
     }
 
     /// <summary>How many clip ticks each step advances. One by default, and zero holds the value.</summary>
@@ -115,6 +119,10 @@ public sealed class ValueAnimator<T> : Component
         FollowSteps();
         Write(clip.Values[0], clip.ValueId(0));
     }
+
+    /// <summary>Resumes a routine once <see cref="IsFinished"/> reads true, checked at the await and then in each step of this animator.</summary>
+    /// <remarks>A clip already finished continues at once. Play the next clip before awaiting it.</remarks>
+    public Wait UntilFinished() => new(_waits, this, null, FinishedCheck);
 
     /// <summary>Spends the rest of <see cref="Clip"/> at once, landing on its last value, finished.</summary>
     /// <remarks>
@@ -188,6 +196,12 @@ public sealed class ValueAnimator<T> : Component
 
     /// <inheritdoc/>
     protected internal override void OnStep(in StepContext context)
+    {
+        StepClip(context);
+        _waits.Wake();
+    }
+
+    private void StepClip(in StepContext context)
     {
         if (Clip is not { } clip)
         {

@@ -161,6 +161,9 @@ public abstract class Component
     /// </remarks>
     protected Sequence CreateSequence() => Scenes.Entity.Bind(ref _sequences);
 
+    // The waits a component gives resume their routines in its own step, on the tick its scene is stepping.
+    private protected WaitSource CreateWaitSource() => new(this, static component => ((Component)component).Entity?.SceneOrNull?.SteppingTick);
+
     /// <summary>
     /// Appends assets this component declares beyond those its class's code names. Collection can run before
     /// <see cref="OnStart"/>.
@@ -193,7 +196,7 @@ public abstract class Component
     }
 
     // Runs whenever the entity's position is written, including a teleport.
-    internal virtual void OnEntityMoved()
+    internal virtual void OnEntityMoved(bool teleport)
     {
     }
 

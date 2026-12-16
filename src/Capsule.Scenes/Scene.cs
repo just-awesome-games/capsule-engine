@@ -79,6 +79,13 @@ public partial class Scene
     // The current stepping tick, or null if not stepping.
     internal long? SteppingTick { get; private set; }
 
+    // Joining entities place their colliders while the scene drains additions after the late step.
+    internal ContactPhase ContactPhase
+    {
+        get => _drained ? ContactPhase.Unsettled : field;
+        set;
+    }
+
     internal ScenePhysics Physics { get; } = new();
 
     internal SceneVisibility Visibility { get; }

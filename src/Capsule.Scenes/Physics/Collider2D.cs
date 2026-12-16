@@ -54,6 +54,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
 
     // Whether the warning for a contact handler with ReportsContacts off has fired. It fires once a lifetime.
     private bool _warnedHandlerUnheard;
+    private bool _warnedLateMove;
 
     private CollisionWorld2D? _world;
     private Scene? _scene;
@@ -69,6 +70,9 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     private ColliderContact2D[] _touching = [];
     private ColliderContact2D[] _wasTouching = [];
     private int _touchingCount;
+
+    // Null when no dispatch is due. A disable before our turn still owes the exits the gather found.
+    private int? _pendingExits;
 
     // Whether each entry of _touching has been raised through ContactEntered and is owed a
     // ContactExited.
@@ -356,7 +360,11 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// after every entity's step and before any late step.
     /// </summary>
     /// <remarks>
-    /// A move made after the settle shows on the next one. Disabling or detaching the collider, or turning
+    /// All reporters gather before the first contact event. A move in a handler or late step changes
+    /// live queries at once and shows in contacts next step. Move in <see cref="Entity.OnStep"/>
+    /// for same-step contacts. Development builds warn once per collider on late movement, except
+    /// for explicit <see cref="Entity.Teleport"/> calls.
+    /// Disabling or detaching the collider, or turning
     /// <see cref="ReportsContacts"/> off, empties the list at once, and a scene removal made during a step
     /// empties it at the step's end. A collider out of the world at the settle holds an empty list until
     /// the next settle, and one on a held entity keeps the list from its last settle. A span read before
@@ -673,6 +681,13 @@ public abstract partial class Collider2D : Component, ISettleListEntry
         _dispatching = true;
         try
         {
+            int leftCount = _pendingExits ?? 0;
+            _pendingExits = null;
+            for (int index = 0; index < leftCount; index++)
+            {
+                ContactExited?.Invoke(_wasTouching[index]);
+            }
+
             for (int index = 0; index < count; index++)
             {
                 if (announced[index])
@@ -687,7 +702,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
         }
     }
 
-    internal void SettleContacts()
+    internal void GatherContacts()
     {
         if (_world is not { } world)
         {
@@ -707,8 +722,19 @@ public abstract partial class Collider2D : Component, ISettleListEntry
 
         ReserveContacts(count);
         (_touching, _wasTouching) = (_wasTouching, _touching);
-        int leftCount = Diff(world, found, _touchingCount);
+        _pendingExits = Diff(world, found, _touchingCount);
         _touchingCount = count;
+    }
+
+    internal void DispatchContacts()
+    {
+        if (_pendingExits is not { } leftCount)
+        {
+            return;
+        }
+
+        _pendingExits = null;
+        int count = _touchingCount;
 
         ColliderContact2D[] touching = _touching;
         ColliderContact2D[] left = _wasTouching;

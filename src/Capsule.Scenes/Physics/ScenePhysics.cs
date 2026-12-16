@@ -81,8 +81,22 @@ internal sealed class ScenePhysics
             {
                 if (!collider.Entity!.Held)
                 {
-                    collider.SettleContacts();
+                    collider.GatherContacts();
                 }
+            }
+        }
+        finally
+        {
+            _contactReporters.End();
+        }
+
+        // A handler may teleport a target. Every reporter has already seen it at the same position.
+        _contactReporters.Begin();
+        try
+        {
+            while (_contactReporters.TryNext(out Collider2D? collider))
+            {
+                collider.DispatchContacts();
             }
         }
         finally

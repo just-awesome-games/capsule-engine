@@ -1,5 +1,6 @@
 using System.Numerics;
 using Capsule.Diagnostics;
+using Capsule.Physics;
 using Capsule.Rendering;
 
 namespace Capsule.Scenes;
@@ -192,6 +193,7 @@ public sealed class SceneSimulation : ISimulation, IDisposable
         finally
         {
             _stepping = false;
+            Scene.ContactPhase = ContactPhase.Unsettled;
         }
 
         Run.EndStep();
@@ -218,8 +220,9 @@ public sealed class SceneSimulation : ISimulation, IDisposable
         Scene.RunStep(in context);
         Scene.StepEntities(in context);
 
-        // Contacts settle once every position this step produces is final.
+        Scene.ContactPhase = ContactPhase.Dispatching;
         Scene.Physics.SettleContacts();
+        Scene.ContactPhase = ContactPhase.Settled;
 
         // Late steps run in step order and read the settled contacts.
         Scene.LateStepEntities(in context);

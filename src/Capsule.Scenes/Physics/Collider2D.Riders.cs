@@ -1,4 +1,5 @@
 using System.Numerics;
+using Capsule.Diagnostics;
 using Capsule.Scenes;
 
 namespace Capsule.Physics;
@@ -9,7 +10,7 @@ public abstract partial class Collider2D
 {
     // A collider no body is moved by only follows its entity. One that is carries its riders by the
     // same translation and then shoves the bodies it moved into.
-    internal override void OnEntityMoved()
+    internal override void OnEntityMoved(bool teleport)
     {
         FollowScale();
 
@@ -19,6 +20,16 @@ public abstract partial class Collider2D
         }
 
         Vector2 position = Entity!.WorldPosition;
+        if (Development.IsSupported && !teleport && !_warnedLateMove
+            && _scene!.ContactPhase != ContactPhase.Unsettled && position != world.PositionOf(_handle))
+        {
+            _warnedLateMove = true;
+            string phase = _scene.ContactPhase == ContactPhase.Dispatching ? "contact dispatch" : "the late step";
+            Log.Warning(
+                $"A {GetType().Name} on a {Entity.GetType().Name} moved during {phase}. Contacts see the move next step. "
+                + "Move in OnStep or use Teleport for an intentional jump");
+        }
+
         bool moves = _riders.Count > 0 || (_scene!.Physics.MovedByLayers & (1UL << _layerIndex)) != 0;
 
         // A move made from inside this collider's own carry, by a Crushed handler, only follows the

@@ -11,6 +11,63 @@ public sealed class ColliderDiagnosticsTests : IDisposable
 {
     public void Dispose() => Log.UseSink(null);
 
+    [Fact]
+    public void ALateParentMove_WarnsOnceForItsActiveChildButATeleportIsQuiet()
+    {
+        CollectingLogSink sink = new();
+        Log.UseSink(sink);
+        SceneFixtures.Drifter parent = new(Vector2.Zero, Vector2.Zero);
+        Entity child = new(parent, Vector2.Zero);
+        BoxCollider2D box = child.Add(new BoxCollider2D(Vector2.One));
+        bool teleport = true;
+        SceneFixtures.HookScene scene = new(lateStep: (Scene _, in StepContext _) =>
+        {
+            if (teleport)
+            {
+                parent.Teleport(parent.Position + Vector2.One);
+            }
+            else
+            {
+                parent.Position += Vector2.One;
+            }
+        });
+        scene.Add(parent);
+        using SimulationHost run = new(scene);
+        run.Step();
+        teleport = false;
+        box.Enabled = false;
+        run.Step();
+        Assert.Empty(sink.Entries);
+
+        box.Enabled = true;
+        run.Step(2);
+
+        LogEntry warning = Assert.Single(sink.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains("late step", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(new Vector2(4f), child.WorldPosition);
+    }
+
+    [Fact]
+    public void MovingABodyInAContactHandler_WarnsButStillMoves()
+    {
+        CollectingLogSink sink = new();
+        Log.UseSink(sink);
+        SceneFixtures.Body body = new(Vector2.Zero, CollisionFixtures.Solid);
+        body.Collider.Detects = new(CollisionWorld2D.DefaultLayerName);
+        body.Collider.ReportsContacts = true;
+        body.Collider.ContactEntered += _ => body.Mover.Move(Vector2.UnitX);
+        Scene scene = new();
+        scene.Add(body);
+        scene.Add(new SceneFixtures.Body(Vector2.Zero));
+        using SimulationHost run = new(scene);
+
+        run.Step();
+
+        Assert.Equal(Vector2.UnitX, body.Position);
+        Assert.Contains("contact dispatch", Assert.Single(sink.Entries).Message, StringComparison.Ordinal);
+    }
+
     // A collider that reports contacts but detects nothing is a silent no-op. It warns once each
     // time it enters that state while registered: on registering, on a Detects or ReportsContacts
     // write, and on rejoining a scene. Steps and writes that keep it in the state stay quiet. A

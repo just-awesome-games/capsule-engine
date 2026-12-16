@@ -138,6 +138,57 @@ public sealed class ColliderContactReportTests
         Assert.Contains(touching, contact => contact.OtherCollider == replacement.Collider);
     }
 
+    [Fact]
+    public void TeleportingFromAnEnter_ReachesTheDestinationSensorNextStep()
+    {
+        Scene scene = new();
+        Body entrance = Sensor();
+        Body exit = Sensor();
+        exit.Position = new Vector2(100f, 0f);
+        Body player = new(Vector2.Zero);
+        entrance.Collider.ContactEntered += _ => player.Teleport(exit.Position);
+        scene.Add(entrance);
+        scene.Add(exit);
+        scene.Add(player);
+        using SimulationHost run = new(scene);
+
+        run.Step();
+
+        Assert.Equal(exit.Position, player.Position);
+        Assert.Empty(exit.Collider.Touching.ToArray());
+        run.Step();
+        Assert.Same(player, Assert.Single(exit.Collider.Touching.ToArray()).OtherEntity);
+    }
+
+    [Fact]
+    public void DisabledBeforeDispatch_ExitsPreviousContactsAndCancelsNewEnters()
+    {
+        Scene scene = new();
+        Body first = Sensor();
+        first.Position = new Vector2(100f, 0f);
+        Body second = Sensor();
+        Body old = new(Vector2.Zero);
+        Body arriving = new(new Vector2(200f, 0f));
+        first.Collider.ContactEntered += _ => second.Collider.Enabled = false;
+        List<Entity?> enters = [];
+        List<Entity?> exits = [];
+        second.Collider.ContactEntered += contact => enters.Add(contact.OtherEntity);
+        second.Collider.ContactExited += contact => exits.Add(contact.OtherEntity);
+        scene.Add(first);
+        scene.Add(second);
+        scene.Add(old);
+        scene.Add(arriving);
+        using SimulationHost run = new(scene);
+        run.Step();
+        old.Position = first.Position;
+        arriving.Position = second.Position;
+        run.Step();
+
+        Assert.Same(old, Assert.Single(enters));
+        Assert.Same(old, Assert.Single(exits));
+        Assert.Empty(second.Collider.Touching.ToArray());
+    }
+
     // Contacts settle between the entity steps and the late steps. A late step's move shows on the next
     // settle, and the list a late step reads is the one that settle wrote.
     [Fact]

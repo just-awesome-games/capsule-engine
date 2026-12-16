@@ -19,7 +19,9 @@ namespace Capsule.Animation;
 /// drawn over an avatar. Construction writes the renderer's frame into each layer.
 /// </para>
 /// <para>
-/// An entity reading the animator in <see cref="Entity.OnStep"/> sees the frame the previous step drew.
+/// An entity reading the animator in <see cref="Entity.OnStep"/> sees the frame the previous step drew. A routine that
+/// awaits <see cref="UntilFinished"/>, <see cref="UntilReached"/> or <see cref="Until"/> goes on inside the animator's
+/// step that meets it, before contacts settle.
 /// </para>
 /// </remarks>
 /// <example>
@@ -40,6 +42,14 @@ public sealed class SpriteAnimator : Component
     // Both event buffers start at this many names, and a step reporting more doubles them.
     private const int InitialEvents = 4;
 
+    private static readonly Func<object?, object?, bool> FinishedCheck = static (animator, _) => ((SpriteAnimator)animator!).IsFinished;
+
+    private static readonly Func<object?, object?, bool> ReachedCheck =
+        static (animator, name) => ((SpriteAnimator)animator!).ReachedThisTick((string)name!);
+
+    private static readonly Func<object?, object?, bool> ConditionCheck =
+        static (animator, condition) => ((Func<SpriteAnimator, bool>)condition!)((SpriteAnimator)animator!);
+
     private readonly SpriteRenderer _renderer;
     private readonly SpriteRenderer[] _layers;
 
@@ -56,6 +66,11 @@ public sealed class SpriteAnimator : Component
     // What a Play or the removal rewind reported since that step. The animator's next step makes it readable.
     private string[] _pending = new string[InitialEvents];
     private int _pendingCount;
+
+    // The tick of the animator's last step, which made _readable. A wait reads a report only on the step that made it.
+    private long _steppedTick = -1;
+
+    private readonly WaitSource _waits;
 
     /// <summary>Raised on the step that spends a non-looping clip's last tick, as <see cref="IsFinished"/> turns true.</summary>
     /// <remarks>
@@ -168,6 +183,7 @@ public sealed class SpriteAnimator : Component
 
         _renderer = renderer;
         _layers = layers.ToArray();
+        _waits = CreateWaitSource();
         foreach (SpriteRenderer layer in _layers)
         {
             layer.Sprite = renderer.Sprite;
@@ -217,7 +233,8 @@ public sealed class SpriteAnimator : Component
     /// <para>
     /// A report is readable from the animator step that makes it until the animator's next step. A
     /// <c>Play</c> reports toward the animator's next step. A reader that steps after the animator sees
-    /// the event on that step, and a reader that steps before it sees the event one step later. A held
+    /// the event on that step, and a reader that steps before it sees the event one step later. A routine
+    /// awaiting <see cref="UntilReached"/> goes on in the animator step that makes the report. A held
     /// animator's reports stay readable until it steps. Removal from the scene clears every report, and
     /// its rewind reports frame 0 toward the animator's first step after it rejoins a scene.
     /// </para>
@@ -367,6 +384,55 @@ public sealed class SpriteAnimator : Component
         Reposition(clip);
     }
 
+    /// <summary>Resumes a routine once <see cref="IsFinished"/> reads true, checked at the await and then in each step of this animator.</summary>
+    /// <remarks>
+    /// A clip already finished continues at once. Play the next clip before awaiting it. The animator resumes a routine
+    /// only on a tick its sequence has stepped, and an owner holding the sequence holds the routine.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// _animator.Play(CapsuleAssets.Sprites.AvatarSheet.Clips.Wave);
+    /// await _animator.UntilFinished();
+    /// </code>
+    /// </example>
+    public Wait UntilFinished() => new(_waits, this, null, FinishedCheck);
+
+    /// <summary>Resumes a routine in the next step of this animator that reaches the event <paramref name="name"/>.</summary>
+    /// <remarks>
+    /// It always waits. A report made before the await is past, and a loop awaiting the same event meets each report once.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// _animator.Play(CapsuleAssets.Sprites.AvatarSheet.Clips.Jump);
+    /// await _animator.UntilReached(CapsuleAssets.Sprites.AvatarSheet.Events.Takeoff);
+    /// _body.Velocity = JumpVelocity;
+    /// </code>
+    /// </example>
+    /// <param name="name">The event's name as the sheet declared it. The sheet's generated <c>Events</c> class lists them.</param>
+    public Wait UntilReached(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        return new Wait(_waits, this, name, ReachedCheck, suspends: true);
+    }
+
+    /// <summary>
+    /// Resumes a routine once <paramref name="condition"/> reads true of this animator, checked at the await and then in
+    /// each step of this animator.
+    /// </summary>
+    /// <remarks>Mark the lambda <see langword="static"/>. It then reads only the animator it is passed, and the wait allocates nothing.</remarks>
+    /// <example>
+    /// <code>
+    /// await _animator.Until(static animator =&gt; animator.FrameIndex == 3);
+    /// </code>
+    /// </example>
+    public Wait Until(Func<SpriteAnimator, bool> condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        return new Wait(_waits, this, condition, ConditionCheck);
+    }
+
     private void Reposition(SpriteClip clip)
     {
         _then = null;
@@ -390,6 +456,7 @@ public sealed class SpriteAnimator : Component
     protected internal override void OnRemovedFromScene()
     {
         Paused = false;
+        _steppedTick = -1;
         Array.Clear(_readable, 0, _readableCount);
         _readableCount = 0;
         Array.Clear(_pending, 0, _pendingCount);
@@ -415,6 +482,9 @@ public sealed class SpriteAnimator : Component
         {
             FollowSteps();
         }
+
+        // Last. A routine resumed here reads the whole step and may play the next clip.
+        _waits.Wake();
     }
 
     // An animator steps while a clip has ticks to spend or a clip to chain, while a finished clip still owes
@@ -430,6 +500,7 @@ public sealed class SpriteAnimator : Component
         (_readableCount, _pendingCount) = (_pendingCount, _readableCount);
         Array.Clear(_pending, 0, _pendingCount);
         _pendingCount = 0;
+        _steppedTick = context.Tick;
 
         if (Clip is not { } clip)
         {
@@ -530,6 +601,10 @@ public sealed class SpriteAnimator : Component
     }
 
     // Generated names are interned, and the ordinal comparison usually matches on reference first.
+    private bool SteppedThisTick => _steppedTick == _waits.Tick;
+
+    private bool ReachedThisTick(string name) => SteppedThisTick && Holds(_readable, _readableCount, name);
+
     private static bool Holds(string[] names, int count, string name)
     {
         for (int index = 0; index < count; index++)

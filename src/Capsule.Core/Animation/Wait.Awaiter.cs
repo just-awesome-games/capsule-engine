@@ -14,7 +14,7 @@ public readonly partial struct Wait
         internal Awaiter(Wait wait) => Wait = wait;
 
         /// <summary>Whether the wait is over at the await: zero ticks, or a condition that already reads true.</summary>
-        public bool IsCompleted => Wait.HasCondition ? Wait.IsMet() : Wait.TickCount == 0;
+        public bool IsCompleted => Wait.HasCondition ? !Wait.Suspends && Wait.IsMet() : Wait.TickCount == 0;
 
         /// <summary>Does nothing. A wait has no result.</summary>
         public void GetResult()

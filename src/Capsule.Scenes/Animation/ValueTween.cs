@@ -12,7 +12,8 @@ namespace Capsule.Animation;
 /// The tween moves in its late step. A <see cref="To"/> called during a step, such as from a press,
 /// shows its first tick on that step. Called after the tween's late step or outside a step, it shows it
 /// on the next. The setter runs whenever the value changes, and code setting the same property elsewhere
-/// is overwritten while a run moves it.
+/// is overwritten while a run moves it. A collider moved here meets contacts only on the next step: ease its
+/// position with a <see cref="Tween"/> its entity steps in <see cref="Entity.OnStep"/>.
 /// <para>
 /// A run holds while its entity does not step. Removal from the scene stops it where it stands.
 /// </para>
