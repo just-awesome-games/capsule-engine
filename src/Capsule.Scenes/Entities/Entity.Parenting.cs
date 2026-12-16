@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Capsule.Diagnostics;
 using Capsule.Rendering;
 using Capsule.UI;
 
@@ -8,6 +10,18 @@ namespace Capsule.Scenes;
 // Parenting: linking an entity under another, and every check a parent write makes before the link.
 public partial class Entity
 {
+    /// <summary>Reserves space for at least <paramref name="capacity"/> children and returns the resulting capacity.</summary>
+    /// <remarks>
+    /// Entities start with four slots. Reserve the peak during construction if more children can attach during play.
+    /// This never shrinks the list. Development builds report the first growth during play per parent type.
+    /// </remarks>
+    public int EnsureChildCapacity(int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+
+        return _children.EnsureCapacity(capacity);
+    }
+
     // Clears the parent, skipping the checks a public parent write makes.
     internal void Unparent()
     {
@@ -27,6 +41,11 @@ public partial class Entity
             if (parent._firstChildHole >= 0)
             {
                 parent.CompactChildren();
+            }
+
+            if (Development.IsSupported && parent._started && parent._children.Count == parent._children.Capacity)
+            {
+                ChildGrowth.Report(parent);
             }
 
             _childSlot = parent._children.Count;
@@ -129,7 +148,7 @@ public partial class Entity
 
         if (parent.Space == RenderSpace.World && MayHoldScreenOnly)
         {
-            RequireNothingScreenOnly($"under the {parent.GetType().Name}");
+            RequireNothingScreenOnly(parent);
         }
 
         // The entity's own settings, not its current root's: a child of a scrolled root may move to another parent.
@@ -200,16 +219,18 @@ public partial class Entity
     {
         if (!OnScreen && MayHoldScreenOnly)
         {
-            RequireNothingScreenOnly("as a root");
+            RequireNothingScreenOnly(parent: null);
         }
     }
 
     // Throws where this subtree, about to draw in the world, holds a clip or a scroll container, which only the screen
-    // layer applies. `where` names the place it would draw from.
-    private void RequireNothingScreenOnly(string where)
+    // layer applies. `parent` is where it would draw from, or null as a root. The message is built only to throw, since
+    // a parent write passes here on every success.
+    private void RequireNothingScreenOnly(Entity? parent)
     {
         if (FirstScreenOnly() is { } holder)
         {
+            string where = parent is null ? "as a root" : $"under the {parent.GetType().Name}";
             throw new InvalidOperationException(
                 $"A {GetType().Name} would draw in the world {where}, where the {holder.GetType().Name} beneath it cannot clip or scroll. Remove its {nameof(ClipRect)} or scroll container, or keep the tree under a screen root.");
         }
@@ -279,4 +300,18 @@ public partial class Entity
 
     private InvalidOperationException Unscrollable(Component component) =>
         new($"A {component.GetType().Name} answers at its authored position while a scroll factor or offset draws this {GetType().Name} elsewhere. Remove the {component.GetType().Name}, or set the scroll factor to one and the offset to zero.");
+
+    private static class ChildGrowth
+    {
+        private static readonly ConcurrentDictionary<Type, byte> Reported = new();
+
+        public static void Report(Entity parent)
+        {
+            Type type = parent.GetType();
+            if (Reported.TryAdd(type, 0))
+            {
+                Log.Write(LogLevel.Debug, $"{type.Name} exceeded {parent._children.Capacity} children in play. Reserve its peak with {nameof(EnsureChildCapacity)}.");
+            }
+        }
+    }
 }

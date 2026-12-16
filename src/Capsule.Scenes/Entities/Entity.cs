@@ -32,7 +32,8 @@ public partial class Entity
 
     private readonly List<Component> _components = [];
 
-    // Construction reserves four child slots. A pooled entity's first link in play then allocates no list and no array.
+    // Construction reserves four child slots, and EnsureChildCapacity more. A pooled entity's first link in play then
+    // allocates no list and no array.
     private readonly List<Entity> _children = new(4);
     private Entity? _parent;
 

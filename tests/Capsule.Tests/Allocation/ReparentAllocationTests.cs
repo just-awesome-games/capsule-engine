@@ -26,7 +26,8 @@ public sealed class ReparentAllocationTests
         Assert.Equal(0, bytes);
     }
 
-    // More leaves and returns than the root list has room for dead entries, all inside one step.
+    // More leaves and returns than the root list has room for dead entries, all inside one step. The traveller holds a
+    // child, and each write then also checks its tree for what only the screen applies.
     [Fact]
     public void ALeaveAndReturnBurstInOneStep_AllocatesNothing()
     {
@@ -39,6 +40,7 @@ public sealed class ReparentAllocationTests
     {
         Entity parent = new EntityHierarchyFixtures.Node(Vector2.Zero);
         Entity traveller = new EntityHierarchyFixtures.Node(Vector2.Zero);
+        _ = new Entity(traveller, Vector2.Zero);
         int steps = 0;
         SceneFixtures.HookScene scene = new(start: SceneFixtures.Opens(Vector2.Zero, new Vector2(1000f, 1000f)));
         scene.Add(parent);

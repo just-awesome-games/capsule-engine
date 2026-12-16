@@ -107,6 +107,10 @@ live at once, and the overlay's scene page shows each pool's peak beside its cap
 protected override void CollectAssets(AssetCollection assets) => assets.PoolLimit<Ripple>(capacity: 6);
 ```
 
+Each parent starts with four child slots. If more children can attach at once, call
+`EnsureChildCapacity` in its constructor to avoid growing the list during play. Development builds log the
+first such growth per parent type at debug level.
+
 Each kind of pooled entity is a type of its own, which the scene's pool is found by. Two effects that
 differ only in their clip are two small types. `EntityPool<T>` states when a spawner holds a pool of its
 own. A pool that must span scenes is a member of the game scene, `Run.GameScene<T>()`, and builds its entities where it lives. An
