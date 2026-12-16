@@ -17,6 +17,8 @@ internal sealed class TeeSaveStorage(ISaveStorage inner, List<RestoredSave> rest
     public void SetAside(string name) => inner.SetAside(name);
 
     public void Delete(string name) => inner.Delete(name);
+
+    public void Commit() => inner.Commit();
 }
 
 // A replay's medium: the recording's restored documents, with nothing persisted anywhere.
@@ -39,6 +41,10 @@ internal sealed class RecordedSaveStorage(IReadOnlyList<RestoredSave> saves) : I
     }
 
     public void Delete(string name)
+    {
+    }
+
+    public void Commit()
     {
     }
 }

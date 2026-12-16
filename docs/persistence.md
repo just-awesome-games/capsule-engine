@@ -66,10 +66,19 @@ protected override void OnStop()
 Split documents by how often they change: settings, a profile, a slot. Inside one document, each system
 contributes and reads back its own part.
 
+## When a write lands
+
+A step never waits for the disk. After each step the host hands its writes to a writer thread, which starts at most
+one batch a second. Writes in between coalesce: only a document's latest version lands, and once a document has been
+read or written, writing what it already holds writes nothing. A slider may write the settings document on every
+change. When the run ends, the host makes one last attempt at everything pending and waits up to four seconds for it.
+A medium that fails logs one warning and retries with each batch.
+
 ## On disk
 
 Each document is a plain JSON file, `<name>.save.json` in the saves directory, beside a backup of the
-previous write. The game's document sits verbatim under `document` and can be edited by hand:
+previous write. Each write reaches the disk before it replaces the file. The game's document sits verbatim
+under `document` and can be edited by hand:
 
 ```json
 {
@@ -98,7 +107,8 @@ In reach order, each lever overriding the one above it:
 1. The local folder's `saves` subfolder, the folder slugged from the game's name:
    `%LOCALAPPDATA%\my-game\saves` on Windows, `$XDG_DATA_HOME/my-game/saves` (else
    `~/.local/share/my-game/saves`) on Linux, `~/Library/Application Support/my-game/saves` on macOS.
-   `crash.log` sits beside `saves`.
+   `crash.log` sits beside `saves`. A storefront's cloud sync that mirrors a folder, such as Steam
+   Auto-Cloud, points at this directory and syncs `*.save.json` and `*.save.json.bak`.
 2. `EngineBuilder.WithLocalFolder(name)` renames the folder. A game renamed after release keeps its
    saves with it.
 3. `EngineBuilder.WithSaveDirectory(path)`, or `--saves <dir>`, moves the saves directory itself: a

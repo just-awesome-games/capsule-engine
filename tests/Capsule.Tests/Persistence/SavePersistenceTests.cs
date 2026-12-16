@@ -90,7 +90,7 @@ public sealed class SavePersistenceTests : IDisposable
     }
 
     // The stamp is host state: unstamped through the step that wrote it, stamped once the flush
-    // after that step persisted it, with the creation time carried forward by later flushes.
+    // after that step handed it to the medium, with the creation time carried forward by later flushes.
     [Fact]
     public void MetadataWrittenThisStep_IsVisibleNextStepAndCarriesItsCreationForward()
     {
@@ -104,7 +104,7 @@ public sealed class SavePersistenceTests : IDisposable
         SaveMetadata? first = host.Run.Saves.Metadata(Visits);
 
         host.Step(SceneFixtures.Step(1));
-        host.FlushSaves();
+        host.PersistSaves();
         SaveMetadata? second = host.Run.Saves.Metadata(Visits);
 
         Assert.Equal([null, first], metadata);
@@ -138,7 +138,7 @@ public sealed class SavePersistenceTests : IDisposable
 
         Assert.Equal(volume ?? new Settings().Volume, saves.Read(Preferences).Volume);
         Assert.Equal(volume ?? new Settings().Volume, saves.Read(Preferences).Volume);
-        host.FlushSaves();
+        host.PersistSaves();
 
         Assert.Equal(volume is not null, saves.Exists(Preferences));
         Assert.Equal(["settings"], storage.SetAside);
@@ -146,8 +146,8 @@ public sealed class SavePersistenceTests : IDisposable
         Assert.Contains(volume is null ? "absent" : "backup", Assert.Single(_log.Entries).Message, StringComparison.Ordinal);
     }
 
-    // A document the medium could not set aside stays as it is, beside the backup a write of the name would replace. Each
-    // later write of the name tries the set-aside again first, and persists once it lands.
+    // A document the medium could not set aside stays as it is, beside the backup a write of the name would replace. The
+    // set-aside is retried with each batch, and the write persists once it lands.
     [Fact]
     public void ADocumentTheMediumCannotSetAside_IsNotPersistedOverUntilItIs()
     {
@@ -158,41 +158,42 @@ public sealed class SavePersistenceTests : IDisposable
 
         using SceneHost host = new(ToScene<Counting>(), (in SceneTransition _) => new Counting(null), new Run(), storage);
         Assert.Equal(4, host.Run.Saves.Read(Preferences).Volume);
-        host.FlushSaves();
-
-        Assert.Equal("{\"Volume\":\"loud\"}", storage.Documents["settings"]);
-        Assert.Contains(_log.Entries, static entry => entry.Message.Contains("could not be set aside", StringComparison.Ordinal));
+        host.PersistSaves();
 
         host.Run.Saves.Write(Preferences, new Settings { Volume = 5 });
-        host.FlushSaves();
+        host.PersistSaves();
         Assert.Equal("{\"Volume\":\"loud\"}", storage.Documents["settings"]);
+        Assert.DoesNotContain(storage.Persisted, static document => document.Contains("Volume", StringComparison.Ordinal));
 
         storage.RefusesSetAside = false;
-        host.Run.Saves.Write(Preferences, new Settings { Volume = 6 });
-        host.FlushSaves();
+        host.PersistSaves();
         Assert.Equal(["settings"], storage.SetAside);
-        Assert.Contains("6", storage.Documents["settings"], StringComparison.Ordinal);
+        Assert.Contains("5", storage.Documents["settings"], StringComparison.Ordinal);
+        Assert.Single(_log.Entries, static entry => entry.Message.Contains("in use", StringComparison.Ordinal));
     }
 
-    // A medium that fails is a warning, never an exception into the step loop. The write is dropped
-    // and the next write of the name is the retry.
+    // A medium that fails is one warning on the main thread, never an exception into the step loop. The change stays
+    // pending and is retried with each batch until it lands, warning no more in between.
     [Fact]
-    public void AStorageThatThrows_LogsAWarningAndTheRunContinues()
+    public void AStorageThatThrows_WarnsOnce_AndRetriesUntilTheWriteLands()
     {
-        ThrowingSaveStorage storage = new();
+        MemorySaveStorage storage = new() { RefusesPersist = true };
         using SceneHost host = new(ToScene<SceneFixtures.Idle>(), (in SceneTransition _) => new SceneFixtures.Idle(), new Run(), storage);
 
         host.Run.Saves.Write(Visits, 1);
-        host.FlushSaves();
+        host.PersistSaves();
         host.Step(SceneFixtures.Step(0));
-        host.FlushSaves();
+        host.PersistSaves();
 
         LogEntry warning = Assert.Single(_log.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Contains("visits", warning.Message, StringComparison.Ordinal);
         Assert.Contains("disk full", warning.Message, StringComparison.Ordinal);
-        Assert.Null(host.Run.Saves.Metadata(Visits));
-        Assert.Equal(1, storage.Attempts);
+        Assert.Equal(["1", "1"], storage.Persisted);
+
+        storage.RefusesPersist = false;
+        host.PersistSaves();
+        Assert.Equal("1", storage.Documents["visits"]);
     }
 
     // A window closed from outside the run tears the host down with no step after it: what the
@@ -204,7 +205,7 @@ public sealed class SavePersistenceTests : IDisposable
         SceneHost host = new(ToScene<SavingOnStop>(), (in SceneTransition _) => new SavingOnStop(), new Run(), storage);
 
         host.Step(SceneFixtures.Step(0));
-        host.FlushSaves();
+        host.PersistSaves();
         Assert.Empty(storage.Documents);
 
         host.Dispose();
@@ -261,73 +262,5 @@ public sealed class SavePersistenceTests : IDisposable
     private sealed class SavingOnStop : Scene
     {
         protected override void OnStop() => Run.Saves.Write(Visits, 7);
-    }
-
-    private sealed class MemorySaveStorage : ISaveStorage
-    {
-        internal Dictionary<string, string> Documents { get; } = new(StringComparer.Ordinal);
-
-        internal Dictionary<string, SaveMetadata> Metadata { get; } = new(StringComparer.Ordinal);
-
-        internal Dictionary<string, string> Backups { get; } = new(StringComparer.Ordinal);
-
-        internal List<string> SetAside { get; } = [];
-
-        internal bool RefusesSetAside { get; set; }
-
-        public void Restore(Action<RestoredSave> restore)
-        {
-            foreach ((string name, string document) in Documents)
-            {
-                restore(new RestoredSave(name, document, Metadata[name], Backups.GetValueOrDefault(name)));
-            }
-        }
-
-        public void Persist(string name, string document, SaveMetadata metadata)
-        {
-            Documents[name] = document;
-            Metadata[name] = metadata;
-        }
-
-        void ISaveStorage.SetAside(string name)
-        {
-            if (RefusesSetAside)
-            {
-                throw new IOException("in use");
-            }
-
-            SetAside.Add(name);
-            Delete(name);
-        }
-
-        public void Delete(string name)
-        {
-            Documents.Remove(name);
-            Metadata.Remove(name);
-        }
-    }
-
-    private sealed class ThrowingSaveStorage : ISaveStorage
-    {
-        internal int Attempts { get; private set; }
-
-        public void Restore(Action<RestoredSave> restore)
-        {
-        }
-
-        public void SetAside(string name)
-        {
-        }
-
-        public void Persist(string name, string document, SaveMetadata metadata)
-        {
-            Attempts++;
-
-            throw new IOException("disk full");
-        }
-
-        public void Delete(string name)
-        {
-        }
     }
 }

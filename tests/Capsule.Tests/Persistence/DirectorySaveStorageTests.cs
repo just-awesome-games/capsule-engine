@@ -130,10 +130,14 @@ public sealed class DirectorySaveStorageTests : IDisposable
         Assert.Contains("backup", Assert.Single(_log.Entries).Message, StringComparison.Ordinal);
     }
 
+    // A delete before the first write, as a document deleted and written again on a first run asks for, finds no
+    // directory and does nothing.
     [Fact]
     public void Delete_RemovesThePrimaryBackupAndStagedWrite_AndLeavesTheSetAside()
     {
         DirectorySaveStorage storage = new(Saves);
+        storage.Delete("settings");
+
         storage.Persist("settings", "1", Metadata);
         storage.Persist("settings", "2", Metadata);
         File.WriteAllText(Primary + ".corrupt", "old");

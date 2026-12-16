@@ -1,12 +1,14 @@
 namespace Capsule.Persistence;
 
 /// <summary>
-/// The medium a run's save documents are kept on. The host calls it on its own thread between
-/// steps, restoring once at boot and persisting, setting aside or removing after each step.
+/// The medium a run's save documents are kept on. The host restores from it once at boot on the main thread, and
+/// from then on calls it from one writer thread, never two calls at once, in batches that each end with
+/// <see cref="Commit"/>.
 /// </summary>
 /// <remarks>
 /// The desktop medium is <c>Capsule.Runtime.Persistence.DirectorySaveStorage</c>, and a platform
-/// that mounts a container replaces it through <c>EngineBuilder.WithSaveStorage</c>.
+/// that mounts a container replaces it through <c>EngineBuilder.WithSaveStorage</c>. A throw from any
+/// call after boot is logged once on the main thread, and the change it failed is retried with the next batch.
 /// </remarks>
 public interface ISaveStorage
 {
@@ -16,10 +18,7 @@ public interface ISaveStorage
     /// </summary>
     void Restore(Action<RestoredSave> restore);
 
-    /// <summary>
-    /// Writes the document under <paramref name="name"/>, replacing what was there. The host logs a
-    /// throw once and drops the write until the name is written again.
-    /// </summary>
+    /// <summary>Writes the document under <paramref name="name"/>, replacing what was there.</summary>
     void Persist(string name, string document, SaveMetadata metadata);
 
     /// <summary>
@@ -27,11 +26,23 @@ public interface ISaveStorage
     /// nothing when absent.
     /// </summary>
     /// <remarks>
-    /// The host calls it before the step's writes and deletes. Those then persist the backup read in the document's place,
-    /// or delete the name when no backup read. A medium that keeps nothing aside removes the document.
+    /// The host calls it before the name's write or delete in the same batch. That write then persists the backup read
+    /// in the document's place, or the delete removes the name when no backup read. A medium that keeps nothing aside
+    /// removes the document.
     /// </remarks>
     void SetAside(string name);
 
     /// <summary>Removes the document and whatever the medium keeps beside it. Does nothing when absent.</summary>
     void Delete(string name);
+
+    /// <summary>
+    /// Makes the batch's writes, set-asides and deletes durable together. A medium that writes each change through
+    /// does nothing here.
+    /// </summary>
+    /// <remarks>
+    /// A return means the whole batch is durable. A throw leaves the medium as if the batch was never applied, and the
+    /// host applies it again with the next one. A medium that cannot undo what it made visible before failing does not
+    /// throw.
+    /// </remarks>
+    void Commit();
 }

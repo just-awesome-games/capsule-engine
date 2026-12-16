@@ -8,13 +8,15 @@ using Capsule.Diagnostics;
 namespace Capsule.Persistence;
 
 /// <summary>
-/// A run's save documents, held in memory and reached through <c>Run.Saves</c>. Reads are
-/// synchronous, and a write or delete is persisted by the host after the step that made it and at
-/// the run's teardown.
+/// A run's save documents, held in memory and reached through <c>Run.Saves</c>. Reads and writes
+/// return at once, and the host persists each change on a writer thread after the step that made it.
 /// </summary>
 /// <remarks>
-/// A run with no storage behind it persists and stamps nothing. A document that no longer reads as its key's type, whatever
-/// edited it, is set aside with a warning at its first read, and its backup read in its place, else it is absent.
+/// A step never waits for the medium. Changes the medium has not caught up with are coalesced: only the latest
+/// version of a document lands. When the run ends, the host writes every change at once and waits a few seconds for
+/// it. A run with no storage behind it persists and stamps nothing. A document that no longer reads as its key's type,
+/// whatever edited it, is set aside with a warning at its first read, and its backup read in its place, else it is
+/// absent.
 /// </remarks>
 public sealed class SaveStore
 {
@@ -24,6 +26,10 @@ public sealed class SaveStore
     private readonly List<string> _names = [];
     private readonly HashSet<string> _dirty = new(StringComparer.Ordinal);
     private readonly HashSet<string> _setAside = new(StringComparer.Ordinal);
+
+    // Names deleted since the last hand-off. A write after the delete starts a new document, which keeps
+    // nothing the medium held beside the old one.
+    private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
 
     // Created on the first write. A run that never saves holds no serializer state.
     private ArrayBufferWriter<byte>? _buffer;
@@ -89,6 +95,7 @@ public sealed class SaveStore
         // Deleted once set aside. The medium keeps no backup that does not read either.
         _documents.Remove(key.Name);
         _names.RemoveAt(_names.BinarySearch(key.Name, StringComparer.Ordinal));
+        _deleted.Add(key.Name);
         _dirty.Add(key.Name);
         Log.Warning($"save '{key.Name}' no longer reads as {typeof(T).Name} and is set aside, and reads as absent: {failure}");
         value = default!;
@@ -97,16 +104,25 @@ public sealed class SaveStore
 
     /// <summary>Replaces the document. The value is serialized before this returns.</summary>
     /// <remarks>
-    /// A later mutation of <paramref name="value"/> does not reach the store. Accepted after
-    /// <c>Run.RequestExit</c>.
+    /// A later mutation of <paramref name="value"/> does not reach the store. Writing what the document already holds
+    /// persists nothing once this run has read or written it. Accepted after <c>Run.RequestExit</c>.
     /// </remarks>
     /// <exception cref="JsonException">The value cannot be serialized. The store is unchanged.</exception>
     public void Write<T>(SaveKey<T> key, T value)
     {
         ArgumentNullException.ThrowIfNull(key);
 
+        string document = Serialize(key, value);
+
+        // A restored document not yet read still carries the medium's backup, which a write discards.
+        ref Entry held = ref CollectionsMarshal.GetValueRefOrNullRef(_documents, key.Name);
+        if (!Unsafe.IsNullRef(ref held) && !held.Unread && held.Document == document)
+        {
+            return;
+        }
+
         // What the medium held before is no longer this document's, nor its backup.
-        ref Entry entry = ref Put(key.Name, Serialize(key, value));
+        ref Entry entry = ref Put(key.Name, document);
         entry.Unread = false;
         entry.Backup = null;
         _dirty.Add(key.Name);
@@ -133,18 +149,19 @@ public sealed class SaveStore
         }
 
         _names.RemoveAt(_names.BinarySearch(key.Name, StringComparer.Ordinal));
+        _deleted.Add(key.Name);
         _dirty.Add(key.Name);
         return true;
     }
 
     /// <summary>
-    /// When the host first and last persisted the document. Null while the document is absent or
-    /// not yet persisted.
+    /// When the host first and last handed the document to the medium. Null while the document is absent or
+    /// not yet handed over.
     /// </summary>
     /// <remarks>
-    /// This is host state, restored at boot and set at each flush. A document written this step
-    /// shows its stamp from the next step. Reading it into gameplay takes an input the determinism
-    /// contract does not cover.
+    /// This is host state, restored at boot and set when the host takes a step's changes, before the medium has
+    /// written them. A document written this step shows its stamp from the next step. Reading it into gameplay takes an
+    /// input the determinism contract does not cover.
     /// </remarks>
     public SaveMetadata? Metadata(SaveKey key)
     {
@@ -160,50 +177,27 @@ public sealed class SaveStore
     // read would otherwise persist fresh documents over the player's.
     internal void Restore(ISaveStorage storage) => storage.Restore(Restore);
 
-    // Persists every document written and removes every one deleted since the last flush, setting aside first a
-    // document found unreadable, and stamps what landed with `now` from the host's clock. A storage failure logs one
-    // warning and drops the name until it is written again. Nothing is thrown into the step loop.
-    internal void Flush(ISaveStorage storage, DateTimeOffset now)
+    // Hands every document written and every one deleted since the last hand-off to submit, stamped with `now` from
+    // the host's clock. A change carries the set-aside a read found it needs, and whether it starts a new document.
+    internal void Flush(Action<string, SaveChange> submit, DateTimeOffset now)
     {
         foreach (string name in _dirty)
         {
-            // Every set-aside comes with a write or delete of its name, which waits until the set-aside lands. Until then
-            // a write would rotate the document set aside over its backup.
-            if (_setAside.Contains(name))
-            {
-                try
-                {
-                    storage.SetAside(name);
-                    _setAside.Remove(name);
-                }
-                catch (Exception failure)
-                {
-                    Log.Warning($"save '{name}' could not be set aside, and waits for its next write: {failure.Message}");
-                    continue;
-                }
-            }
-
+            bool setAside = _setAside.Contains(name);
             ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_documents, name);
-
-            try
+            if (Unsafe.IsNullRef(ref entry))
             {
-                if (Unsafe.IsNullRef(ref entry))
-                {
-                    storage.Delete(name);
-                    continue;
-                }
+                submit(name, new SaveChange(null, default, setAside, Fresh: false));
+                continue;
+            }
 
-                SaveMetadata metadata = new(entry.Metadata?.CreatedAt ?? now, now);
-                storage.Persist(name, entry.Document, metadata);
-                entry.Metadata = metadata;
-            }
-            catch (Exception failure)
-            {
-                Log.Warning($"save '{name}' could not be persisted: {failure.Message}");
-            }
+            entry.Metadata = new SaveMetadata(entry.Metadata?.CreatedAt ?? now, now);
+            submit(name, new SaveChange(entry.Document, entry.Metadata.Value, setAside, _deleted.Contains(name)));
         }
 
         _dirty.Clear();
+        _setAside.Clear();
+        _deleted.Clear();
     }
 
     private void Restore(RestoredSave save)

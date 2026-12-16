@@ -9,10 +9,10 @@ namespace Capsule.Runtime.Persistence;
 /// <summary>Keeps each document as a <c>&lt;name&gt;.save.json</c> file under one directory.</summary>
 /// <remarks>
 /// A file is UTF-8 without a byte-order mark, LF and two-space indent. It holds the engine's <c>metadata</c>
-/// and the game's JSON verbatim as <c>document</c>. A write is staged as <c>.save.json.tmp</c> and swapped in,
-/// keeping the previous file as <c>.save.json.bak</c>, which restores as the document's backup. At restore, a file that
-/// does not parse is set aside as <c>.save.json.corrupt</c> and its backup restored in its place, with a warning either
-/// way. A document set aside later is moved to the same name.
+/// and the game's JSON verbatim as <c>document</c>. A write is staged as <c>.save.json.tmp</c>, flushed to the disk
+/// and swapped in, keeping the previous file as <c>.save.json.bak</c>, which restores as the document's backup. At
+/// restore, a file that does not parse is set aside as <c>.save.json.corrupt</c> and its backup restored in its place,
+/// with a warning either way. A document set aside later is moved to the same name.
 /// </remarks>
 public sealed class DirectorySaveStorage : ISaveStorage
 {
@@ -140,7 +140,12 @@ public sealed class DirectorySaveStorage : ISaveStorage
         string primary = PathOf(name);
         string staging = primary + StagingSuffix;
 
-        File.WriteAllBytes(staging, _buffer.WrittenSpan);
+        // On the disk before the swap. A power loss after it cannot leave the swapped-in file empty.
+        using (FileStream file = new(staging, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            file.Write(_buffer.WrittenSpan);
+            file.Flush(flushToDisk: true);
+        }
 
         if (File.Exists(primary))
         {
@@ -180,10 +185,23 @@ public sealed class DirectorySaveStorage : ISaveStorage
 
         string primary = PathOf(name);
 
-        // The backup goes first. A backup left alone would restore as an unfinished set-aside.
-        File.Delete(primary + BackupSuffix);
-        File.Delete(primary);
-        File.Delete(primary + StagingSuffix);
+        // The backup goes first. A backup left alone would restore as an unfinished set-aside. The first write creates
+        // the directory, and until then nothing is there to remove.
+        try
+        {
+            File.Delete(primary + BackupSuffix);
+            File.Delete(primary);
+            File.Delete(primary + StagingSuffix);
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Each change is durable once its call returns, and this does nothing.</remarks>
+    public void Commit()
+    {
     }
 
     private static bool TryParse(string path, out string document, out SaveMetadata metadata)

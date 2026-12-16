@@ -4,6 +4,7 @@ using Capsule.Diagnostics;
 using Capsule.Persistence;
 using Capsule.Rendering;
 using Capsule.Runtime.Audio;
+using Capsule.Runtime.Persistence;
 using Capsule.Scenes;
 
 namespace Capsule.Runtime.Scenes;
@@ -21,7 +22,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
     private readonly SceneComposer? _composer;
 
     // Null for a run with no medium behind its saves, which keeps them in memory and flushes nothing.
-    private readonly ISaveStorage? _saveStorage;
+    private readonly SaveWriter? _saveWriter;
 
     private readonly SceneRegistry? _registry;
 
@@ -100,10 +101,10 @@ internal sealed class SceneHost : ISimulation, IDisposable
         SceneKey = KeyOf(initialTarget);
 
         // Restored ahead of the first scene, whose start may read its settings.
-        _saveStorage = saveStorage;
         if (saveStorage is not null)
         {
             run.Saves.Restore(saveStorage);
+            _saveWriter = new SaveWriter(saveStorage);
         }
 
         // The first scene is collected before its start, as a transition collects its incoming scene. A game scene
@@ -125,7 +126,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
             }
             finally
             {
-                Failure.CleanUp(startFailure, FlushSaves, "Starting the run and then persisting the saves both failed.");
+                Failure.CleanUp(startFailure, StopSaves, "Starting the run and then persisting the saves both failed.");
             }
 
             throw;
@@ -406,15 +407,15 @@ internal sealed class SceneHost : ISimulation, IDisposable
         audio.Apply(mixer.TakeCommands());
     }
 
-    // Called after each step, which persists a document written in the step that requests exit, and
-    // again at disposal for what a scene's stop wrote on a window closed from outside the run. The
-    // clock is read here, because the store in Core reads none, and only when a document will land.
-    internal void FlushSaves()
+    // Hands the step's save changes to the writer. Called after each step, the one that requests exit included, and at
+    // disposal for what a scene's stop wrote.
+    internal void FlushSaves() => _saveWriter?.Submit(Run.Saves);
+
+    // Flushes, then waits for the medium to take every change, as a test that reads the medium needs.
+    internal void PersistSaves()
     {
-        if (_saveStorage is { } storage && Run.Saves.IsDirty)
-        {
-            Run.Saves.Flush(storage, DateTimeOffset.Now);
-        }
+        FlushSaves();
+        _saveWriter?.Drain();
     }
 
     // Ends a run that did not crash, once, after its last step: the last scene stops unless an exit
@@ -433,7 +434,14 @@ internal sealed class SceneHost : ISimulation, IDisposable
         _current.End();
     }
 
-    // End, then the saves written at once, while a window still stands: the operating system may end the
+    // Flushes, then waits for the medium and stops the writer.
+    private void StopSaves()
+    {
+        FlushSaves();
+        _saveWriter?.Dispose();
+    }
+
+    // End, then the saves persisted and the writer stopped, while a window still stands: the operating system may end the
     // process as soon as it closes. Dispose after it writes nothing more.
     internal void EndAndPersist()
     {
@@ -443,7 +451,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
         }
         finally
         {
-            FlushSaves();
+            StopSaves();
         }
     }
 
@@ -473,7 +481,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
                 }
                 finally
                 {
-                    FlushSaves();
+                    StopSaves();
                 }
             }
         }
