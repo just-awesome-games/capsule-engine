@@ -175,6 +175,32 @@ public sealed class SceneComposerTests : IDisposable
         }
     }
 
+    // Nothing can restart a scene the run has left. A scene built in code holds no document, and the one it followed
+    // would otherwise stay in memory for as long as it runs.
+    [Fact]
+    public void ABoundaryIntoASceneBuiltInCode_LetsGoOfTheDocumentItLeft()
+    {
+        Write(SceneFixtures.Room());
+        GatedPlatform platform = new();
+        SceneComposer composer = new(
+            new SceneRegistry(
+                SceneFixtures.Registry(),
+                [
+                    SceneRegistration.FromDocument(typeof(Porch), DocumentName, content => new Porch(content!.Value)),
+                    SceneRegistration.Plain(typeof(SceneFixtures.Idle), _ => new SceneFixtures.Idle()),
+                ]),
+            platform);
+        using SceneHost host = new(SceneTransition.ToScene(typeof(Porch), null), composer.Resolve, new Run(), composer: composer);
+
+        host.Step(SceneFixtures.Step(0));
+
+        Assert.IsType<SceneFixtures.Idle>(host.Scene);
+        platform.Gated = true;
+        Assert.True(composer.BeginRead(SceneTransition.ToScene(typeof(Porch), null)));
+        composer.EndRead();
+        platform.Gate.Set();
+    }
+
     // A later prefetch of another document ends the earlier read. Nothing keeps a superseded read or its document.
     [Fact]
     public void ConsecutivePrefetchesOfDifferentDocuments_HoldOneRead()
@@ -307,6 +333,12 @@ public sealed class SceneComposerTests : IDisposable
                 Run.RequestRestart();
             }
         }
+    }
+
+    // Leaves for a scene built in code on its first step.
+    private sealed class Porch(SceneContent content) : Scene(content)
+    {
+        protected override void OnStep(in StepContext context) => Run.RequestScene<SceneFixtures.Idle>();
     }
 
     private sealed class Lobby(List<string> log, int requestStep) : Scene

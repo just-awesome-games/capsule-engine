@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Capsule.Audio;
 using Capsule.Input;
@@ -36,6 +37,9 @@ public sealed class Run
     // Whether a step has begun, after which a language request waits for the next one.
     private bool _stepped;
     private bool _languagePending;
+
+    // The casing rules of each language applied, kept so that applying one again resolves nothing.
+    private Dictionary<string, TextInfo>? _casings;
 
     // The step length the last step ran at. Before the first step the clock reads 0 whatever it is.
     private double _stepSeconds;
@@ -126,6 +130,9 @@ public sealed class Run
 
     // The language keyed text resolves against, the last request applied.
     internal string? ActiveLanguage { get; private set; }
+
+    // The casing rules of the active language, which a cased label applies.
+    internal TextInfo Casing { get; private set; } = TextCasing.RulesFor(null);
 
     // Counts every applied language request. A keyed label re-resolves when it changes.
     internal int LanguageVersion { get; private set; }
@@ -716,8 +723,27 @@ public sealed class Run
     private void ApplyLanguage()
     {
         ActiveLanguage = Language;
+        Casing = CasingOf(Language);
         LanguageVersion++;
     }
+
+    private TextInfo CasingOf(string? language)
+    {
+        if (language is null)
+        {
+            return TextCasing.RulesFor(null);
+        }
+
+        _casings ??= new(StringComparer.Ordinal);
+        if (!_casings.TryGetValue(language, out TextInfo? rules))
+        {
+            rules = TextCasing.RulesFor(language);
+            _casings.Add(language, rules);
+        }
+
+        return rules;
+    }
+
     private void ThrowIfExitRequested()
     {
         if (ExitRequested)

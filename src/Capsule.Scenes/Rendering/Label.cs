@@ -77,8 +77,6 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     private KeyedTextResolver? _keyedText;
     private bool _keyed;
 
-    private TextCasing _casing;
-
     // The run laid out, built on the first draw or bounds read and kept until something it depends on changes.
     private LabelLayout? _layout;
 
@@ -812,7 +810,10 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         return _natural;
     }
 
-    private TextInfo? Casing() => _casing.For(Case, Entity?.SceneOrNull?.RunOrNull?.ActiveLanguage);
+    // The active language's rules while Case changes the text, and null while it draws as written. Outside a running
+    // scene a label takes the invariant rules.
+    private TextInfo? Casing() =>
+        Case == TextCase.AsWritten ? null : Entity?.SceneOrNull?.RunOrNull?.Casing ?? CultureInfo.InvariantCulture.TextInfo;
 
     // Shows _keyedText from the next read, once a keyed write has filled it. A refused write never gets here
     // and leaves the earlier text showing.

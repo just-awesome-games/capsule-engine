@@ -25,28 +25,18 @@ internal readonly record struct LabelLayoutKey(
     int LineSpacing,
     ImmutableArray<Shape2D> Exclusions);
 
-// The casing rules of the language a label last cased for, looked up once per language.
-internal struct TextCasing
+// The casing rules a run's labels case by, resolved when the run applies a language.
+internal static class TextCasing
 {
-    private string? _language;
-    private TextInfo? _rules;
-
-    // The rules for language while textCase changes the text, and null while it draws as written. A null language,
-    // outside a running scene, and one .NET has no rules for take the invariant rules.
-    internal TextInfo? For(TextCase textCase, string? language)
+    // The rules for language, ready to case: a culture's first casing call loads its rules, which costs milliseconds,
+    // and that cost is paid here rather than by the first cased label to lay out during play. A null language and
+    // one .NET has no rules for take the invariant rules.
+    internal static TextInfo RulesFor(string? language)
     {
-        if (textCase == TextCase.AsWritten)
-        {
-            return null;
-        }
+        TextInfo rules = CultureOf(language).TextInfo;
+        _ = rules.ToUpper('a');
 
-        if (_rules is null || language != _language)
-        {
-            _language = language;
-            _rules = CultureOf(language).TextInfo;
-        }
-
-        return _rules;
+        return rules;
     }
 
     private static CultureInfo CultureOf(string? language)

@@ -58,9 +58,9 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
     // Ends the read under way. One not yet started never starts, and one under way runs to its end unread.
     internal void EndRead() => EndReadUnless(null);
 
-    // Keeps the document of the scene a boundary opened, which a restart composes again, and lets go of the one
-    // the outgoing scene ran. A scene built in code keeps none.
-    internal void Entered(SceneKey? scene) => _running = scene is { } key ? HeldAs(key.Name) : null;
+    // Keeps the document of the scene a boundary opened, which a restart composes again, and lets go of every other,
+    // the outgoing scene's included. A scene built in code keeps none.
+    internal void Entered(SceneKey? scene) => _composed = _running = scene is { } key ? HeldAs(key.Name) : null;
 
     private string? DocumentNameOf(in SceneTransition target) => target.Kind switch
     {

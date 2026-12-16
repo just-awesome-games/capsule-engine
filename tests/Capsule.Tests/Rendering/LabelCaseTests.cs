@@ -59,6 +59,16 @@ public sealed class LabelCaseTests
         Assert.Equal(drawn, FontFixtures.Describe(host, FontFixtures.AlphabetFont(), FontFixtures.Alphabet));
     }
 
+    // A culture's first casing call loads its rules, which takes milliseconds. Resolved as the language applies, they
+    // cost a boot or a language change, never the first cased label to lay out during play.
+    [Fact]
+    public void ALanguagesCasingRules_ResolveAsTheLanguageApplies()
+    {
+        Run run = new() { Language = "tr" };
+
+        Assert.Equal("tr", run.Casing.CultureName);
+    }
+
     [Fact]
     public void AButtonsName_TakesTheCase()
     {
