@@ -21,8 +21,8 @@ public static class FixtureInput
     public static readonly InputAction Quit = new("quit");
 }
 
-// The smoke's game object, which binds its input as the run starts.
-public sealed class FixtureGame(Run run) : GameInstance(run)
+// The smoke's game scene, which binds its input as the run starts.
+public sealed class FixtureGame : Scene
 {
     protected override void OnStart() => Run.Input.Bind(FixtureInput.Quit, Key.Escape);
 }

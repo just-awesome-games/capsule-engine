@@ -98,6 +98,7 @@ internal sealed partial class FrameRenderer : IDisposable
     // output reuses the recording.
     private FrameView? _recordedView;
     private int _recordedBuild;
+    private int _recordedGameBuild;
     private (int Width, int Height, bool Shown, bool Captured) _recordedOutput;
 
     // A capture of Draw's frame, written once its command buffer completes.
@@ -186,7 +187,9 @@ internal sealed partial class FrameRenderer : IDisposable
     // capturePath: Where the frame is saved as a PNG once Submit has run it, or null for none. The
     // image is the canvas where a render resolution is configured, whose extent is independent of the
     // window, and the window pass where there is none. The overlay draws after it and never shows.
-    internal void Draw(FrameView view, float alpha, string? capturePath = null)
+    //
+    // game: The game scene's view, whose screen layer draws over the scene's, or null for a run without one.
+    internal void Draw(FrameView view, FrameView? game, float alpha, string? capturePath = null)
     {
         long started = Stopwatch.GetTimestamp();
         _shaders.Globals = view.ShaderGlobals;
@@ -203,15 +206,17 @@ internal sealed partial class FrameRenderer : IDisposable
         // passes a frame draws follow from its output. A reuse that does not hold records the frame again.
         (int width, int height) = _window is { } shown ? (shown.Width, shown.Height) : WindowSize;
         (int, int, bool, bool) output = (width, height, _window is not null, capturePath is not null);
-        bool reuse = ReferenceEquals(view, _recordedView) && view.Builds == _recordedBuild && output == _recordedOutput;
-        if (!Record(view, alpha, capturePath, reuse))
+        int gameBuild = game?.Builds ?? -1;
+        bool reuse = ReferenceEquals(view, _recordedView) && view.Builds == _recordedBuild && gameBuild == _recordedGameBuild && output == _recordedOutput;
+        if (!Record(view, game, alpha, capturePath, reuse))
         {
-            Record(view, alpha, capturePath, reuse: false);
+            Record(view, game, alpha, capturePath, reuse: false);
             _sprites.CompareCheck();
         }
 
         _recordedView = view;
         _recordedBuild = view.Builds;
+        _recordedGameBuild = gameBuild;
         _recordedOutput = output;
 
         GpuCopyPass copy = commands.BeginCopyPass();
@@ -237,7 +242,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
     // Walks the frame onto the draw list, as a recording or as a reuse of the last one, and returns whether the
     // walk holds.
-    private bool Record(FrameView view, float alpha, string? capturePath, bool reuse)
+    private bool Record(FrameView view, FrameView? game, float alpha, string? capturePath, bool reuse)
     {
         _sprites.Reset(reuse);
 
@@ -250,7 +255,7 @@ internal sealed partial class FrameRenderer : IDisposable
         // capture, at the window's extent.
         (int outputWidth, int outputHeight) = _window is { } shown ? (shown.Width, shown.Height) : WindowSize;
         GpuTexture? windowPass = _window;
-        if ((capturePath is not null || view.ReadsScreen) && _canvas is null && outputWidth > 0 && outputHeight > 0)
+        if ((capturePath is not null || view.ReadsScreen || game?.ReadsScreen == true) && _canvas is null && outputWidth > 0 && outputHeight > 0)
         {
             windowPass = Sized(ref _offscreen, outputWidth, outputHeight).Texture;
         }
@@ -271,6 +276,7 @@ internal sealed partial class FrameRenderer : IDisposable
             if (windowPass is not null)
             {
                 DrawScreen(_sprites, view, alpha, windowPass, layout.OnSurface, outputWidth, outputHeight, surfaceFactor: 1);
+                DrawScreen(_sprites, game, alpha, windowPass, layout.OnSurface, outputWidth, outputHeight, surfaceFactor: 1);
             }
 
             // The offscreen window pass is shown as drawn, texel for texel.
@@ -302,6 +308,7 @@ internal sealed partial class FrameRenderer : IDisposable
             if (layout.ScreenOnSurface)
             {
                 DrawScreen(_sprites, view, alpha, target.Texture, drawn.OnSurface, width, height, factor);
+                DrawScreen(_sprites, game, alpha, target.Texture, drawn.OnSurface, width, height, factor);
             }
 
             // A surface under integer scaling is shown in whole blocks whether or not it is pixel-perfect.
@@ -310,6 +317,7 @@ internal sealed partial class FrameRenderer : IDisposable
             if (!layout.ScreenOnSurface && _window is not null)
             {
                 DrawScreen(_sprites, view, alpha, null, layout.Layer, outputWidth, outputHeight, surfaceFactor: 1);
+                DrawScreen(_sprites, game, alpha, null, layout.Layer, outputWidth, outputHeight, surfaceFactor: 1);
             }
         }
 
@@ -595,8 +603,13 @@ internal sealed partial class FrameRenderer : IDisposable
     // The screen layer, in canvas pixels placed by placement. Drawn after the world and across the
     // full surface. It covers the bars the world's fit left. On a surface drawn surfaceFactor times
     // larger it snaps to the grid it had at a factor of 1, and its pixels are those pixels enlarged.
-    private void DrawScreen(SpriteDrawList list, FrameView view, float alpha, GpuTexture? surface, in ScreenPlacement placement, int surfaceWidth, int surfaceHeight, int surfaceFactor)
+    private void DrawScreen(SpriteDrawList list, FrameView? view, float alpha, GpuTexture? surface, in ScreenPlacement placement, int surfaceWidth, int surfaceHeight, int surfaceFactor)
     {
+        if (view is null)
+        {
+            return;
+        }
+
         bool snap = view.PixelPerfect;
         ReadOnlySpan<SpriteIntent> sprites = view.ScreenSprites;
         ReadOnlySpan<StoredPolygon> polygons = view.ScreenPolygons;

@@ -42,6 +42,7 @@ public abstract class PlayableScene : Scene
     protected override void OnStart()
     {
         Player = FindSingle<Player>();
+        Run.Game.PlayTime.Visible = true;
 
         if (EntryPayload is Arrival arrival)
         {
@@ -59,10 +60,13 @@ public abstract class PlayableScene : Scene
     }
 
     // The scene steps through its own pause and owns the key that opens and closes it. Losing window
-    // focus or the pad in play opens it too, and getting either back leaves it open.
+    // focus or the pad in play opens it too, and getting either back leaves it open. Every step counts as
+    // play time, paused ones included.
     /// <inheritdoc/>
     protected override void OnStep(in StepContext context)
     {
+        Run.Game.PlayTime.Count();
+
         if ((context.Input.WindowFocusLost || context.Input.PadLost) && !Paused)
         {
             _pauseMenu.Open();

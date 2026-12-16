@@ -123,8 +123,57 @@ public sealed class SceneHostAssetTests
         Assert.Equal([0], preparedCounts);
     }
 
+    // The game scene's assets join the opening scene's exchange, every prefetch and every boundary's, as the game
+    // scene stands at each. A prefetched scene's boundary takes what the game scene holds by then.
+    [Fact]
+    public void TheGameScenesAssets_AsTheyStand_AreInEveryExchange()
+    {
+        Run run = new();
+        HookScene game = run.StartGame(static _ => new HookScene());
+        Declares shared = game.Add(new Declares(Shared));
+        using SceneHost host = new(ToScene<DeclaresFromPayload>(new Tag("north")), (in SceneTransition _) => new DeclaresFromPayload(), run);
+        List<string> prepared = [];
+        host.PrepareAssets = assets => prepared.Add(Names(assets.Textures));
+        host.PrefetchAssets = assets => prepared.Add("prefetch:" + Names(assets.Textures));
+
+        host.PrepareInitialAssets();
+        run.PrefetchScene<DeclaresFromPayload>(new Tag("south"));
+        host.Step(Step(0));
+        game.Add(new Declares(First));
+        game.Remove(shared);
+        run.RequestScene<DeclaresFromPayload>(new Tag("south"));
+        host.Step(Step(1));
+
+        Assert.Equal(["north,shared", "prefetch:shared,south", "first,south"], prepared);
+    }
+
     private static string Names(IReadOnlyList<TextureHandle> handles) =>
         string.Join(",", handles.Select(static handle => handle.Name).Order(StringComparer.Ordinal));
+
+    // A scene of the game scene's type is refused before the boundary exchanges any asset.
+    [Fact]
+    public void OpeningTheGameScenesType_IsRefusedBeforeTheExchange()
+    {
+        Run run = new();
+        run.StartGame(static _ => new HookScene());
+        using SceneHost host = new(
+            ToScene<DeclaresFromPayload>(new Tag("north")),
+            (in SceneTransition target) => target.SceneType == typeof(HookScene) ? new HookScene() : new DeclaresFromPayload(),
+            run);
+        List<string> prepared = [];
+        host.PrepareAssets = assets => prepared.Add(Names(assets.Textures));
+
+        host.PrepareInitialAssets();
+        run.RequestScene<HookScene>();
+
+        Assert.Throws<InvalidOperationException>(() => host.Step(Step(0)));
+        Assert.Equal(["north"], prepared);
+    }
+
+    private sealed class Declares(TextureHandle texture) : Entity
+    {
+        protected internal override void CollectAssets(AssetCollection assets) => assets.Add(texture);
+    }
 
     private sealed class MenuTextures(List<string> order) : Scene
     {

@@ -162,7 +162,7 @@ internal sealed class RecordingBody(RecordingReader reader)
                 break;
             case HostActKind.Command:
                 writer.WriteByte((byte)act.Subject);
-                if (act.Subject == PanelSubject.Entity)
+                if (PanelSubjects.NamesEntity(act.Subject))
                 {
                     WritePath(writer, act.Path!);
                 }
@@ -247,12 +247,12 @@ internal sealed class RecordingBody(RecordingReader reader)
                 return new HostAct(HostActKind.Move, Path: path, Point: reader.ReadVector());
             case HostActKind.Command:
                 byte subject = reader.ReadByte();
-                if (subject > (byte)PanelSubject.Entity)
+                if (subject > (byte)PanelSubject.GameEntity)
                 {
                     throw reader.Defect($"names panel subject {subject} at byte {reader.Position - 1}, which the overlay has none of");
                 }
 
-                int[]? entity = subject == (byte)PanelSubject.Entity ? ReadPath() : null;
+                int[]? entity = PanelSubjects.NamesEntity((PanelSubject)subject) ? ReadPath() : null;
                 string label = reader.ReadString();
                 return new HostAct(HostActKind.Command, label, entity, Subject: (PanelSubject)subject, Occurrence: reader.ReadCount(int.MaxValue));
             default:

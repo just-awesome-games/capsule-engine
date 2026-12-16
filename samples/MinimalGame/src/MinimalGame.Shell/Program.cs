@@ -7,7 +7,7 @@ try
     // The render resolution is the viewport, and one canvas pixel is one world pixel.
     return CapsuleBoot.Configure("Minimal Game")
         .WithCommandLine(args)
-        .WithGame(static run => new MinimalGameInstance(run))
+        .WithGame(static run => new MinimalGameScene(run))
         .WithRenderResolution((int)World.ViewportSize.X, (int)World.ViewportSize.Y)
         .WithPixelPerfect()
         .RunScene<MainMenu>();

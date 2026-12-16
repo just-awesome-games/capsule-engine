@@ -51,7 +51,7 @@ public static class GameInput
 }
 ```
 
-The game object's `GameInstance.OnStart` hands `Run.Input` to `Configure`. Pad deadzones are tuned in the
+The game scene's `OnStart` hands `Run.Input` to `Configure`. Pad deadzones are tuned in the
 same place with `InputConfiguration.GamepadDeadzones`.
 
 ## Read them in a step
@@ -150,7 +150,7 @@ Run.Cursor.Image = new Sprite(CapsuleAssets.Textures.CrosshairTexture, new Textu
 
 Every scene starts with the cursor at the run's default. A scene's change never follows the player
 into the next one, however they leave. `MakeDefault()` sets that default from the cursor as it stands,
-once in the game object's start and again when an option changes it.
+once in the game scene's start and again when an option changes it.
 
 ## Play a run with no one at the keyboard
 

@@ -13,7 +13,7 @@ public sealed class ProfileTests
     {
         Run run = new();
         run.Saves.Write(GameSaves.Profile, new GameProfile { PlayedSeconds = 10 });
-        run.StartGame(static run => new MinimalGameInstance(run));
+        run.StartGame(static run => new MinimalGameScene(run));
 
         using SimulationHost host = new(new Options(), run: run);
         host.Step(60);

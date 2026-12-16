@@ -17,6 +17,9 @@ public sealed class MainMenu : Scene
         // A track already playing is left alone. A trip through Options does not restart it.
         Run.Game.Music.Play(CapsuleAssets.Audio.Music.TitleSound);
 
+        // Each scene sets the clock as it starts. The scene it replaces stops after that.
+        Run.Game.PlayTime.Visible = false;
+
         // Start opens the room, which loads behind the menu.
         Run.PrefetchScene(CapsuleAssets.Scenes.RoomScene);
     }

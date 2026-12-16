@@ -109,7 +109,7 @@ protected override void CollectAssets(AssetCollection assets) => assets.PoolLimi
 
 Each kind of pooled entity is a type of its own, which the scene's pool is found by. Two effects that
 differ only in their clip are two small types. `EntityPool<T>` states when a spawner holds a pool of its
-own. A pool that must span scenes lives on `Run.State<T>()` and builds its entities where it lives. An
+own. A pool that must span scenes is a member of the game scene, `Run.GameScene<T>()`, and builds its entities where it lives. An
 effect that never moves is better off as one long-lived `ParticleEmitter` fed by `Emit(count, at)`.
 
 ## Finding entities

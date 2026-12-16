@@ -14,8 +14,8 @@ namespace Capsule;
 /// every scene before the scene starts, and every scene the run opens shares it.
 /// </summary>
 /// <remarks>
-/// Bus volumes, the random sequence, the save documents, the clock and a pending frame capture survive
-/// transitions.
+/// Bus volumes, the random sequence, the save documents, the clock, a pending frame capture and the game
+/// scene survive transitions.
 /// <para>
 /// At most one transition is pending at a time. Within a step the first transition request wins, and
 /// an exit request replaces it. The host takes the pending transition after the step. Every
@@ -29,8 +29,9 @@ public sealed class Run
 
     private SceneTransition? _transition;
     private SceneTransition? _prefetch;
-    private GameInstance? _game;
-    private bool _gameEnded;
+    private Scene? _game;
+    private FrameView? _gameView;
+    private bool _gameViewStale = true;
 
     // Whether a step has begun, after which a language request waits for the next one.
     private bool _stepped;
@@ -44,7 +45,7 @@ public sealed class Run
     private KeyedText? _keyedText;
     private char[] _textBuffer = [];
 
-    // Whether a scene has started under this run, after which its game object can no longer start.
+    // Whether a scene has started under this run, after which its game scene can no longer start.
     internal bool SceneStarted { get; set; }
 
     // Whether this run's scenes draw the engine's debug channels. On for the game's run. A host turns
@@ -204,7 +205,7 @@ public sealed class Run
 
     /// <summary>
     /// The run's save documents, one store shared by every scene it opens. The host restores it before
-    /// the first scene composes, and settings are readable from the game object's constructor.
+    /// the first scene composes, and settings are readable from the game scene's constructor.
     /// </summary>
     public SaveStore Saves { get; }
 
@@ -218,7 +219,7 @@ public sealed class Run
     public string? FrameCaptureRequested { get; private set; }
 
     /// <summary>
-    /// The run's input configuration, which the game object binds in <see cref="GameInstance.OnStart"/>.
+    /// The run's input configuration, which the game scene binds in its <c>OnStart</c>.
     /// It stays live: a rebind applies from the next read and a deadzone change from the next sampled frame.
     /// </summary>
     public InputConfiguration Input { get; init; } = new();
@@ -258,8 +259,8 @@ public sealed class Run
     /// step it equals <see cref="StepContext.Tick"/>.
     /// </summary>
     /// <remarks>
-    /// It reads 0 in <see cref="GameInstance.OnStart"/> and the run's whole length in steps in
-    /// <see cref="GameInstance.OnEnd"/>. A scene transition does not reset it.
+    /// It reads 0 in the game scene's <c>OnStart</c> and the run's whole length in steps in its
+    /// <c>OnStop</c>. A scene transition does not reset it.
     /// </remarks>
     public long Tick { get; private set; }
 
@@ -268,8 +269,8 @@ public sealed class Run
     /// <see cref="StepContext.TotalSeconds"/>.
     /// </summary>
     /// <remarks>
-    /// It reads 0 in <see cref="GameInstance.OnStart"/> and the run's whole simulated length in
-    /// <see cref="GameInstance.OnEnd"/>.
+    /// It reads 0 in the game scene's <c>OnStart</c> and the run's whole simulated length in its
+    /// <c>OnStop</c>.
     /// </remarks>
     public double TotalSeconds => Tick * _stepSeconds;
 
@@ -292,60 +293,76 @@ public sealed class Run
     }
 
     /// <summary>
-    /// Creates the run's game object through <paramref name="create"/> and runs its
-    /// <see cref="GameInstance.OnStart"/>, as the engine's host does for <c>EngineBuilder.WithGame</c>.
+    /// Builds the run's game scene through <paramref name="create"/> and starts it, as the engine's host does
+    /// for <c>EngineBuilder.WithGame</c>. The game scene lasts the whole run, beside every scene the run opens.
     /// </summary>
     /// <remarks>
-    /// A test that builds its run by hand calls it before the run's first scene. The run then steps the
-    /// object in every <see cref="SceneSimulation"/> it backs, and <see cref="SimulationHost.End"/> ends it.
+    /// A test that builds its run by hand calls it before the run's first scene. Every step then runs the game
+    /// scene's step before the current scene's and its late step after, and <see cref="SimulationHost.End"/>
+    /// stops it after the last scene. <see cref="GameScene{TGame}"/> reads it.
     /// </remarks>
     /// <example>
     /// <code>
     /// Run run = new();
-    /// MyGameInstance game = run.StartGame(static run => new MyGameInstance(run));
+    /// MyGameScene game = run.StartGame(static _ => new MyGameScene());
     /// using SimulationHost host = new(new Title(), run: run);
     /// </code>
     /// </example>
     /// <exception cref="InvalidOperationException">
-    /// The run already holds a game object, or its first scene has started.
+    /// The run already holds a game scene, or its first scene has started.
     /// </exception>
     public TGame StartGame<TGame>(Func<Run, TGame> create)
-        where TGame : GameInstance
+        where TGame : Scene
     {
         ArgumentNullException.ThrowIfNull(create);
 
         if (_game is not null)
         {
-            throw new InvalidOperationException("A run holds one game object. Start it once, and hold every run-wide object as a member of it.");
+            throw new InvalidOperationException("A run holds one game scene. Start it once, and hold every run-wide object as a member of it.");
         }
 
         if (SceneStarted)
         {
-            throw new InvalidOperationException("This run's first scene has started. Start the game object before building the run's first scene.");
+            throw new InvalidOperationException("This run's first scene has started. Start the game scene before building the run's first scene.");
         }
 
         TGame game = create(this);
+        ArgumentNullException.ThrowIfNull(game, nameof(create));
+
+        // Refused before any write, as a scene a simulation starts is.
+        game.RequireUnstarted();
+        _gameView = new FrameView();
+        game.IsGame = true;
+        game.Run = this;
         _game = game;
-        game.Start();
+        try
+        {
+            game.Start(null);
+        }
+        catch (Exception startFailure)
+        {
+            Failure.CleanUp(startFailure, game.Stop, $"Starting and then cleaning up {game.GetType().Name} both failed.");
+            throw;
+        }
 
         return game;
     }
 
-    /// <summary>The run's game object, as <typeparamref name="TGame"/>.</summary>
+    /// <summary>The run's game scene, as <typeparamref name="TGame"/>.</summary>
     /// <exception cref="InvalidOperationException">
-    /// The run has no game object, or its game object is not a <typeparamref name="TGame"/>.
+    /// The run has no game scene, or its game scene is not a <typeparamref name="TGame"/>.
     /// </exception>
-    public TGame State<TGame>()
-        where TGame : GameInstance
+    public TGame GameScene<TGame>()
+        where TGame : Scene
     {
         if (_game is null)
         {
-            throw new InvalidOperationException("This run has no game object. Pass the game's factory to EngineBuilder.WithGame, or to Run.StartGame in a test.");
+            throw new InvalidOperationException("This run has no game scene. Pass the game scene's factory to EngineBuilder.WithGame, or to Run.StartGame in a test.");
         }
 
         if (_game is not TGame game)
         {
-            throw new InvalidOperationException($"The run's game object is a {_game.GetType()}, not a {typeof(TGame)}.");
+            throw new InvalidOperationException($"The run's game scene is a {_game.GetType()}, not a {typeof(TGame)}.");
         }
 
         return game;
@@ -558,19 +575,76 @@ public sealed class Run
     // Closes a step that completed: between steps the clock reads the count of steps run.
     internal void EndStep() => Tick++;
 
-    // Steps the game object, once the step has opened and before the scene's own step.
-    internal void StepGame(in StepContext context) => _game?.Step(in context);
+    // The game scene, or null for a run without one.
+    internal Scene? GameSceneOrNull => _game;
 
-    // Ends the game object once, after the run's last scene has stopped.
-    internal void EndGame()
+    // Runs the game scene's step and its entities' steps, once the step has opened and before the current
+    // scene's. The current scene reads what they set this step.
+    internal void BeginGameStep(in StepContext context)
     {
-        if (_gameEnded)
+        if (_game is not { } game || game.IsStopped)
         {
             return;
         }
 
-        _gameEnded = true;
-        _game?.End();
+        game.BeginStep();
+        game.RunStep(in context);
+        game.StepEntities(in context);
+    }
+
+    // Runs the game scene's late steps once the current scene's step has ended. They read what that scene
+    // settled this step. The game scene holds no collider and has no contacts to settle.
+    internal void EndGameStep(in StepContext context)
+    {
+        if (_game is not { } game || game.IsStopped)
+        {
+            return;
+        }
+
+        game.LateStepEntities(in context);
+        game.RunLateStep(in context);
+        game.EndStep();
+        _gameViewStale = true;
+    }
+
+    // Refuses to open a scene of the game scene's type, which lasts the whole run beside every scene.
+    internal void RefuseGameSceneType(Scene scene)
+    {
+        if (_game is { } game && game.GetType() == scene.GetType())
+        {
+            throw new InvalidOperationException(
+                $"{scene.GetType().Name} is this run's game scene, which lasts the whole run. Open another scene, and reach the game scene through Run.GameScene.");
+        }
+    }
+
+    // Stops the game scene once, after the run's last scene has stopped, whether the run ended or crashed.
+    internal void EndGame() => _game?.Stop();
+
+    // What the game scene draws over the current scene's screen layer, built on the first read after each
+    // step, or null for a run without one.
+    internal FrameView? GameView
+    {
+        get
+        {
+            if (_game is not { } game || _gameView is null)
+            {
+                return null;
+            }
+
+            if (_gameViewStale && !game.IsStopped)
+            {
+                game.Drawing.DrawFrame(_gameView);
+                _gameViewStale = false;
+                if (!_gameView.Sprites.IsEmpty || !_gameView.Polygons.IsEmpty || !_gameView.Lines.IsEmpty
+                    || !_gameView.Lights.IsEmpty || !_gameView.LightPolygons.IsEmpty)
+                {
+                    throw new InvalidOperationException(
+                        $"The game scene {game.GetType().Name} drew in the world, which belongs to the current scene. Draw from a ScreenEntity tree that does not sort with the world, or add the entity to the scene it belongs to.");
+                }
+            }
+
+            return _gameView;
+        }
     }
 
     internal bool TryTakeTransition(out SceneTransition transition)

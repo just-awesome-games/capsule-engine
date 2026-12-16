@@ -7,7 +7,7 @@ namespace Capsule.Rendering;
 /// sync, the frame caps and the shake strength. Reached as <c>Run.Display</c> and held for the run.
 /// </summary>
 /// <remarks>
-/// The shell's builder sets where each starts. The game object's <c>OnStart</c> runs before the window
+/// The shell's builder sets where each starts. The game scene's <c>OnStart</c> runs before the window
 /// opens, and the window opens in the settings a game restores there. The host applies a change to the
 /// window after the frame's steps. <see cref="RefreshRate"/> is the one value the host writes, before a
 /// frame's steps. A headless run ignores the window settings and reads a refresh rate of 0.

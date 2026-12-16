@@ -50,12 +50,12 @@ protected override void OnStart() =>
     Run.Audio.SetVolume(AudioBuses.Sfx, Run.Saves.Read(GameSaves.Settings).SoundOn ? 1f : 0f);
 ```
 
-The save moment at quit is the game object's `GameInstance.OnEnd`. It runs once however the run ends
-short of a crash, and what it writes goes out in the host's last save flush. `Run.TotalSeconds` there is
-the run's whole simulated length:
+The save moment at quit is the game scene's `OnStop`. It runs once however the run ends, a crash
+included, and what it writes goes out in the host's last save flush. `Run.TotalSeconds` there is the
+run's whole simulated length:
 
 ```csharp
-protected override void OnEnd()
+protected override void OnStop()
 {
     Profile profile = Run.Saves.Read(GameSaves.Profile);
     profile.PlayedSeconds += Run.TotalSeconds;

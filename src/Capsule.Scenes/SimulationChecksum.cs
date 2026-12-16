@@ -3,9 +3,10 @@ using System.Numerics;
 
 namespace Capsule.Scenes;
 
-// A run's state folded to 64 bits: the tick, the scene, the run's random source and each entity's type,
-// world position and active state in tree order. A recording stores it and a replay compares it. The
-// hash is this file's own, because HashCode and string hashing are seeded afresh in every process.
+// A run's state folded to 64 bits: the tick, the scene, the run's random source, and each entity's type,
+// world position and active state in tree order, the scene's and then the game scene's. A game scene with no
+// entities folds in nothing. A recording stores it and a replay compares it. The hash is this file's own,
+// because HashCode and string hashing are seeded afresh in every process.
 internal static class SimulationChecksum
 {
     private const ulong Offset = 0xCBF29CE484222325UL;
@@ -16,8 +17,9 @@ internal static class SimulationChecksum
     // A type's identity, hashed once from its full name. A run sees few types, and a lookup allocates nothing.
     private static readonly ConcurrentDictionary<Type, ulong> TypeIdentities = new();
 
-    // entities is false once the run has exited and its scene is torn down.
-    internal static ulong Compute(long tick, Scene scene, RandomSource random, bool entities)
+    // game is null for a run without a game scene. entities is false once the run has exited and its scene is
+    // torn down.
+    internal static ulong Compute(long tick, Scene scene, Scene? game, RandomSource random, bool entities)
     {
         ulong hash = Offset;
         hash = Mix(hash, (ulong)tick);
@@ -32,12 +34,10 @@ internal static class SimulationChecksum
 
         if (entities)
         {
-            foreach (Entity entity in scene.Entities)
+            hash = MixEntities(hash, scene);
+            if (game is not null)
             {
-                Vector2 position = entity.WorldPosition;
-                hash = Mix(hash, TypeIdentity(entity.GetType()));
-                hash = Mix(hash, ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32) | BitConverter.SingleToUInt32Bits(position.Y));
-                hash = Mix(hash, (entity.Visible ? 1UL : 0UL) | (entity.Held ? 2UL : 0UL) | (entity.IsRemovalPending ? 4UL : 0UL));
+                hash = MixEntities(hash, game);
             }
         }
 
@@ -46,6 +46,19 @@ internal static class SimulationChecksum
         hash *= Fold;
 
         return hash ^ (hash >> 29);
+    }
+
+    private static ulong MixEntities(ulong hash, Scene scene)
+    {
+        foreach (Entity entity in scene.Entities)
+        {
+            Vector2 position = entity.WorldPosition;
+            hash = Mix(hash, TypeIdentity(entity.GetType()));
+            hash = Mix(hash, ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32) | BitConverter.SingleToUInt32Bits(position.Y));
+            hash = Mix(hash, (entity.Visible ? 1UL : 0UL) | (entity.Held ? 2UL : 0UL) | (entity.IsRemovalPending ? 4UL : 0UL));
+        }
+
+        return hash;
     }
 
     // FNV-1a over the name's UTF-16 code units.

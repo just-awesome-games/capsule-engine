@@ -103,7 +103,7 @@ public sealed class AreaTests
     public void TheHallsGust_PushesThePlayerInItWhileItBlows()
     {
         Run run = new();
-        run.StartGame(static run => new MinimalGameInstance(run));
+        run.StartGame(static run => new MinimalGameScene(run));
         using SimulationHost hall = new(CapsuleScenes.Registry.Create(CapsuleAssets.Scenes.Halls.HallScene), run: run);
         Player player = hall.Scene.FindSingle<Player>();
         Gust gust = hall.Scene.FindSingle<Gust>();
@@ -126,7 +126,7 @@ public sealed class AreaTests
     public void TheHallsSearchlight_TurnsRedWhileItsConeHoldsThePlayer_AndWarmOnceItHasPassed()
     {
         Run run = new();
-        run.StartGame(static run => new MinimalGameInstance(run));
+        run.StartGame(static run => new MinimalGameScene(run));
         using SimulationHost hall = new(CapsuleScenes.Registry.Create(CapsuleAssets.Scenes.Halls.HallScene), run: run);
         Player player = hall.Scene.FindSingle<Player>();
         Searchlight searchlight = hall.Scene.FindSingle<Searchlight>();

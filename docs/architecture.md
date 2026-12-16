@@ -111,9 +111,9 @@ it, a worker fulfils it, and only the hand-off touches a device or the file syst
 worker.
 
 State that outlives a scene belongs to `Run`: saves (`Run.Saves`), sound (`Run.Audio`), the simulated
-clock (`Run.Tick`, `Run.TotalSeconds`), and the game's one `GameInstance` (`EngineBuilder.WithGame`), read
-anywhere as `Run.State<T>()`. Its `OnStart` runs before the first scene starts, its `OnStep` ahead of each
-scene step, and its `OnEnd` after the last scene stops.
+clock (`Run.Tick`, `Run.TotalSeconds`), and the game scene (`EngineBuilder.WithGame`), read anywhere as
+`Run.GameScene<T>()`. Its `OnStart` runs before the first scene starts, its step before each scene's step and
+its late step after, and its `OnStop` after the last scene stops, a crash included.
 
 ## Platforms
 

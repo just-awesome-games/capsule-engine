@@ -195,6 +195,7 @@ internal sealed partial class DebugOverlay : IDisposable
     {
         Root,
         Scene,
+        Game,
         Entity,
         Camera,
         DebugDraw,

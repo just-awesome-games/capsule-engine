@@ -203,6 +203,18 @@ internal sealed class Replay
 
                 break;
             case HostActKind.Command:
+                // A game subject reads the game scene, which no transition replaces.
+                if (act.Subject is PanelSubject.Game or PanelSubject.GameEntity)
+                {
+                    if (_scenes.Run.GameSceneOrNull is not { } game)
+                    {
+                        missing = "the run has no game scene";
+                        break;
+                    }
+
+                    scene = game;
+                }
+
                 work = Command(scene, in act);
                 missing = work is null ? $"no panel command '{act.Name}' (occurrence {act.Occurrence}) is offered" : null;
                 if (work is not null)
@@ -260,11 +272,12 @@ internal sealed class Replay
         return null;
     }
 
-    // The name a trace gives a command's panel: Scene, Camera or its entity's name.
+    // The name a trace gives a command's panel: Scene, Camera, Game or its entity's name.
     private static string SubjectName(Scene scene, in HostAct act) => act.Subject switch
     {
         PanelSubject.Scene => "Scene",
         PanelSubject.Camera => "Camera",
+        PanelSubject.Game => "Game",
         _ => EntityPath.Find(scene, act.Path!)?.Name ?? string.Empty,
     };
 
@@ -272,8 +285,9 @@ internal sealed class Replay
     // rows hold the scene and are dropped once the one wanted is found.
     private Action? Command(Scene scene, in HostAct act)
     {
-        Entity? entity = act.Subject == PanelSubject.Entity ? EntityPath.Find(scene, act.Path!) : null;
-        if (act.Subject == PanelSubject.Entity && entity is null)
+        bool namesEntity = PanelSubjects.NamesEntity(act.Subject);
+        Entity? entity = namesEntity ? EntityPath.Find(scene, act.Path!) : null;
+        if (namesEntity && entity is null)
         {
             return null;
         }

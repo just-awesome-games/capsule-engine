@@ -106,7 +106,7 @@ public sealed class HeadlessRunTests
     // The shell's builder, render resolution included, which a recording made in the shell checks.
     internal static EngineBuilder Boot() =>
         CapsuleBoot.Configure("Minimal Game")
-            .WithGame(static run => new MinimalGameInstance(run))
+            .WithGame(static run => new MinimalGameScene(run))
             .WithRenderResolution((int)World.ViewportSize.X, (int)World.ViewportSize.Y)
             .WithoutLogging();
 
@@ -219,7 +219,7 @@ public sealed class HeadlessRunTests
 
         protected override bool QuitsFrom(PlayableScene scene)
         {
-            MinimalGameInstance game = scene.Run.Game;
+            MinimalGameScene game = scene.Run.Game;
 
             if (!_jumped)
             {

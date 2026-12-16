@@ -43,8 +43,8 @@ public sealed partial class EngineBuilder
     private ulong? _randomSeed;
     private string? _frameDiagnosticsPath;
     private double? _frameDiagnosticsExitAfterSeconds;
-    private Func<Run, GameInstance>? _createGame;
-    // The shipped tag --language matched, applied after the game object starts. Null without the flag.
+    private Func<Run, Scene>? _createGame;
+    // The shipped tag --language matched, applied after the game scene starts. Null without the flag.
     private string? _commandLineLanguage;
 
     // What the command line asked for: the scene class to boot in place of the RunScene call's, the
@@ -402,22 +402,45 @@ public sealed partial class EngineBuilder
     }
 
     /// <summary>
-    /// Builds every run's game object through <paramref name="create"/> once its saves are restored, and
-    /// starts it before the first scene. Without this, a run has no game object.
+    /// Builds every run's game scene through <paramref name="create"/> once its saves are restored. The game
+    /// scene starts before the first scene, lasts the whole run, and stops after the last scene stops.
     /// </summary>
     /// <remarks>
-    /// The factory may read <see cref="Run.Saves"/>. The run steps the object before each scene step and
-    /// ends it after the last scene stops, as <see cref="GameInstance"/> describes.
+    /// The game scene is a plain <see cref="Scene"/>, and <see cref="Run.GameScene{TGame}"/> reads it from every scene.
+    /// Its <c>OnStart</c> binds input and applies saved settings, before the window opens. Its step runs
+    /// before the current scene's and its late step after, even while that scene is paused or frozen.
+    /// Its stop runs once, whether the run ends or crashes, before the host's last save flush.
+    /// <para>
+    /// What it adds outlives every scene change, and its screen layer draws over every scene's, its materials
+    /// reading that scene's <see cref="Scene.ShaderGlobals"/>. It holds no
+    /// world: a collider throws as it joins, and a frame it draws in the world throws. Add its entities in
+    /// <c>OnStart</c>, which runs once input and language are set, not in its constructor. The assets it
+    /// declares stay loaded through every scene change.
+    /// </para>
     /// </remarks>
-    /// <param name="create">Builds the game object of the run it is handed.</param>
+    /// <example>
+    /// <code>
+    /// public sealed class MyGameScene : Scene
+    /// {
+    ///     protected override void OnStart()
+    ///     {
+    ///         MyGameInput.Configure(Run.Input);
+    ///         Add(new PlayTime());
+    ///     }
+    /// }
+    ///
+    /// CapsuleBoot.Configure("My Game").WithGame(static _ => new MyGameScene());
+    /// </code>
+    /// </example>
+    /// <param name="create">Builds the game scene of the run it is handed.</param>
     /// <exception cref="InvalidOperationException">A game factory is already configured.</exception>
-    public EngineBuilder WithGame(Func<Run, GameInstance> create)
+    public EngineBuilder WithGame(Func<Run, Scene> create)
     {
         ArgumentNullException.ThrowIfNull(create);
 
         if (_createGame is not null)
         {
-            throw new InvalidOperationException("A game has one game object. Call WithGame once, and hold every run-wide object as a member of it.");
+            throw new InvalidOperationException("A game has one game scene. Call WithGame once, and hold every run-wide object as a member of it.");
         }
 
         _createGame = create;
@@ -511,8 +534,7 @@ public sealed partial class EngineBuilder
     /// would choose, and the window fails to open on a machine that cannot draw through it. A later <see cref="WithInputDriver"/> or <see cref="WithRandomSeed"/> call
     /// replaces what <c>--driver</c> or <c>--seed</c> set. Only <c>RunScene</c> applies <c>--scene</c>
     /// and <c>--payload</c>, and each replaces only its own half of that call's opening scene.
-    /// <c>--language</c> sets <see cref="Run.Language"/> after the game object's
-    /// <see cref="GameInstance.OnStart"/>, in every run.
+    /// <c>--language</c> sets <see cref="Run.Language"/> after the game scene's <c>OnStart</c>, in every run.
     /// </remarks>
     /// <param name="args">
     /// The process arguments, holding standard flags only. Capsule refuses a flag it does not

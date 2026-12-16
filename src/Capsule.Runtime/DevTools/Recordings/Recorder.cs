@@ -153,10 +153,10 @@ internal sealed class Recorder
         tail.CopyTo(destination);
     }
 
-    // The state a replay compares at tick. An exited run's scene is torn down, and only the run's own
-    // state is left to compare.
+    // The state a replay compares at tick, the game scene's included. An exited run's scene is torn down. Its
+    // checksum then compares only the run's own state, and leaves out the game scene's entities, which still stand.
     internal static ulong Checksum(long tick, SceneHost scenes) =>
-        SimulationChecksum.Compute(tick, scenes.Scene, scenes.Run.Random, entities: !scenes.ExitRequested);
+        SimulationChecksum.Compute(tick, scenes.Scene, scenes.Run.GameSceneOrNull, scenes.Run.Random, entities: !scenes.ExitRequested);
 
     // Writes the steps a Repeat stands for before anything else lands.
     private void Flush()

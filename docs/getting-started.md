@@ -40,7 +40,7 @@ try
 {
     return CapsuleBoot.Configure("My Game")
         .WithCommandLine(args)
-        .WithGame(static run => new MyGameInstance(run))
+        .WithGame(static _ => new MyGameScene())
         .RunScene<PlayField>();
 }
 catch (CommandLineException failure)
@@ -74,11 +74,11 @@ public static class GameInput
 }
 ```
 
-The shell's `WithGame` builds the game's one run-scoped object, which hands `Run.Input` to `Configure` as
-the run starts:
+The shell's `WithGame` builds the game scene, which lasts the whole run and hands `Run.Input` to `Configure`
+as the run starts:
 
 ```csharp
-public sealed class MyGameInstance(Run run) : GameInstance(run)
+public sealed class MyGameScene : Scene
 {
     protected override void OnStart() => GameInput.Configure(Run.Input);
 }

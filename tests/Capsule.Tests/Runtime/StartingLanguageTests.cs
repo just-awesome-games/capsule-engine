@@ -9,7 +9,7 @@ using Capsule.Tests.Localization;
 namespace Capsule.Tests.Runtime;
 
 // Which language a run starts in: the player's in a played run, the fallback in a headless or driven one,
-// the game object's choice over either, and --language over everything.
+// the game scene's choice over either, and --language over everything.
 [Collection(LogSinkCollection.Name)]
 public sealed class StartingLanguageTests
 {
@@ -18,7 +18,7 @@ public sealed class StartingLanguageTests
     private string? _seen = "never started";
 
     // fr-CA ships nowhere, and the closest shipped language is fr-FR, which the first scene sees as it
-    // starts. A choice the game object restores from a save wins over the player's preference.
+    // starts. A choice the game scene restores from a save wins over the player's preference.
     [Theory]
     [InlineData(null, "fr-FR")]
     [InlineData("en", "en")]

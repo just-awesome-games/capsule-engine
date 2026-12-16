@@ -18,7 +18,7 @@ public sealed class LanguageTests
         settings.Language = "de";
         run.Saves.Write(GameSaves.Settings, settings);
 
-        run.StartGame(static run => new MinimalGameInstance(run));
+        run.StartGame(static run => new MinimalGameScene(run));
 
         using SimulationHost host = new(new Options(), run: run);
         host.Step();

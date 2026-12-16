@@ -189,7 +189,7 @@ public sealed partial class EngineBuilder
                 : new RecordedSaveStorage(replayed.Header.Saves);
 
             // Before the host is built, which runs the game's startup. A crash inside it still saves the
-            // boot state, and the shell settings are read before the game object's start can change them.
+            // boot state, and the shell settings are read before the game scene's start can change them.
             recorder = NewRecorder(in opening, seed, languages, language);
             using SceneHost host = CreateHost(in opening, storage, seed, languages, language, recorder);
             scenes = host;
@@ -199,7 +199,7 @@ public sealed partial class EngineBuilder
 
             // The window host runs this before its window closes, after which the operating system may end the
             // process, and it runs again here, where it does nothing more. The recording is saved first: its final
-            // checksum covers the run as its last step left it, which the scene's stop and the game object's end
+            // checksum covers the run as its last step left it, which the scene's stop and the game scene's stop
             // would change. An end that throws then reaches the crash log and saves no second recording.
             void End()
             {
@@ -335,7 +335,7 @@ public sealed partial class EngineBuilder
     private string[]? PreferredLanguages(bool played) =>
         played && _strings is not null ? [.. Platform.PreferredLanguages()] : null;
 
-    // The starting language around the game object's start. The player's is set before it, and a saved
+    // The starting language around the game scene's start. The player's is set before it, and a saved
     // choice it applies wins over it. --language is set after it and wins over both.
     private Action<Run>? RunStart(string[]? preferredLanguages, string? language)
     {

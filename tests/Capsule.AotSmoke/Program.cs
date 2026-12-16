@@ -296,7 +296,7 @@ internal static class Program
     {
         EngineBuilder engine = CapsuleBoot.Configure("Capsule AOT Smoke")
             .WithCommandLine(args)
-            .WithGame(static run => new FixtureGame(run))
+            .WithGame(static _ => new FixtureGame())
             .WithPixelPerfect()
             .WithoutCrashLog()
             .WithoutLogging();

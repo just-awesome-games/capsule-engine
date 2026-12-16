@@ -106,13 +106,30 @@ internal sealed class SceneHost : ISimulation, IDisposable
             run.Saves.Restore(saveStorage);
         }
 
-        onRunStart?.Invoke(run);
+        // The first scene is collected before its start, as a transition collects its incoming scene. A game scene
+        // or first scene that fails ends the run as a crash does: the game scene stops and what was written is
+        // persisted, even when its stop throws.
+        try
+        {
+            onRunStart?.Invoke(run);
+            Scene initial = resolve(initialTarget);
+            _initialPreloads = CollectPreloads(initial, initialTarget.Payload);
+            _current = new SceneSimulation(initial, initialTarget.Payload, run, _views);
+            composer?.Entered(initial.DocumentKey);
+        }
+        catch (Exception startFailure)
+        {
+            try
+            {
+                Failure.CleanUp(startFailure, run.EndGame, "Starting the run and then stopping the game scene both failed.");
+            }
+            finally
+            {
+                Failure.CleanUp(startFailure, FlushSaves, "Starting the run and then persisting the saves both failed.");
+            }
 
-        // Collected before the start, as a transition collects its incoming scene.
-        Scene initial = resolve(initialTarget);
-        _initialPreloads = CollectPreloads(initial, initialTarget.Payload);
-        _current = new SceneSimulation(initial, initialTarget.Payload, run, _views);
-        composer?.Entered(initial.DocumentKey);
+            throw;
+        }
     }
 
     public FrameView View => _current.View;
@@ -240,10 +257,26 @@ internal sealed class SceneHost : ISimulation, IDisposable
     {
         AssetCollection? preloads = _initialPreloads;
         _initialPreloads = null;
-        if (preloads is not null)
+        if (preloads is not null && PrepareAssets is { } prepare)
         {
-            PrepareAssets?.Invoke(preloads);
+            prepare(WithGameAssets(preloads));
         }
+    }
+
+    // A scene's preloads with what the game scene declares as it stands, which an exchange then keeps and a
+    // prefetch loads ahead. The scene's own collection is left as it was collected.
+    private AssetCollection WithGameAssets(AssetCollection preloads)
+    {
+        if (Run.GameSceneOrNull is not { IsStopped: false } game)
+        {
+            return preloads;
+        }
+
+        AssetCollection kept = new();
+        kept.Add(preloads);
+        kept.Add(game.CollectPreloads());
+
+        return kept;
     }
 
     // Builds the prefetch whose document has had its lead, or takes a new one. The scene is built and collected
@@ -385,8 +418,8 @@ internal sealed class SceneHost : ISimulation, IDisposable
     }
 
     // Ends a run that did not crash, once, after its last step: the last scene stops unless an exit
-    // already stopped it, then the game object ends. Dispose then persists what either wrote. A host
-    // calls it when its loop returns, and a crash unwinds past it to Dispose alone.
+    // already stopped it, then the game scene. Dispose then persists what either wrote. A host calls it
+    // when its loop returns, and a crash unwinds past it to Dispose, which stops both the same way.
     internal void End()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -397,16 +430,21 @@ internal sealed class SceneHost : ISimulation, IDisposable
         }
 
         _ended = true;
-        _current.Dispose();
-        Run.EndGame();
+        _current.End();
     }
 
     // End, then the saves written at once, while a window still stands: the operating system may end the
     // process as soon as it closes. Dispose after it writes nothing more.
     internal void EndAndPersist()
     {
-        End();
-        FlushSaves();
+        try
+        {
+            End();
+        }
+        finally
+        {
+            FlushSaves();
+        }
     }
 
     public void Dispose()
@@ -419,7 +457,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
         _disposed = true;
         try
         {
-            _current.Dispose();
+            _current.End();
         }
         finally
         {
@@ -517,13 +555,15 @@ internal sealed class SceneHost : ISimulation, IDisposable
         }
     }
 
-    // Hands a collected scene's preloads to prepare, which only a host with a device sets. A failure releases
-    // the scene, which never started.
-    private static void Prepare(Scene scene, AssetCollection preloads, Action<AssetCollection>? prepare)
+    // Hands a collected scene's preloads to prepare, which only a host with a device sets, with the game scene's.
+    // A scene of the game scene's type is refused first, before its assets change what the device holds. A failure
+    // releases the scene, which never started.
+    private void Prepare(Scene scene, AssetCollection preloads, Action<AssetCollection>? prepare)
     {
         try
         {
-            prepare?.Invoke(preloads);
+            Run.RefuseGameSceneType(scene);
+            prepare?.Invoke(WithGameAssets(preloads));
         }
         catch (Exception failure)
         {

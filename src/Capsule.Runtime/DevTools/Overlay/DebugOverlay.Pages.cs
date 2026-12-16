@@ -21,6 +21,11 @@ internal sealed partial class DebugOverlay
         _loadRows.Sort(static (a, b) => OverlayRow.CompareLabels(a.Label, b.Label));
 
         Add("Scene", () => Open(PageKind.Scene), OverlayActions.ScenePage, opensPage: true);
+        if (_scenes.Run.GameSceneOrNull is not null)
+        {
+            _rootRows.Add(new OverlayRow("Game", () => Open(PageKind.Game), OpensPage: true));
+        }
+
         Add("Step", () => StepGame(null), OverlayActions.Step, repeats: true);
         Add("Debug Draw", OpenDebugDraw, OverlayActions.DebugDraw, opensPage: true);
         Add("Time Scale", () => Open(PageKind.TimeScale), OverlayActions.TimeScale, opensPage: true);
@@ -133,6 +138,7 @@ internal sealed partial class DebugOverlay
         {
             PageKind.Root => Copy(_rootRows, null),
             PageKind.Scene => _panelRows.ScenePage(_rows),
+            PageKind.Game => _panelRows.ScenePage(_rows, game: true),
             PageKind.Entity => _panelRows.EntityPanel(page.Subject!, _rows),
             PageKind.Camera => _panelRows.CameraPanel(_rows),
             PageKind.DebugDraw => BuildDebugDraw(),

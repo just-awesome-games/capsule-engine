@@ -115,10 +115,10 @@ public sealed class PrefetchedSceneTests
     [Fact]
     public void StateChangedBetweenThePrefetchAndTheRequest_IsWhatTheSceneReadsAsItStarts()
     {
-        Rig rig = new(static run => run.StartGame(static run => new Tally(run)));
-        rig.ReadsOnStart = static run => " " + run.State<Tally>().Value;
+        Rig rig = new(static run => run.StartGame(static _ => new Tally()));
+        rig.ReadsOnStart = static run => " " + run.GameScene<Tally>().Value;
         rig.Script[0] = run => run.PrefetchScene<Target>();
-        rig.Script[1] = static run => run.State<Tally>().Value = 7;
+        rig.Script[1] = static run => run.GameScene<Tally>().Value = 7;
         rig.Script[2] = run => run.RequestScene<Target>();
 
         rig.Steps(3);
@@ -214,7 +214,7 @@ public sealed class PrefetchedSceneTests
             }
         }
 
-        internal ulong Checksum(long tick) => SimulationChecksum.Compute(tick, Host.Scene, Host.Run.Random, entities: true);
+        internal ulong Checksum(long tick) => SimulationChecksum.Compute(tick, Host.Scene, Host.Run.GameSceneOrNull, Host.Run.Random, entities: true);
 
         private Scene Resolve(in SceneTransition target)
         {
@@ -269,7 +269,7 @@ public sealed class PrefetchedSceneTests
         }
     }
 
-    private sealed class Tally(Run run) : GameInstance(run)
+    private sealed class Tally : Scene
     {
         internal int Value { get; set; }
     }

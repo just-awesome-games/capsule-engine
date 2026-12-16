@@ -57,6 +57,21 @@ public partial class Scene
     // The engine's tests run with it on.
     private static readonly bool ChecksSaves = AppContext.TryGetSwitch("Capsule.CheckSaves", out bool on) && on;
 
+    // Whether this is the run's game scene, which lasts the whole run and holds no world.
+    internal bool IsGame { get; set; }
+
+    internal bool IsStopped => _stopped;
+
+    // Refuses a collider on the game scene, whose world no scene shares.
+    internal void RequireWorld(Entity entity)
+    {
+        if (IsGame)
+        {
+            throw new InvalidOperationException(
+                $"The game scene {GetType().Name} has no world, and the collider of {entity.GetType().Name} would meet nothing there. Add the entity to the scene it belongs to.");
+        }
+    }
+
     // How many steps have begun, wrapping. A held particle emitter compares it for equality to tell its
     // particles spawned this step from older ones.
     internal int StepsBegun { get; private set; }
@@ -159,6 +174,9 @@ public partial class Scene
     /// <summary>
     /// The values of the shader parameters this scene sets for every material, which start at zero.
     /// </summary>
+    /// <remarks>
+    /// The run's game scene draws over the current scene, and its materials read the current scene's values.
+    /// </remarks>
     public ShaderGlobals ShaderGlobals { get; } = new();
 
     /// <summary>
@@ -470,8 +488,8 @@ public partial class Scene
 
     /// <summary>
     /// Runs once as the scene starts, after its entities and its opening camera have started and before
-    /// its first frame is built. A scene belongs to a single <see cref="SceneSimulation"/> for its
-    /// lifetime and never starts twice.
+    /// its first frame is built. A scene belongs to a single <see cref="SceneSimulation"/>, or is the run's
+    /// game scene, for its lifetime and never starts twice.
     /// </summary>
     /// <remarks>
     /// It runs before tick 0. A sequence or timer started here takes its first step on tick 0, and a
@@ -482,8 +500,9 @@ public partial class Scene
     }
 
     /// <summary>
-    /// Runs once before the scene releases its entities, when it is replaced or its host ends. A start
-    /// that failed before <see cref="OnStart"/> ran releases the entities without it.
+    /// Runs once before the scene releases its entities, when it is replaced or its host ends, and for the
+    /// run's game scene after the last scene stops. A start that failed before <see cref="OnStart"/> ran
+    /// releases the entities without it.
     /// </summary>
     protected virtual void OnStop()
     {
@@ -522,7 +541,8 @@ public partial class Scene
     /// <remarks>
     /// The run's seed, <see cref="Size"/>, <see cref="ClearColor"/>, <see cref="Ambient"/>, <see cref="Unlit"/> and
     /// <see cref="Paused"/> are written before this call, and the scene's
-    /// entities are listed after it. A Camera row opens <see cref="Camera.OnDebugPanel"/>.
+    /// entities are listed after it. A Camera row opens <see cref="Camera.OnDebugPanel"/>, except on the game scene's
+    /// page.
     /// </remarks>
     protected virtual void OnDebugPanel(DebugPanel panel)
     {

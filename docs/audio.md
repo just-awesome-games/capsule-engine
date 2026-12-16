@@ -112,8 +112,8 @@ Scene.Camera.Listener = avatar;
 
 ## Music
 
-A voice started through `Run.Audio` survives a scene transition. The game keeps its handle on its
-`GameInstance`, which every scene reads as `Run.State<T>()`:
+A voice started through `Run.Audio` survives a scene transition. The game keeps its handle on its game
+scene, which every scene reads as `Run.GameScene<T>()`:
 
 ```csharp
 _music = Run.Audio.Play(new AudioPlayback(CapsuleAssets.Music.MenuThemeSound) { Bus = AudioBuses.Score, Loop = true });

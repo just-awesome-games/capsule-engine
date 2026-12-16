@@ -19,18 +19,23 @@ internal enum PanelSubject : byte
     Scene = 0,
     Camera = 1,
     Entity = 2,
+
+    // The run's game scene, and an entity it holds.
+    Game = 3,
+    GameEntity = 4,
 }
 
 // How the overlay, a replay and a trace build a subject's panel and number its repeated labels.
 internal static class PanelSubjects
 {
-    // Refills panel with the rows of the scene, of its camera, or of entity.
+    // Refills panel with the rows of the scene, of its camera, or of entity. scene is the game scene for the
+    // game's subjects.
     internal static void Fill(DebugPanel panel, Scene scene, PanelSubject subject, Entity? entity)
     {
         panel.Clear();
         switch (subject)
         {
-            case PanelSubject.Scene:
+            case PanelSubject.Scene or PanelSubject.Game:
                 scene.RunDebugPanel(panel);
                 break;
             case PanelSubject.Camera:
@@ -41,6 +46,9 @@ internal static class PanelSubjects
                 break;
         }
     }
+
+    // Whether subject names an entity, whose act then carries its path.
+    internal static bool NamesEntity(PanelSubject subject) => subject is PanelSubject.Entity or PanelSubject.GameEntity;
 
     // How many rows before index share its label and its kind, a command and a toggle counting as one
     // kind. A command is recorded by it, and a trace numbers a repeated section by it.

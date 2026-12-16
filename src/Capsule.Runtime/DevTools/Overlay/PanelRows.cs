@@ -30,15 +30,18 @@ internal sealed class PanelRows
         _openCamera = openCamera;
     }
 
-    internal bool Holds(Entity entity) => ReferenceEquals(entity.SceneOrNull, _scenes.Scene);
+    internal bool Holds(Entity entity) => entity.SceneOrNull is { } scene && (ReferenceEquals(scene, _scenes.Scene) || scene.IsGame);
 
-    // Entity rows are indented by depth to read as a tree. The Camera row opens the camera's panel.
-    // Returns the page's title.
-    internal string ScenePage(List<OverlayRow> rows)
+    // Entity rows are indented by depth to read as a tree. The Camera row opens the camera's panel. The game
+    // scene's page has none, as it frames nothing. Returns the page's title.
+    internal string ScenePage(List<OverlayRow> rows, bool game = false)
     {
-        Scene scene = _scenes.Scene;
-        AddRows(rows, PanelSubject.Scene, null);
-        rows.Insert(1, new OverlayRow("Camera", _openCamera, scene.Camera.GetType().Name));
+        Scene scene = game ? _scenes.Run.GameSceneOrNull! : _scenes.Scene;
+        AddRows(rows, game ? PanelSubject.Game : PanelSubject.Scene, null);
+        if (!game)
+        {
+            rows.Insert(1, new OverlayRow("Camera", _openCamera, scene.Camera.GetType().Name));
+        }
 
         // Each shared pool's peak beside its capacity, which a limit is sized against.
         IReadOnlyList<IEntityPool> pools = scene.Pools.All;
@@ -74,14 +77,14 @@ internal sealed class PanelRows
             rows.Add(new OverlayRow(label.PadLeft(label.Length + (depth * Indent.Length)), () => _open(entity)));
         }
 
-        return _scenes.SceneKey;
+        return game ? scene.GetType().Name : _scenes.SceneKey;
     }
 
     // A field naming an entity, such as Parent, opens that entity's panel and steps nothing, as does a
     // child's row. The children list under Parent, each with a count of its own.
     internal string EntityPanel(Entity entity, List<OverlayRow> rows)
     {
-        AddRows(rows, PanelSubject.Entity, entity);
+        AddRows(rows, entity.Scene.IsGame ? PanelSubject.GameEntity : PanelSubject.Entity, entity);
 
         ReadOnlySpan<Entity> children = entity.Children;
         if (!children.IsEmpty)
@@ -119,7 +122,8 @@ internal sealed class PanelRows
     // entity in the held scene are focusable.
     private void AddRows(List<OverlayRow> rows, PanelSubject subject, Entity? owner)
     {
-        PanelSubjects.Fill(_panel, _scenes.Scene, subject, owner);
+        Scene scene = subject is PanelSubject.Game or PanelSubject.GameEntity ? _scenes.Run.GameSceneOrNull! : _scenes.Scene;
+        PanelSubjects.Fill(_panel, scene, subject, owner);
         ReadOnlySpan<DebugPanelRow> panel = _panel.Rows;
         int index = 0;
         while (index < panel.Length)

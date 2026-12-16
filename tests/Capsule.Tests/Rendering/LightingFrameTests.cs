@@ -16,7 +16,7 @@ using Capsule.UI;
 namespace Capsule.Tests.Rendering;
 
 /// <summary>
-/// The light as a GPU draws it, read back from a captured frame. The suite does not assume a GPU, and on a machine
+/// The light as a GPU draws it, and the layers it lights, read back from a captured frame. The suite does not assume a GPU, and on a machine
 /// with none every test here is skipped.
 /// </summary>
 /// <remarks>It starts SDL's video subsystem, which is process-wide.</remarks>
@@ -187,6 +187,26 @@ public sealed class LightingFrameTests : IDisposable
         });
     }
 
+    // The game scene's screen layer draws over the scene's, whatever the bands: a game square at the lowest
+    // band covers the scene's at the highest, in the scene's lit frame, at its own colour.
+    [Fact]
+    public void TheGameScenesScreenLayer_DrawsOverTheScenes_WhateverTheBands()
+    {
+        SceneFixtures.HookScene scene = Framed();
+        ScreenEntity under = new(Anchor.TopLeft, new Vector2(8f, 8f)) { ZIndex = 1000 };
+        under.Add(new ColorRect(new Vector2(8f, 8f)) { Color = new ColorRgba(200, 200, 200) });
+        scene.Add(under);
+        SceneFixtures.Idle game = new();
+        ScreenEntity over = new(Anchor.TopLeft, new Vector2(8f, 8f)) { ZIndex = -1000 };
+        over.Add(new ColorRect(new Vector2(4f, 4f)) { Color = new ColorRgba(60, 60, 60) });
+        game.Add(over);
+
+        byte[] frame = Draw(scene, ambient: new ColorRgba(128, 128, 128), game: game);
+
+        Near(60, Red(frame, 9, 9));
+        Near(200, Red(frame, 14, 14));
+    }
+
     private static SceneFixtures.HookScene Framed() =>
         new(start: static scene => SceneFixtures.Open(scene, new Vector2(Width / 2f, Height / 2f), new Vector2(Width, Height)));
 
@@ -218,15 +238,20 @@ public sealed class LightingFrameTests : IDisposable
         return shader;
     }
 
-    // The scene's frame at the end of its first step, drawn on a GPU with no window at the canvas's size, as
-    // premultiplied RGBA rows.
-    private byte[] Draw(SceneFixtures.HookScene scene, ColorRgba ambient, bool unlit = false)
+    // The scene's frame at the end of its first step, with the screen layer of game as the run's game scene when
+    // one is given, drawn on a GPU with no window at the canvas's size, as premultiplied RGBA rows.
+    private byte[] Draw(SceneFixtures.HookScene scene, ColorRgba ambient, bool unlit = false, Scene? game = null)
     {
         byte[] texels = [];
         OnAGpu(gpu =>
         {
             scene.Light(Dark, ambient, unlit);
             Run run = new() { RenderResolution = (Width, Height), Canvas = new Vector2(Width, Height) };
+            if (game is not null)
+            {
+                run.StartGame(_ => game);
+            }
+
             using SceneSimulation simulation = new(scene, run: run);
             simulation.Step(SceneFixtures.Step());
 
@@ -236,7 +261,7 @@ public sealed class LightingFrameTests : IDisposable
             using ShaderStore shaders = new(gpu, platform, gpu.SwapchainFormat);
             using FrameRenderer renderer = new(gpu, samplers, (Width, Height), textures, shaders) { OffscreenExtent = (Width, Height) };
             string path = Path.Combine(_workspace.Root, "frame.png");
-            renderer.Draw(simulation.View, alpha: 1f, path);
+            renderer.Draw(simulation.View, run.GameView, alpha: 1f, path);
             renderer.Submit();
 
             using FileStream file = File.OpenRead(path);

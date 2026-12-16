@@ -51,7 +51,9 @@ public sealed class SceneSimulation : ISimulation, IDisposable
     /// <param name="run">
     /// The run to install on the scene before it starts. Omit it for a new run with default settings.
     /// </param>
-    /// <exception cref="InvalidOperationException">The scene has already been started.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The scene has already been started, or it is of the type of <paramref name="run"/>'s game scene.
+    /// </exception>
     /// <exception cref="AggregateException">Starting the scene failed and stopping it then failed too. Both are inner exceptions.</exception>
     public SceneSimulation(
         Scene scene,
@@ -73,6 +75,8 @@ public sealed class SceneSimulation : ISimulation, IDisposable
 
         // Refused before any write. A live scene and its run are left as they were.
         scene.RequireUnstarted();
+        run?.RefuseGameSceneType(scene);
+
         Scene = scene;
         Run = run ?? new Run();
         scene.Run = Run;
@@ -173,7 +177,7 @@ public sealed class SceneSimulation : ISimulation, IDisposable
 
     void ISimulation.Step(in StepContext context) => Step(in context, null);
 
-    // The host's before-step action runs after the mixer's step opens and before the game object's step.
+    // The host's before-step action runs after the mixer's step opens and before the game scene's step.
     void ISimulation.Step(in StepContext context, Action before) => Step(in context, before);
 
     private void Step(in StepContext context, Action? before)
@@ -206,8 +210,9 @@ public sealed class SceneSimulation : ISimulation, IDisposable
 
         before?.Invoke();
 
-        // The game object steps first, and every entity reads what it set this step.
-        Run.StepGame(in context);
+        // The game scene's step wraps this scene's: its step runs first, and every entity here reads what it
+        // set. Its late step runs last, and reads what this scene settled.
+        Run.BeginGameStep(in context);
 
         Scene.BeginStep();
         Scene.RunStep(in context);
@@ -222,6 +227,8 @@ public sealed class SceneSimulation : ISimulation, IDisposable
         // The scene's late step runs before EndStep clears the deferral flag. Its changes then queue too.
         Scene.RunLateStep(in context);
         Scene.EndStep();
+
+        Run.EndGameStep(in context);
 
         // Heard once entities have moved, the camera has settled and late joiners have started. A
         // positional voice is then heard from where this step left the camera's listener.
@@ -238,6 +245,10 @@ public sealed class SceneSimulation : ISimulation, IDisposable
         if (DebugDraw.IsAttached && Run.EmitsDebugDraw)
         {
             Scene.RunDebugDraw();
+            if (Run.GameSceneOrNull is { IsStopped: false } game)
+            {
+                game.RunDebugDraw();
+            }
         }
     }
 
@@ -250,6 +261,22 @@ public sealed class SceneSimulation : ISimulation, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return Run.TryTakeTransition(out transition);
+    }
+
+    // Ends the run on this scene: it stops, then the run's game scene stops, even when this scene's stop throws.
+    internal void End()
+    {
+        try
+        {
+            Dispose();
+        }
+        catch (Exception stopFailure)
+        {
+            Failure.CleanUp(stopFailure, Run.EndGame, $"Stopping {Scene.GetType().Name} and then the game scene both failed.");
+            throw;
+        }
+
+        Run.EndGame();
     }
 
     /// <summary>Stops the scene and releases every entity it holds.</summary>

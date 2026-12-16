@@ -230,9 +230,11 @@ A test reads the request the host would act on as a `SceneTransition`.
 A scene composed from a document reports that document's key as `Scene.DocumentKey`, and a scene built in code
 reports null. A payload names the room it came from by it, and a save keys a record to a room by it.
 
-One scene runs at a time, and its entities leave with it. State that must outlive a scene lives on the
-run's game object, `Run.State<T>()`. A menu over a paused world is an entity in the same scene
-([Pausing](entities.md#pausing)).
+One scene is current at a time, and its entities leave with it. What must outlive a scene lives in the game
+scene, which the shell's `WithGame` builds and every scene reads as `Run.GameScene<T>()`. It lasts the whole
+run. Its step runs before the current scene's and its late step after, through that scene's pause and freeze.
+Its screen layer draws over every scene's, a fade the scene draws there included. It holds no world. A menu
+over a paused world is an entity in the same scene ([Pausing](entities.md#pausing)).
 
 ```csharp
 public sealed record SlotChoice(int Slot) : IScenePayload;

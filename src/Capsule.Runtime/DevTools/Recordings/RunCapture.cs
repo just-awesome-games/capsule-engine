@@ -95,7 +95,7 @@ internal sealed class RunCapture : IDisposable
         Vector2 extent = output.X > 0f && output.Y > 0f ? output : scenes.Run.Display.WindowSize;
         _renderer.OffscreenExtent = ((int)extent.X, (int)extent.Y);
         string path = Path.Combine(_directory, string.Create(CultureInfo.InvariantCulture, $"{tick:D6}.png"));
-        _renderer.Draw(scenes.View, alpha: 1f, path);
+        _renderer.Draw(scenes.View, scenes.Run.GameView, alpha: 1f, path);
         _renderer.Submit();
     }
 

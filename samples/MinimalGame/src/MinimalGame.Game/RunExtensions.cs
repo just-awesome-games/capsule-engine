@@ -1,11 +1,11 @@
 namespace MinimalGame.Game;
 
-/// <summary>The game's typed door onto the run's <see cref="MinimalGameInstance"/>.</summary>
+/// <summary>The game's typed door onto the run's <see cref="MinimalGameScene"/>.</summary>
 public static class RunExtensions
 {
     extension(Run run)
     {
-        /// <summary>The game's run object.</summary>
-        public MinimalGameInstance Game => run.State<MinimalGameInstance>();
+        /// <summary>The scene that lasts the whole run.</summary>
+        public MinimalGameScene Game => run.GameScene<MinimalGameScene>();
     }
 }

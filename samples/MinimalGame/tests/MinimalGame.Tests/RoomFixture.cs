@@ -29,7 +29,7 @@ public static class RoomFixture
     public static SimulationHost Simulate()
     {
         Run run = new();
-        run.StartGame(static run => new MinimalGameInstance(run));
+        run.StartGame(static run => new MinimalGameScene(run));
 
         return new SimulationHost(Compose(), run: run);
     }

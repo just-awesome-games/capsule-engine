@@ -114,7 +114,8 @@ public sealed class TileMapCollider2D : Component
     /// <inheritdoc/>
     protected internal override void OnAddedToScene()
     {
-        _world = Entity!.Scene.Physics.World;
+        Entity!.Scene.RequireWorld(Entity);
+        _world = Entity.Scene.Physics.World;
         if (_enabled)
         {
             Register();

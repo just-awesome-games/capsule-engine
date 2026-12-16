@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Capsule.Diagnostics;
 using Capsule.Input;
 using Capsule.Runtime;
 using Capsule.Runtime.DevTools.Recordings;
@@ -40,6 +41,19 @@ public sealed class RecordingReplayTests
 
         Assert.Equal(30, result.DivergedAt);
         Assert.Equal(Steps, result.Steps);
+    }
+
+    // A change only the game scene shows, one of its entities hidden in the step of tick 25, diverges by the first
+    // checkpoint after it.
+    [Fact]
+    public void AReplayThatStraysOnlyInTheGameScene_DivergesByTheFirstCheckpointAfterIt()
+    {
+        using RecordedRun run = new(Builder().WithGame(_ => new Hiding(hidesAt: null)));
+        run.Play(Steps);
+
+        HeadlessRunResult result = Builder().WithGame(_ => new Hiding(hidesAt: 25)).RunHeadless(run.Saved());
+
+        Assert.Equal(30, result.DivergedAt);
     }
 
     // The exit the step of tick 15 requests brings the run to tick 16, short of the recording's end.
@@ -237,6 +251,28 @@ public sealed class RecordingReplayTests
         Assert.True(File.Exists(mine));
     }
 
+    // A command from an entity's panel on the game scene's page replays at its tick in the game scene, which no
+    // transition replaces. The command draws from the run's random source, which a replay that missed it diverges on.
+    [Fact]
+    public void ARecordedGamePanelCommand_ReplaysInTheGameScene()
+    {
+        int bumps = 0;
+        using RecordedRun run = new(Builder().WithGame(_ => new Bumping(() => bumps++)));
+        using OverlayRig rig = new(run.Host, scheduler: run.Scheduler);
+
+        rig.Open();
+        rig.SelectRow("Game");
+        rig.SelectRow("Bumper");
+        rig.SelectRow("Bump");
+        rig.Press(Key.Grave);
+        rig.Frame();
+
+        HeadlessRunResult result = Builder().WithGame(_ => new Bumping(() => bumps++)).RunHeadless(run.Saved());
+
+        Assert.Null(result.DivergedAt);
+        Assert.Equal(2, bumps);
+    }
+
     // Replays the run as saved so far and asserts it ends without diverging, its walker where the run left it.
     private static HeadlessRunResult AssertReplaysTheWalker(RecordedRun run)
     {
@@ -249,5 +285,37 @@ public sealed class RecordingReplayTests
         Assert.Equal(recorded, replayed);
 
         return result;
+    }
+
+    // A game scene whose one entity hides itself in the step of hidesAt.
+    private sealed class Hiding(long? hidesAt) : Scene
+    {
+        protected override void OnStart() => Add(new Hider(hidesAt));
+    }
+
+    private sealed class Hider(long? hidesAt) : Entity
+    {
+        protected internal override void OnStep(in StepContext context)
+        {
+            if (context.Tick == hidesAt)
+            {
+                Visible = false;
+            }
+        }
+    }
+
+    private sealed class Bumping(Action bumped) : Scene
+    {
+        protected override void OnStart() => Add(new Bumper(bumped) { Name = "Bumper" });
+    }
+
+    private sealed class Bumper(Action bumped) : Entity
+    {
+        protected internal override void OnDebugPanel(DebugPanel panel) =>
+            panel.Command("Bump", () =>
+            {
+                Scene.Run.Random.NextFloat();
+                bumped();
+            });
     }
 }

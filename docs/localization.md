@@ -81,7 +81,7 @@ engine's names in capitals in every language.
 source language unless the build project calls `WithFallbackLanguage`. A played run
 starts in the one closest to the player's system preference, and a headless or driven run in the fallback.
 The getter returns the request at once for the save ([`persistence.md`](persistence.md)) that keeps it. A
-saved choice applied in the game object's `GameInstance.OnStart` wins and shows from the first step:
+saved choice applied in the game scene's `OnStart` wins and shows from the first step:
 
 ```csharp
 if (settings.Language is { } chosen) { run.Language = chosen; }

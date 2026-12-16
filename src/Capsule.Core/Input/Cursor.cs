@@ -15,7 +15,7 @@ namespace Capsule.Input;
 /// <example>
 /// A game that hides the cursor in play sets that once, and a menu scene shows it from its start:
 /// <code>
-/// // The game object's start, before the first scene.
+/// // The game scene's start, before the first scene.
 /// Run.Cursor.Visible = false;
 /// Run.Cursor.MakeDefault();
 ///

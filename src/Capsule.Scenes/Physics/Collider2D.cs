@@ -564,10 +564,12 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// <inheritdoc/>
     protected internal override void OnAddedToScene()
     {
+        Entity!.Scene.RequireWorld(Entity);
+
         // Parenting outside a scene notifies nothing. The scale catches up before registering.
         FollowScale();
 
-        _scene = Entity!.Scene;
+        _scene = Entity.Scene;
 
         // The layer may have changed while this collider was out of the scene. Registering interns it.
         if (_enabled && !_collapsed)

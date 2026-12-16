@@ -36,7 +36,7 @@ public sealed class PlayFieldTests
     public void HoldingD_MovesTheBlobRight()
     {
         Run run = new();
-        run.StartGame(static run => new MyGameInstance(run));
+        run.StartGame(static _ => new MyGameScene());
         using SimulationHost host = new(new PlayField(), run: run);
         Blob blob = host.Scene.FindSingle<Blob>();
         float startX = blob.Position.X;
@@ -48,8 +48,9 @@ public sealed class PlayFieldTests
 }
 ```
 
-`Run.StartGame` starts the game object as the shell's `WithGame` does, and the host steps it ahead of each
-scene step. `SimulationHost.End` stops the scene and runs the game object's `OnEnd`, as a run's end does.
+`Run.StartGame` starts the game scene as the shell's `WithGame` does, and the host runs its step before each
+scene step and its late step after. `SimulationHost.End` stops the scene, then the game scene, as a run's end
+does.
 
 A test composes a shipped scene document through the generated `CapsuleScenes.Registry` in
 `Capsule.Generated`, as `Registry.Create(CapsuleAssets.Scenes.Halls.HallScene)`. One test catches every placement

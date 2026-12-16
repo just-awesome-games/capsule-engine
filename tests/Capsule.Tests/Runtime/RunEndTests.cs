@@ -9,8 +9,8 @@ using static System.FormattableString;
 
 namespace Capsule.Tests.Runtime;
 
-// The game object ends once, after the last step and the last scene's stop, however a run that does not
-// crash ends. What it writes is persisted before the run returns.
+// The game scene stops once, after the last step and the last scene's stop, however a run ends, a crash
+// included. What it writes is persisted before the run returns.
 [Collection(LogSinkCollection.Name)]
 public sealed class RunEndTests
 {
@@ -36,19 +36,42 @@ public sealed class RunEndTests
         Assert.Equal(result.Steps, SavedLength(workspace.Root));
     }
 
-    [Fact]
-    public void ARunWhoseStepThrows_EndsWithoutTheGameObjectsEnd()
+    // A first scene that fails to start ends the run before its first step, as a crash in a step does.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARunWhoseFirstSceneOrStepThrows_StillStopsTheGameSceneLast_AndPersistsWhatItsStopWrote(bool inStart)
     {
+        using TempWorkspace workspace = new(nameof(RunEndTests));
         List<string> events = [];
 
         Assert.Throws<InvalidOperationException>(
-            () => Builder(events, () => new Ending(events, throws: true)).RunHeadless<Ending>(new InputScript().Wait(3).Build()));
+            () => Builder(events, () => new Ending(events, throws: inStart ? Failing.Start : Failing.Step))
+                .WithSaveDirectory(workspace.Root)
+                .RunHeadless<Ending>(new InputScript().Wait(3).Build()));
 
-        Assert.Equal(["stop"], events);
+        Assert.Equal(["stop", Ended(0)], events);
+        Assert.Equal(0, SavedLength(workspace.Root));
+    }
+
+    // A game scene whose stop writes and then throws, in a run whose first scene failed, still has what it wrote persisted.
+    [Fact]
+    public void AGameSceneStopThatThrowsAfterAFailedStart_StillPersistsWhatItWrote()
+    {
+        using TempWorkspace workspace = new(nameof(RunEndTests));
+        List<string> events = [];
+
+        Assert.ThrowsAny<Exception>(
+            () => Registered(() => new Ending(events, throws: Failing.Start))
+                .WithGame(_ => new Timing(events, throwsOnStop: true))
+                .WithSaveDirectory(workspace.Root)
+                .RunHeadless<Ending>(new InputScript().Wait(3).Build()));
+
+        Assert.Equal(0, SavedLength(workspace.Root));
     }
 
     // A windowed run whose window closes, with no exit requested. Its recording is saved before the game
-    // object's end draws from the run's random source, and the replay of it does not diverge. The replay
+    // scene's stop draws from the run's random source, and the replay of it does not diverge. The replay
     // ends the same way.
     [Fact]
     public void ARecordedRunWhoseWindowCloses_EndsAfterSavingItsRecording_AndItsReplayEndsTheSameWay()
@@ -124,7 +147,7 @@ public sealed class RunEndTests
     }
 
     private static EngineBuilder Builder(List<string> events, Func<Ending> scene) =>
-        Registered(scene).WithGame(run => new Timing(run, events));
+        Registered(scene).WithGame(_ => new Timing(events));
 
     private static EngineBuilder Registered(Func<Ending> scene) =>
         QuietEngine.Configure([SceneRegistration.Plain(typeof(Ending), _ => scene())], Hertz);
@@ -132,22 +155,42 @@ public sealed class RunEndTests
     private static string Ended(long steps) => Invariant($"end at {steps}, {steps * (1.0 / Hertz)} s");
 
     // Reports the run's clock at its end, writes the run's length in steps, and draws from the run's random source.
-    private sealed class Timing(Run run, List<string> events) : GameInstance(run)
+    // Then throws when throwsOnStop is set.
+    private sealed class Timing(List<string> events, bool throwsOnStop = false) : Scene
     {
-        protected override void OnEnd()
+        protected override void OnStop()
         {
             events.Add(Invariant($"end at {Run.Tick}, {Run.TotalSeconds} s"));
             Run.Saves.Write(Length, (int)Run.Tick);
             Run.Random.NextFloat();
+            if (throwsOnStop)
+            {
+                throw new InvalidOperationException("Timing was told to fail its stop.");
+            }
         }
     }
 
-    // Requests exit at exitAt, or throws from its first step, and reports its stop.
-    private sealed class Ending(List<string> events, long? exitAt = null, bool throws = false) : Scene
+    private enum Failing
     {
+        None,
+        Start,
+        Step,
+    }
+
+    // Requests exit at exitAt, or throws from its start or first step, and reports its stop.
+    private sealed class Ending(List<string> events, long? exitAt = null, Failing throws = Failing.None) : Scene
+    {
+        protected override void OnStart()
+        {
+            if (throws == Failing.Start)
+            {
+                throw new InvalidOperationException("Ending was told to fail its start.");
+            }
+        }
+
         protected override void OnStep(in StepContext context)
         {
-            if (throws)
+            if (throws == Failing.Step)
             {
                 throw new InvalidOperationException("Ending was told to fail its step.");
             }

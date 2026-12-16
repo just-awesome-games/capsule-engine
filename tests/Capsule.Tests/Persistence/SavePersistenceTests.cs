@@ -62,8 +62,8 @@ public sealed class SavePersistenceTests : IDisposable
         Assert.Empty(_log.Entries);
     }
 
-    // The game object binds from a document a storage already holds, and the run's first step already
-    // reads the binding it made: the game object starts after saves are restored and before that step.
+    // The game scene binds from a document a storage already holds, and the run's first step already
+    // reads the binding it made: the game scene starts after saves are restored and before that step.
     [Fact]
     public void AHeadlessRunWithAStorageHoldingADocument_TheGameObjectBindsFromIt_AndTheFirstStepReadsTheAction()
     {
@@ -252,7 +252,7 @@ public sealed class SavePersistenceTests : IDisposable
         }
     }
 
-    // The game object's bind is already live for this scene's first step, not just its second.
+    // The game scene's bind is already live for this scene's first step, not just its second.
     private sealed class Jumping(Action<bool> pressed) : Scene
     {
         protected override void OnStep(in StepContext context) => pressed(context.Input.WasPressed(Jump));
