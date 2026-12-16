@@ -107,6 +107,7 @@ internal sealed class HeadlessHost(
         FrameClock clock = diagnostics.Clock;
         long period = builder.Uncapped ? 0 : (long)(builder.StepSeconds * Stopwatch.Frequency);
         long previous = timestamp();
+        scenes.SceneEntered = _scheduler.SceneStarted;
         while (true)
         {
             clock.BeginUpdate(lastDrawMs: 0);

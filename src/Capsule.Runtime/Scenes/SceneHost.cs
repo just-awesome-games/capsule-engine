@@ -68,7 +68,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
     internal Action? BoundaryReached { get; set; }
 
     // Runs once a transition's incoming scene has started and the outgoing one is gone, before the incoming
-    // scene steps or draws. Null for a run without a device.
+    // scene steps or draws. Null for a run whose host neither draws nor paces frames.
     internal Action? SceneEntered { get; set; }
 
     // Whether the last step's transition failed to bring its incoming scene up, because resolving,

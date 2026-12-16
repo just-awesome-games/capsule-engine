@@ -800,6 +800,7 @@ internal sealed unsafe class WindowHost
         // What the renderer kept for the outgoing scene is collected with it.
         _renderer.ForgetRetained();
         CollectAtBoundary();
+        _scheduler.SceneStarted();
     }
 
     // Gameplay starts on an empty young generation whatever the machine's GC budget is.

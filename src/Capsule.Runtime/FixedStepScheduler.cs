@@ -35,8 +35,12 @@ internal sealed class FixedStepScheduler
     private bool _driverFinished;
     private bool _held;
 
-    // Set by EndFrame during a step, and taken once that step completes.
+    // Set by EndFrame or SceneStarted during a step, and taken once that step completes.
     private bool _frameEnded;
+
+    // Set by SceneStarted, and taken by the next frame that is not held. It outlives a hold: the frame that releases one
+    // may have timed a held step's load.
+    private bool _sceneStarted;
 
     // A layout change waiting for the top of the next step, or a replay's recorded one.
     private string?[]? _pendingKeyLayout;
@@ -121,6 +125,14 @@ internal sealed class FixedStepScheduler
     // Ends the frame after the step that is running: no further step runs in it, and the time it was owed
     // is dropped. Called from StepCompleted, it stops a frame catching up at that step.
     internal void EndFrame() => _frameEnded = true;
+
+    // The step running started a scene. Its frame ends after it, and the next frame is owed at most one frame period,
+    // or one step where frames keep no period. Neither the scene's load nor its first draw is caught up on.
+    internal void SceneStarted()
+    {
+        _frameEnded = true;
+        _sceneStarted = true;
+    }
 
     // The device the last consumed step read as active, for the host's pad-facing output.
     internal InputDevice ActiveDevice => _input.ActiveDevice;
@@ -221,6 +233,12 @@ internal sealed class FixedStepScheduler
             return true;
         }
 
+        if (_sceneStarted)
+        {
+            _sceneStarted = false;
+            elapsedSeconds = Math.Min(elapsedSeconds, FramePeriodSeconds > 0 ? FramePeriodSeconds : _stepSeconds);
+        }
+
         double pace = TimeScale * OverlayTimeScale;
         _accumulatorSeconds += elapsedSeconds * pace;
 
@@ -315,6 +333,9 @@ internal sealed class FixedStepScheduler
         RunStep(in stepped, simulation, act + before);
         StepsThisFrame = 1;
 
+        // A held step runs in no frame, and ends none.
+        _frameEnded = false;
+
         return simulation.ExitRequested;
     }
 
@@ -342,6 +363,13 @@ internal sealed class FixedStepScheduler
             if (simulation.ExitRequested)
             {
                 return true;
+            }
+
+            if (_frameEnded)
+            {
+                _frameEnded = false;
+
+                return false;
             }
         }
 

@@ -74,6 +74,60 @@ public sealed class FixedStepSchedulerTests
         Assert.Equal(0, scheduler.AccumulatorSeconds);
     }
 
+    // A load in the first step of a frame owed three. A scene start ends that frame, and the next runs one period's
+    // steps whatever the load cost, or one step with no period. The same stall in a scene that keeps playing stops
+    // only at the step budget, and the next frame catches up to the bound.
+    [Theory]
+    [InlineData(true, 0, 0, 1)]
+    [InlineData(true, 1, 0, 1)]
+    [InlineData(true, 1, 3, 3)]
+    [InlineData(true, 1, 0.5, 0)]
+    [InlineData(false, 1, 0, 5)]
+    public void SceneStarted_EndsItsFrameAndOwesTheNextOnePeriod(bool sceneStarts, double loadSeconds, double framePeriodSteps, int nextFrameSteps)
+    {
+        RecordingSimulation simulation = new(Jump);
+        long now = 0;
+        FixedStepScheduler scheduler = CreateScheduler(timestamp: () => now);
+        scheduler.FramePeriodSeconds = framePeriodSteps * StepSeconds;
+        scheduler.StepCompleted = () =>
+        {
+            if (scheduler.Tick == 0)
+            {
+                now += (long)(loadSeconds * Stopwatch.Frequency);
+                if (sceneStarts)
+                {
+                    scheduler.SceneStarted();
+                }
+            }
+        };
+
+        scheduler.Advance(StepSeconds * 3, DeviceSnapshot.Empty, simulation);
+        Assert.Equal(1, scheduler.StepsThisFrame);
+
+        scheduler.Advance(loadSeconds + StepSeconds, DeviceSnapshot.Empty, simulation);
+
+        Assert.Equal(nextFrameSteps, scheduler.StepsThisFrame);
+    }
+
+    // A held step starts a scene after a one-second load, and the frame that releases the hold timed it. That frame runs
+    // its period's three steps: the load is not caught up on, and the held step ended no frame.
+    [Fact]
+    public void SceneStarted_DuringAHeldStep_OwesTheReleasingFrameOnePeriod()
+    {
+        RecordingSimulation simulation = new(Jump);
+        FixedStepScheduler scheduler = CreateScheduler();
+        scheduler.FramePeriodSeconds = StepSeconds * 3;
+        scheduler.StepCompleted = scheduler.SceneStarted;
+        scheduler.Held = true;
+        scheduler.StepOnce(DeviceSnapshot.Empty, simulation);
+        scheduler.StepCompleted = null;
+        scheduler.Held = false;
+
+        scheduler.Advance(1 + StepSeconds, DeviceSnapshot.Empty, simulation);
+
+        Assert.Equal(3, scheduler.StepsThisFrame);
+    }
+
     // A frame cap below the step rate must not slow the simulation at any pace. A capped frame runs
     // every step its period buys past a bound of five, and steps costing half their length fit the
     // frame's time.
