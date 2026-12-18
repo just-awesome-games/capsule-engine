@@ -29,6 +29,9 @@ internal sealed class SoundDevice : IDisposable
     // Blocks in which a streamed voice's decoding fell behind, which played that voice silent.
     internal long Starved => _mixer.Starved;
 
+    // Streams retired and back in the decode worker's pool.
+    internal int PooledStreams => _streamer.Pooled;
+
     private SoundDevice(HostPlatform platform, AudioOutput output, int leadFrames)
     {
         _output = output;

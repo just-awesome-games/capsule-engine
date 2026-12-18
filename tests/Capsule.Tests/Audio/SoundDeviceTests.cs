@@ -26,13 +26,13 @@ public sealed class SoundDeviceTests : IDisposable
     public void Dispose() => Log.UseSink(null);
 
     // Many times the commands the ring holds are played after the fault, which a stopped mix never
-    // drains. The stream it was handed goes back to the worker, and its file closes.
+    // drains. The stream it was handed goes back to the worker's pool, whether or not the worker had
+    // opened it when the run fell silent.
     [Fact]
     public void AFaultedMix_LeavesTheRunPlayingSilentlyAndRetiresItsStreams()
     {
         DrainedOutput faulty = new(failing: true);
-        OutputPlatform platform = new(faulty);
-        using SoundDevice device = SoundDevice.TryOpen(platform, MixThread.DefaultLeadFrames)!;
+        using SoundDevice device = SoundDevice.TryOpen(new OutputPlatform(faulty), MixThread.DefaultLeadFrames)!;
         Assert.True(faulty.Failed.Wait(Patience), "the mix did not fault in time");
 
         device.Player.Apply([Command(AudioCommandKind.Play, Slot(0, 1), Hum, loop: true)]);
@@ -49,7 +49,7 @@ public sealed class SoundDeviceTests : IDisposable
         }
 
         Assert.Single(_log.Entries, static entry => entry.Level == LogLevel.Warning && entry.Message.Contains("mix stopped", StringComparison.Ordinal));
-        Assert.True(SpinWait.SpinUntil(() => platform.HumClosed, Patience), "the stream was not retired");
+        Assert.True(SpinWait.SpinUntil(() => device.PooledStreams == 1, Patience), "the stream was not retired");
     }
 
     // An output that played everything queued means the mix fell behind it and a gap was heard. The
@@ -171,13 +171,8 @@ public sealed class SoundDeviceTests : IDisposable
 
         private static readonly byte[] HumFile = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Audio/Fixtures/loop.ogg"));
 
-        private volatile bool _humClosed;
-
         // The lead the open was asked to fit.
         internal int LeadFrames { get; private set; }
-
-        // Whether a streamed play's file has closed, which happens on the decode worker.
-        internal bool HumClosed => _humClosed;
 
         protected internal override AudioOutput? OpenAudioOutput(int leadFrames)
         {
@@ -187,18 +182,9 @@ public sealed class SoundDeviceTests : IDisposable
         }
 
         protected internal override Stream OpenContent(string relativePath) =>
-            relativePath.EndsWith(".ogg", StringComparison.Ordinal) ? new ClosingStream(HumFile, () => _humClosed = true) : new MemoryStream(EffectFile, writable: false);
+            new MemoryStream(relativePath.EndsWith(".ogg", StringComparison.Ordinal) ? HumFile : EffectFile, writable: false);
 
         protected internal override ISaveStorage OpenSaveStorage(string localFolderName) => throw new NotSupportedException();
-    }
-
-    private sealed class ClosingStream(byte[] bytes, Action closed) : MemoryStream(bytes, writable: false)
-    {
-        protected override void Dispose(bool disposing)
-        {
-            closed();
-            base.Dispose(disposing);
-        }
     }
 
     // An output that plays nothing until a test empties it at once, as a device does through a stall
