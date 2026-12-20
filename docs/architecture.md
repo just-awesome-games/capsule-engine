@@ -83,8 +83,12 @@ the same state transitions and render intents.
   have taken one step length of real time. A frame cap, or vertical sync at the display's reported
   refresh rate, widens both to the steps and time a frame's period covers, and neither slows the
   simulation. Reaching either limit drops the remaining accumulated wall-clock time and alters no step
-  that runs. A scene change ends its frame, and the next frame is owed at most one frame period,
-  or one step where frames keep no period. Neither a scene's load nor its first draw is caught up on.
+  that runs.
+- A scene is stepped before it is drawn. A windowed run's first frame always runs a step. A scene change's
+  frame runs one step past either limit, the new scene's first, then draws and ends. Where that step
+  changes scene again, the frame draws the newest scene unstepped. The next frame is owed at most one
+  frame period, or one step where frames keep no period. Neither a scene's load nor its first draw is
+  caught up on.
 - `Run.TimeScale` is host pace, which simulation code may set and must not read.
 
 ## Simulation and host

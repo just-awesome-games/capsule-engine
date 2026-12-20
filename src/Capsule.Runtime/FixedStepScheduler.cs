@@ -35,8 +35,9 @@ internal sealed class FixedStepScheduler
     private bool _driverFinished;
     private bool _held;
 
-    // Set by EndFrame or SceneStarted during a step, and taken once that step completes.
-    private bool _frameEnded;
+    // How many more steps this frame runs, set by EndFrame or SceneStarted during a step and taken once that step
+    // completes. Null leaves the frame to the time it is owed.
+    private int? _stepsLeft;
 
     // Set by SceneStarted, and taken by the next frame that is not held. It outlives a hold: the frame that releases one
     // may have timed a held step's load.
@@ -122,15 +123,20 @@ internal sealed class FixedStepScheduler
         }
     }
 
+    // Owes the first frame a step whatever time it took. A host that draws calls it once, before that frame, and never
+    // shows the run's opening scene unstepped.
+    internal void OpenRun() => _accumulatorSeconds = _stepSeconds;
+
     // Ends the frame after the step that is running: no further step runs in it, and the time it was owed
     // is dropped. Called from StepCompleted, it stops a frame catching up at that step.
-    internal void EndFrame() => _frameEnded = true;
+    internal void EndFrame() => _stepsLeft = 0;
 
-    // The step running started a scene. Its frame ends after it, and the next frame is owed at most one frame period,
-    // or one step where frames keep no period. Neither the scene's load nor its first draw is caught up on.
+    // The step running started a scene. Its frame runs that scene's first step, which settles its contacts and camera, then
+    // draws it and ends. The next frame is owed at most one frame period, or one step where frames keep no period.
+    // Neither the scene's load nor its first draw is caught up on.
     internal void SceneStarted()
     {
-        _frameEnded = true;
+        _stepsLeft ??= 1;
         _sceneStarted = true;
     }
 
@@ -244,6 +250,7 @@ internal sealed class FixedStepScheduler
 
         double stepEpsilon = _stepSeconds * 1e-12;
         int stepsRun = 0;
+        bool opening = false;
         long started = _timestamp();
 
         // One step past the steps the period buys, for a frame that woke a little late.
@@ -255,8 +262,9 @@ internal sealed class FixedStepScheduler
             // A frame stops catching up at the step bound, or once its steps have taken a step length
             // of real time, each widened to the frame's period. Steps that cost more than they
             // cover only lengthen the next frame and grow its backlog. The first due step always
-            // runs. An overloaded game slows down and keeps its frame rate.
-            if (stepsRun == maxSteps || (stepsRun > 0 && _timestamp() - started >= budgetTicks))
+            // runs. An overloaded game slows down and keeps its frame rate. A started scene's first step runs past
+            // both, since its load alone may spend them.
+            if (!opening && (stepsRun == maxSteps || (stepsRun > 0 && _timestamp() - started >= budgetTicks)))
             {
                 _accumulatorSeconds = 0;
                 StepsThisFrame = stepsRun;
@@ -287,19 +295,24 @@ internal sealed class FixedStepScheduler
                 return true;
             }
 
-            if (_frameEnded)
+            if (_stepsLeft is not null || opening)
             {
-                _frameEnded = false;
-                _accumulatorSeconds = 0;
-
-                return false;
+                // A frame runs one opening step, and scenes that each start the next still draw.
+                opening = _stepsLeft == 1 && !opening;
+                _stepsLeft = null;
+                _accumulatorSeconds = opening ? _stepSeconds : 0;
+                if (!opening)
+                {
+                    return false;
+                }
             }
         }
 
         return false;
     }
 
-    // One fixed step while held, through the input path a played step takes. The sampled snapshot is
+    // One fixed step while held, through the input path a played step takes, and the first step of a scene it
+    // starts, which the hold then draws settled. The sampled snapshot is
     // latched and consumed, or the driver or the replay is asked for the step's snapshot. The
     // accumulator is untouched, and a held run stays drawn at the settled step. Returns whether the
     // simulation has requested exit. `before` runs inside the step, after it begins and before the
@@ -325,16 +338,23 @@ internal sealed class FixedStepScheduler
             _latch.Observe(snapshot);
         }
 
-        if (!TryTakeInput(out DeviceSnapshot stepped, out Action? act))
+        bool opening = false;
+        do
         {
-            return InputEnded();
+            if (!TryTakeInput(out DeviceSnapshot stepped, out Action? act))
+            {
+                return InputEnded();
+            }
+
+            RunStep(in stepped, simulation, act + before);
+            before = null;
+            StepsThisFrame++;
+
+            // A held step runs in no frame, and ends none.
+            opening = _stepsLeft == 1 && !opening;
+            _stepsLeft = null;
         }
-
-        RunStep(in stepped, simulation, act + before);
-        StepsThisFrame = 1;
-
-        // A held step runs in no frame, and ends none.
-        _frameEnded = false;
+        while (opening && !simulation.ExitRequested);
 
         return simulation.ExitRequested;
     }
@@ -365,9 +385,9 @@ internal sealed class FixedStepScheduler
                 return true;
             }
 
-            if (_frameEnded)
+            if (_stepsLeft is not null)
             {
-                _frameEnded = false;
+                _stepsLeft = null;
 
                 return false;
             }

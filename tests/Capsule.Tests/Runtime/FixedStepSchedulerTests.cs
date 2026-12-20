@@ -53,6 +53,20 @@ public sealed class FixedStepSchedulerTests
         Assert.Equal(10 * stepsPerFrame, scheduler.Tick);
     }
 
+    [Fact]
+    public void OpenRun_OwesTheFirstFrameOneStepHoweverShort()
+    {
+        RecordingSimulation simulation = new(Jump);
+        FixedStepScheduler scheduler = CreateScheduler();
+        scheduler.OpenRun();
+
+        scheduler.Advance(0, DeviceSnapshot.Empty, simulation);
+        Assert.Equal(1, scheduler.StepsThisFrame);
+
+        scheduler.Advance(0, DeviceSnapshot.Empty, simulation);
+        Assert.Equal(0, scheduler.StepsThisFrame);
+    }
+
     // A frame owed several steps stops at the one whose completion ends it, and drops the time it was owed.
     [Fact]
     public void EndFrame_DuringAStep_RunsNoFurtherStepInThatFrame()
@@ -74,16 +88,16 @@ public sealed class FixedStepSchedulerTests
         Assert.Equal(0, scheduler.AccumulatorSeconds);
     }
 
-    // A load in the first step of a frame owed three. A scene start ends that frame, and the next runs one period's
-    // steps whatever the load cost, or one step with no period. The same stall in a scene that keeps playing stops
-    // only at the step budget, and the next frame catches up to the bound.
+    // A load in the first step of a frame owed three. A started scene takes its first step before that frame draws and
+    // ends, and the next runs one period's steps whatever the load cost, or one step with no period. The same stall in a
+    // scene that keeps playing stops only at the step budget, and the next frame catches up to the bound.
     [Theory]
     [InlineData(true, 0, 0, 1)]
     [InlineData(true, 1, 0, 1)]
     [InlineData(true, 1, 3, 3)]
     [InlineData(true, 1, 0.5, 0)]
     [InlineData(false, 1, 0, 5)]
-    public void SceneStarted_EndsItsFrameAndOwesTheNextOnePeriod(bool sceneStarts, double loadSeconds, double framePeriodSteps, int nextFrameSteps)
+    public void SceneStarted_StepsTheSceneOnceThenEndsItsFrameAndOwesTheNextOnePeriod(bool sceneStarts, double loadSeconds, double framePeriodSteps, int nextFrameSteps)
     {
         RecordingSimulation simulation = new(Jump);
         long now = 0;
@@ -102,24 +116,58 @@ public sealed class FixedStepSchedulerTests
         };
 
         scheduler.Advance(StepSeconds * 3, DeviceSnapshot.Empty, simulation);
-        Assert.Equal(1, scheduler.StepsThisFrame);
+        Assert.Equal(sceneStarts ? 2 : 1, scheduler.StepsThisFrame);
 
         scheduler.Advance(loadSeconds + StepSeconds, DeviceSnapshot.Empty, simulation);
 
         Assert.Equal(nextFrameSteps, scheduler.StepsThisFrame);
     }
 
-    // A held step starts a scene after a one-second load, and the frame that releases the hold timed it. That frame runs
-    // its period's three steps: the load is not caught up on, and the held step ended no frame.
+    // Scenes that each start the next still let the frame end, under a step bound of one too.
     [Fact]
-    public void SceneStarted_DuringAHeldStep_OwesTheReleasingFrameOnePeriod()
+    public void SceneStarted_InAStartedScenesFirstStep_EndsTheFrame()
+    {
+        RecordingSimulation simulation = new(Jump);
+        FixedStepScheduler scheduler = CreateScheduler(maxStepsPerFrame: 1);
+        scheduler.StepCompleted = scheduler.SceneStarted;
+
+        scheduler.Advance(StepSeconds, DeviceSnapshot.Empty, simulation);
+
+        Assert.Equal(2, scheduler.StepsThisFrame);
+        Assert.Equal(0, scheduler.AccumulatorSeconds);
+    }
+
+    // A halt on the step that starts a scene holds the run there, before the scene's first step.
+    [Fact]
+    public void EndFrame_OnTheStepThatStartsAScene_RunsNoOpeningStep()
+    {
+        RecordingSimulation simulation = new(Jump);
+        FixedStepScheduler scheduler = CreateScheduler();
+        scheduler.StepCompleted = () =>
+        {
+            scheduler.SceneStarted();
+            scheduler.EndFrame();
+        };
+
+        scheduler.Advance(StepSeconds, DeviceSnapshot.Empty, simulation);
+
+        Assert.Equal(1, scheduler.StepsThisFrame);
+    }
+
+    // A held step starts a scene after a one-second load. The hold draws the scene with its first step run, the step's
+    // own act not repeated. The frame that releases the hold timed the load and runs its period's three steps: the load is not caught up on, and the held step ended no frame.
+    [Fact]
+    public void SceneStarted_DuringAHeldStep_StepsTheSceneOnceAndOwesTheReleasingFrameOnePeriod()
     {
         RecordingSimulation simulation = new(Jump);
         FixedStepScheduler scheduler = CreateScheduler();
         scheduler.FramePeriodSeconds = StepSeconds * 3;
         scheduler.StepCompleted = scheduler.SceneStarted;
         scheduler.Held = true;
-        scheduler.StepOnce(DeviceSnapshot.Empty, simulation);
+        int acts = 0;
+        scheduler.StepOnce(DeviceSnapshot.Empty, simulation, () => acts++);
+        Assert.Equal(2, scheduler.StepsThisFrame);
+        Assert.Equal(1, acts);
         scheduler.StepCompleted = null;
         scheduler.Held = false;
 

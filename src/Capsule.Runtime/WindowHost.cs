@@ -420,6 +420,7 @@ internal sealed unsafe class WindowHost
         // The game scene's first frame is built here too, ahead of the first draw.
         _ = scenes.Run.GameView;
 
+        _scheduler.OpenRun();
         Sdl3.SDL_ShowWindow(_window);
         _frameStarted = Stopwatch.GetTimestamp();
     }

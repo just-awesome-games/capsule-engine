@@ -302,8 +302,9 @@ public sealed partial class EngineBuilder
     /// that cost more than their length then run one a frame, and the game slows down at the frame rate
     /// they allow. A bound of 1 slows down at any stall. A frame cap, or vertical sync on a display that
     /// reports its refresh rate, widens the bound and the time to what a frame's period covers. A scene
-    /// change's load is never caught up on: the frame after it is owed at most one frame period, or one step
-    /// where frames keep no period.
+    /// change's frame runs one step more, the new scene's first, and draws it, or draws unstepped a scene that step
+    /// opens in turn. The load is never caught up on:
+    /// the frame after it is owed at most one frame period, or one step where frames keep no period.
     /// </remarks>
     public EngineBuilder WithMaxStepsPerFrame(int steps)
     {
@@ -494,7 +495,7 @@ public sealed partial class EngineBuilder
     /// nothing, minimized or exiting, times no view or recording. Its directory is created and an
     /// existing file is overwritten. A headless run paces its frames to the fixed step's rate and submits
     /// nothing, and its trace has no device or media stages. Under <c>--uncapped</c> its frames run back
-    /// to back, one step each, and the interval times the step and the view's build alone.
+    /// to back, one step each and two at a scene change, and the interval times the step and the view's build alone.
     /// </remarks>
     /// <param name="path">The CSV to write.</param>
     /// <param name="exitAfterSeconds">
