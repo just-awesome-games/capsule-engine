@@ -33,6 +33,9 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Local builds omit the git commit suffix so deterministic compilation keeps assembly MVIDs stable
+         across unrelated commits and preserves cached asset derivations. Capsule.Runtime still stamps it. -->
+    <IncludeSourceRevisionInInformationalVersion Condition="'$(CI)' != 'true'">false</IncludeSourceRevisionInInformationalVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
   </PropertyGroup>

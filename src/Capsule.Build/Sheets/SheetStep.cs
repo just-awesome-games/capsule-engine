@@ -21,6 +21,13 @@ internal static class SheetStep
             (source, _) => SheetFile.Read(pass.Full(source.Path)),
             DerivationCacheJsonContext.Default.Sheet);
         Dictionary<string, Sheet> byKey = read.ToDictionary(static sheet => sheet.Source.Key, static sheet => sheet.Document, StringComparer.Ordinal);
+        string[] textureKeys = [.. read.Select(static sheet => sheet.Document.TextureKey).Where(pass.Textures.ContainsKey).Distinct(StringComparer.Ordinal)];
+        (int Width, int Height)?[] sizes = new (int Width, int Height)?[textureKeys.Length];
+        Concurrently.For(textureKeys.Length, pass.Configuration.Parallelism, i =>
+            sizes[i] = TexturePixels.Size(pass.Full(pass.Textures[textureKeys[i]].Path)));
+        Dictionary<string, (int Width, int Height)?> textureSizes = textureKeys
+            .Zip(sizes)
+            .ToDictionary(static entry => entry.First, static entry => entry.Second, StringComparer.Ordinal);
 
         foreach ((Source sheet, Sheet document) in read)
         {
@@ -35,7 +42,7 @@ internal static class SheetStep
             }
 
             Sheet shipped = document with { TextureExtension = texture.Extension };
-            if (OutsideTexture(shipped, pass.Full(texture.Path)) is { } outside)
+            if (OutsideTexture(shipped, textureSizes[document.TextureKey]) is { } outside)
             {
                 pass.Fail(sheet.Path, outside);
                 continue;
@@ -71,9 +78,9 @@ internal static class SheetStep
     // The frame that reaches past the texture's edge, or null when every frame lies inside it. Checked on
     // every run, since the texture is not the sheet's. A texture with no PNG header is its own defect,
     // and no sheet is refused for it.
-    private static string? OutsideTexture(Sheet sheet, string texture)
+    private static string? OutsideTexture(Sheet sheet, (int Width, int Height)? bounds)
     {
-        if (TexturePixels.Size(texture) is not { } size)
+        if (bounds is not { } size)
         {
             return null;
         }

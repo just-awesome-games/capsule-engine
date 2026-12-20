@@ -9,6 +9,8 @@
     <Description>The Capsule host a game's shell references, on SDL3 for Windows, Linux and macOS: window, GPU device, clock, input sampling, the renderer, sound playback, scene hosting, content and saves, and the HostPlatform a port overrides.</Description>
     <!-- The texture decoder's entry point and the SDL3 bindings take and return pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Crash logs and benchmarks read the engine commit from Capsule.Runtime's informational version. -->
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

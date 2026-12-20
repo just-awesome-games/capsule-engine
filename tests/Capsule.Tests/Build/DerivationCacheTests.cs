@@ -172,6 +172,24 @@ public sealed class DerivationCacheTests
         Assert.All(Enumerable.Range(0, Count), i => Assert.Equal($"stamp-{i}", entries[$"Assets/t{i}.png"].Stamp));
     }
 
+    // Concurrent lookups for the same assembly compute its build identity once.
+    [Fact]
+    public void ConcurrentToolBuildLookups_IdentifyEachAssemblyOnce()
+    {
+        int calls = 0;
+        ToolBuilds tools = new(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return "same-build";
+        });
+
+        string[] results = new string[32];
+        Parallel.For(0, results.Length, i => results[i] = tools.Of(typeof(ToolBuilds).Assembly));
+
+        Assert.Equal(1, calls);
+        Assert.All(results, static value => Assert.Equal("same-build", value));
+    }
+
     // A texture and a scene, each shipping one file.
     private static ToolWorkspace Small()
     {

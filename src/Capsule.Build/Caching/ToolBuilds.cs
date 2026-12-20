@@ -16,11 +16,16 @@ namespace Capsule.Build.Caching;
 /// <param name="identify">What identifies an assembly in place of its closure, which a test injects. Null reads the closure.</param>
 internal sealed class ToolBuilds(Func<Assembly, string>? identify)
 {
-    private readonly ConcurrentDictionary<Assembly, string> _known = [];
+    private readonly ConcurrentDictionary<Assembly, Lazy<string>> _known = [];
 
     /// <summary>The build of <paramref name="assembly"/>, computed once per run and safe to ask for concurrently.</summary>
     internal string Of(Assembly assembly) =>
-        _known.GetOrAdd(assembly, static (assembly, identify) => identify?.Invoke(assembly) ?? Closure(assembly), identify);
+        _known.GetOrAdd(
+            assembly,
+            static (assembly, identify) => new Lazy<string>(
+                () => identify?.Invoke(assembly) ?? Closure(assembly),
+                LazyThreadSafetyMode.ExecutionAndPublication),
+            identify).Value;
 
     private static string Closure(Assembly assembly)
     {

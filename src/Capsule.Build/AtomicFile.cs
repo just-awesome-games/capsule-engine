@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Capsule.Build;
 
 internal static class AtomicFile
@@ -31,8 +33,43 @@ internal static class AtomicFile
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="path"/> as <see cref="Write"/> does, every line ending in one line feed.</summary>
     /// <remarks>Generated source is then the same on every machine, whatever newline it was built with.</remarks>
-    internal static void WriteText(string path, string text) =>
-        Write(path, temporary => File.WriteAllText(temporary, text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+    internal static void WriteText(string path, string text)
+    {
+        byte[] content = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        if (!Same(path, content))
+        {
+            Write(path, temporary => File.WriteAllBytes(temporary, content));
+        }
+    }
+
+    // Whether a file is at target holding exactly content, read a block at a time.
+    private static bool Same(string target, ReadOnlySpan<byte> content)
+    {
+        if (!File.Exists(target))
+        {
+            return false;
+        }
+
+        using FileStream file = File.OpenRead(target);
+        if (file.Length != content.Length)
+        {
+            return false;
+        }
+
+        byte[] buffer = new byte[Math.Min(Block, content.Length)];
+        for (int offset = 0; offset < content.Length;)
+        {
+            int read = file.ReadAtLeast(buffer, Math.Min(buffer.Length, content.Length - offset), throwOnEndOfStream: false);
+            if (read == 0 || !buffer.AsSpan(0, read).SequenceEqual(content.Slice(offset, read)))
+            {
+                return false;
+            }
+
+            offset += read;
+        }
+
+        return true;
+    }
 
     // Whether a file is at target holding exactly the bytes at written, read a block of each at a time.
     private static bool Same(string target, string written)
