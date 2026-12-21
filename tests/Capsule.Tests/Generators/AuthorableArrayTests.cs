@@ -267,6 +267,44 @@ public sealed class AuthorableArrayTests
         GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[1] ('gate') ", fix);
     }
 
+    // A subclass inheriting a ReadOnlyMemory member shares one read with its base class in the same document.
+    [Fact]
+    public void ASubclassInheritingAMemory_SharesOneReadWithItsBaseClass()
+    {
+        const string source = """
+            #nullable enable
+            using System;
+            using Capsule.Scenes;
+
+            namespace Game;
+
+            public class Track(EntitySpawn spawn) : Entity(spawn)
+            {
+                [Authorable]
+                public ReadOnlyMemory<float> Stops { get; private set; }
+            }
+
+            public sealed class TimedTrack(EntitySpawn spawn) : Track(spawn)
+            {
+                [Authorable]
+                public int Delay { get; private set; }
+            }
+
+            public sealed class QuietTrack(EntitySpawn spawn) : Track(spawn);
+            """;
+        SceneRegistry registry = GeneratorHarness.Registry(GeneratorHarness.CompileAgainstSources(source, logic: true));
+        SceneDocument document = SceneDocument.Parse(Entities(
+            """{"type": "track", "stops": [1, 2, 3]}, {"type": "timed-track", "stops": [1, 2, 3], "delay": 4}, {"type": "quiet-track", "stops": [1, 2, 3]}"""));
+        Entity[] entities = registry.Create(new SceneKey("scenes/room"), document).Entities.ToArray();
+
+        Assert.True(MemoryMarshal.TryGetArray((ReadOnlyMemory<float>)Member(entities[0], "Stops")!, out ArraySegment<float> baseStops));
+        Assert.True(MemoryMarshal.TryGetArray((ReadOnlyMemory<float>)Member(entities[1], "Stops")!, out ArraySegment<float> timedStops));
+        Assert.True(MemoryMarshal.TryGetArray((ReadOnlyMemory<float>)Member(entities[2], "Stops")!, out ArraySegment<float> quietStops));
+        Assert.Same(baseStops.Array, timedStops.Array);
+        Assert.Same(baseStops.Array, quietStops.Array);
+        Assert.Equal(4, (int)Member(entities[1], "Delay")!);
+    }
+
     // Composes the room through the generated registry.
     private static Scene Composed(string entries) => GeneratorHarness.Composed(Registry.Value, Entities(entries));
 }

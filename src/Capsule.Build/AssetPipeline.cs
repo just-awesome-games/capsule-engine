@@ -96,7 +96,15 @@ internal static class AssetPipeline
 
         try
         {
-            pass.Cache = DerivationCache.Read(pass.Project, written, started, pass.Requests.Sources, pass.Configuration);
+            IReadOnlyList<Request> walked = pass.Requests.Sources;
+            pass.Cache = DerivationCache.Read(pass.Project, written, started, walked, pass.Configuration);
+            if (pass.Cache.IsClean(pass, walked, written))
+            {
+                pass.Progress(Step, $"{walked.Count} source(s) up to date in {outputDirectory}");
+
+                return 0;
+            }
+
             ImportStep.Run(pass); // claimed sources -> imported/, Requests
 
             // Unlike the other steps, a refused key ends the run. No step could name that source. The
@@ -109,6 +117,7 @@ internal static class AssetPipeline
             }
 
             string[]? tileMaps = null;
+            CleanBuildJson? clean = null;
             try
             {
                 // Every step runs because a step reports each defective source and the rest still build.
@@ -153,12 +162,17 @@ internal static class AssetPipeline
                 {
                     AtomicFile.WriteText(stringsFile, strings);
                 }
+
                 pass.Shipped.Prune();
+                if (!pass.HasWarnings)
+                {
+                    clean = pass.Cache.CaptureClean(pass, walked, written, tileMaps!);
+                }
             }
             finally
             {
                 // Written after every file it vouches for, whatever the run reported.
-                pass.Cache.Write();
+                pass.Cache.Write(clean);
             }
 
             // Kept only by a run with no defect, whose every document ships with them. A run with any builds them again.

@@ -9,11 +9,8 @@ internal static class EntityRenderer
 
     private const string TileMapType = "global::" + MetadataNames.TileMap;
 
-    // A multi-line registration's arguments sit one level inside the registration.
-    private const string ArgumentIndent = "                    ";
-
-    // An applier's statements sit one level inside its braces.
-    private const string StatementIndent = ArgumentIndent + "    ";
+    // An applier's statements sit inside its method body.
+    private const string StatementIndent = "            ";
 
     internal static void Emit(SourceProductionContext context, EntityPlan plan)
     {
@@ -33,11 +30,47 @@ internal static class EntityRenderer
         claims.AddRange(registrations
             .Where(static entry => entry.Model.AssignableTo.Items.Contains(TileMapType, StringComparer.Ordinal))
             .Select(static entry => GeneratedFile.TileMapAttribute(entry.Key)));
+        Dictionary<string, EntityModel> applied = registrations
+            .Where(static entry => entry.Model.Authored.Any())
+            .ToDictionary(static entry => entry.Model.QualifiedName, static entry => entry.Model, StringComparer.Ordinal);
+        Dictionary<string, (string? Ancestor, List<PropertyModel> Own)> chains = new(StringComparer.Ordinal);
+        foreach (EntityModel model in applied.Values)
+        {
+            (string? ancestor, IEnumerable<PropertyModel> own) = PropertyReadRenderer.Inherited(
+                [.. model.Authored],
+                model.AssignableTo.Items
+                    .Where(name => name != model.QualifiedName && applied.ContainsKey(name))
+                    .Select(name => (name, (IReadOnlyList<PropertyModel>)[.. applied[name].Authored])));
+            chains.Add(model.QualifiedName, (ancestor, [.. own]));
+        }
+
+        string ResolveApplier(string qualifiedName)
+        {
+            while (chains[qualifiedName] is ({ } ancestor, { Count: 0 }))
+            {
+                qualifiedName = ancestor;
+            }
+
+            return ApplierName(qualifiedName);
+        }
+
+        Dictionary<string, string> applierNames = applied.Keys.ToDictionary(static name => name, ResolveApplier, StringComparer.Ordinal);
+        List<(EntityModel Model, string? Ancestor, List<PropertyModel> Own)> appliers = [];
+        foreach (RegisteredEntity entry in registrations)
+        {
+            string name = entry.Model.QualifiedName;
+            if (chains.TryGetValue(name, out (string? Ancestor, List<PropertyModel> Own) chain) && (chain.Ancestor is null || chain.Own.Count > 0))
+            {
+                appliers.Add((entry.Model, chain.Ancestor is null ? null : applierNames[chain.Ancestor], chain.Own));
+            }
+        }
+
         List<PropertyModel> authored = [.. registrations.SelectMany(static entry => entry.Model.Authored)];
         string members = string.Concat(registrations
                 .Where(static entry => entry.Model.Required)
                 .Select(static entry => EntityAccessorRenderer.Constructor(
                     entry.Model.QualifiedName, entry.Model.SpawnModifier + "global::Capsule.Scenes.EntitySpawn spawn")))
+            + string.Concat(appliers.Select(static applier => Applier(applier.Model, applier.Ancestor, applier.Own)))
             + ObjectRenderer.Methods(plan.Objects, authored)
             + EntityAccessorRenderer.Accessors(authored.Concat(ObjectRenderer.Authored(plan.Objects)))
             + string.Concat(plan.Lookups.Items.Select(Lookup));
@@ -48,7 +81,7 @@ internal static class EntityRenderer
                 {{GeneratedFile.ExcludeFromCodeCoverage}}
                 public static class CapsuleEntities
                 {
-            {{GeneratedFile.Registrations("global::Capsule.Scenes.EntityRegistration", registrations.Select(Registration))}}
+            {{GeneratedFile.Registrations("global::Capsule.Scenes.EntityRegistration", registrations.Select(entry => Registration(entry, applierNames)))}}
 
                     /// <summary>The registry a scene resolves its type keys through.</summary>
                     public static global::Capsule.Scenes.EntityRegistry Registry { get; } =
@@ -57,34 +90,35 @@ internal static class EntityRenderer
             """);
     }
 
-    // The key and spawner on one line, or one argument per line when an applier follows.
-    private static string Registration(RegisteredEntity entry)
+    private static string Registration(RegisteredEntity entry, Dictionary<string, string> applierNames)
     {
         EntityModel model = entry.Model;
         string spawner = model.Required
             ? $"static (global::Capsule.Scenes.EntitySpawn spawn) => {EntityAccessorRenderer.ConstructorName(model.QualifiedName)}(spawn)"
             : $"static (global::Capsule.Scenes.EntitySpawn spawn) => new {model.QualifiedName}(spawn)";
-        if (!model.Authored.Any())
-        {
-            return $"new global::Capsule.Scenes.EntityRegistration({CodeText.Literal(entry.Key)}, {spawner})";
-        }
+        string apply = applierNames.TryGetValue(model.QualifiedName, out string? applier) ? $", {applier}" : string.Empty;
 
-        string[] arguments = [CodeText.Literal(entry.Key), spawner, Applier(model)];
-
-        return "new global::Capsule.Scenes.EntityRegistration(\n"
-            + string.Join(",\n", arguments.Select(static argument => ArgumentIndent + argument))
-            + ")";
+        return $"new global::Capsule.Scenes.EntityRegistration({CodeText.Literal(entry.Key)}, {spawner}{apply})";
     }
 
-    // The base constructor calls the applier before the derived body runs. The applier defers an entity reference
-    // until every entry of the document is constructed.
-    private static string Applier(EntityModel model) =>
-        "static (placed, members) =>\n"
-        + ArgumentIndent + "{\n"
-        + StatementIndent + $"{model.QualifiedName} entity = ({model.QualifiedName})placed;\n"
-        + PropertyReadRenderer.Assignments(model.Authored, "entity", model.QualifiedName, StatementIndent)
-        + PropertyReadRenderer.Declares(model.Authored, StatementIndent)
-        + ArgumentIndent + "}";
+    // The base constructor calls the applier before the derived body runs. Inherited members run through the
+    // base's applier so shared array reads keep one element reader across subclasses.
+    private static string Applier(EntityModel model, string? ancestor, List<PropertyModel> set)
+    {
+        string inherited = ancestor is null ? string.Empty : $"{StatementIndent}{ancestor}(placed, members);\n";
+
+        return $$"""
+
+                    private static void {{ApplierName(model.QualifiedName)}}(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
+                    {
+            {{inherited}}{{StatementIndent}}{{model.QualifiedName}} entity = ({{model.QualifiedName}})placed;
+            {{PropertyReadRenderer.Assignments(set, "entity", model.QualifiedName, StatementIndent)}}{{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}        }
+
+            """;
+    }
+
+    // Game.Lamp's applier is Apply_Game_Lamp.
+    private static string ApplierName(string qualifiedName) => "Apply_" + CodeText.TypeIdentifier(qualifiedName);
 
     // The method one asset type's reads resolve a key through: a search of the build's table, or null when the
     // compilation has none.

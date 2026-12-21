@@ -19,81 +19,10 @@ namespace Capsule.Generated
             new global::Capsule.Scenes.EntityRegistration[]
             {
                 new global::Capsule.Scenes.EntityRegistration("door", static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Game.Door(spawn)),
-                new global::Capsule.Scenes.EntityRegistration(
-                    "floor-switch",
-                    static (global::Capsule.Scenes.EntitySpawn spawn) => New_Game_FloorSwitch(spawn),
-                    static (placed, members) =>
-                    {
-                        global::Game.FloorSwitch entity = (global::Game.FloorSwitch)placed;
-                        members.Link(entity, static (owner, linked) => ((global::Game.FloorSwitch)owner).Lamp = linked.Entity<global::Game.Lamp>("lamp"));
-                        members.Declares("lamp");
-                    }),
-                new global::Capsule.Scenes.EntityRegistration(
-                    "lamp",
-                    static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Game.Lamp(spawn),
-                    static (placed, members) =>
-                    {
-                        global::Game.Lamp entity = (global::Game.Lamp)placed;
-                        SetGlow(entity, members.Name("glow") switch
-                        {
-                            "dim" => global::Game.Glow.Dim,
-                            "bright" => global::Game.Glow.Bright,
-                            _ => throw members.NotAName("glow", "dim, bright"),
-                        });
-                        if (members.Has("icon"))
-                        {
-                            entity.Icon = members.Texture("icon", FindTexture);
-                        }
-                        if (members.Has("charge"))
-                        {
-                            SetCharge(entity) = members.Int("charge");
-                        }
-                        members.Declares("glow, icon, charge");
-                    }),
-                new global::Capsule.Scenes.EntityRegistration(
-                    "portal",
-                    static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Game.Portal(spawn),
-                    static (placed, members) =>
-                    {
-                        global::Game.Portal entity = (global::Game.Portal)placed;
-                        if (members.Has("exit"))
-                        {
-                            Object_Game_Exit(entity.Exit, members.Object("exit"), replaces: false);
-                        }
-                        members.Declares("exit");
-                    }),
-                new global::Capsule.Scenes.EntityRegistration(
-                    "tile-map",
-                    static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Capsule.Tiles.TileMap(spawn),
-                    static (placed, members) =>
-                    {
-                        global::Capsule.Tiles.TileMap entity = (global::Capsule.Tiles.TileMap)placed;
-                        SetTileSize(entity, members.Int("tileSize"));
-                        SetWidth(entity, members.Int("width"));
-                        SetHeight(entity, members.Int("height"));
-                        if (members.Has("texture"))
-                        {
-                            SetTexture(entity, members.IsNull("texture") ? null : members.Texture("texture", FindTexture));
-                        }
-                        if (members.Has("columns"))
-                        {
-                            SetColumns(entity, members.Int("columns"));
-                        }
-                        SetTileTypes(entity, members.Shared<global::Capsule.Tiles.TileType>("tileTypes", static element => Object_Capsule_Tiles_TileType(null, element.Object("tileTypes"), replaces: true)));
-                        if (members.Has("tiles"))
-                        {
-                            SetTiles(entity, members.Shared<int>("tiles", static element => element.Int("tiles")));
-                        }
-                        if (members.Has("transforms"))
-                        {
-                            SetTransforms(entity, members.IsNull("transforms") ? null : members.Shared<int>("transforms", static element => element.Int("transforms")));
-                        }
-                        if (members.Has("collider"))
-                        {
-                            SetCollider(entity, members.Bool("collider"));
-                        }
-                        members.Declares("tileSize, width, height, texture, columns, tileTypes, tiles, transforms, collider");
-                    }),
+                new global::Capsule.Scenes.EntityRegistration("floor-switch", static (global::Capsule.Scenes.EntitySpawn spawn) => New_Game_FloorSwitch(spawn), Apply_Game_FloorSwitch),
+                new global::Capsule.Scenes.EntityRegistration("lamp", static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Game.Lamp(spawn), Apply_Game_Lamp),
+                new global::Capsule.Scenes.EntityRegistration("portal", static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Game.Portal(spawn), Apply_Game_Portal),
+                new global::Capsule.Scenes.EntityRegistration("tile-map", static (global::Capsule.Scenes.EntitySpawn spawn) => new global::Capsule.Tiles.TileMap(spawn), Apply_Capsule_Tiles_TileMap),
             };
 
         /// <summary>The registry a scene resolves its type keys through.</summary>
@@ -102,6 +31,73 @@ namespace Capsule.Generated
 
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]
         private static extern global::Game.FloorSwitch New_Game_FloorSwitch(global::Capsule.Scenes.EntitySpawn spawn);
+
+        private static void Apply_Game_FloorSwitch(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
+        {
+            global::Game.FloorSwitch entity = (global::Game.FloorSwitch)placed;
+            members.Link(entity, static (owner, linked) => ((global::Game.FloorSwitch)owner).Lamp = linked.Entity<global::Game.Lamp>("lamp"));
+            members.Declares("lamp");
+        }
+
+        private static void Apply_Game_Lamp(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
+        {
+            global::Game.Lamp entity = (global::Game.Lamp)placed;
+            SetGlow(entity, members.Name("glow") switch
+            {
+                "dim" => global::Game.Glow.Dim,
+                "bright" => global::Game.Glow.Bright,
+                _ => throw members.NotAName("glow", "dim, bright"),
+            });
+            if (members.Has("icon"))
+            {
+                entity.Icon = members.Texture("icon", FindTexture);
+            }
+            if (members.Has("charge"))
+            {
+                SetCharge(entity) = members.Int("charge");
+            }
+            members.Declares("glow, icon, charge");
+        }
+
+        private static void Apply_Game_Portal(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
+        {
+            global::Game.Portal entity = (global::Game.Portal)placed;
+            if (members.Has("exit"))
+            {
+                Object_Game_Exit(entity.Exit, members.Object("exit"), replaces: false);
+            }
+            members.Declares("exit");
+        }
+
+        private static void Apply_Capsule_Tiles_TileMap(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
+        {
+            global::Capsule.Tiles.TileMap entity = (global::Capsule.Tiles.TileMap)placed;
+            SetTileSize(entity, members.Int("tileSize"));
+            SetWidth(entity, members.Int("width"));
+            SetHeight(entity, members.Int("height"));
+            if (members.Has("texture"))
+            {
+                SetTexture(entity, members.IsNull("texture") ? null : members.Texture("texture", FindTexture));
+            }
+            if (members.Has("columns"))
+            {
+                SetColumns(entity, members.Int("columns"));
+            }
+            SetTileTypes(entity, members.Shared<global::Capsule.Tiles.TileType>("tileTypes", static element => Object_Capsule_Tiles_TileType(null, element.Object("tileTypes"), replaces: true)));
+            if (members.Has("tiles"))
+            {
+                SetTiles(entity, members.Shared<int>("tiles", static element => element.Int("tiles")));
+            }
+            if (members.Has("transforms"))
+            {
+                SetTransforms(entity, members.IsNull("transforms") ? null : members.Shared<int>("transforms", static element => element.Int("transforms")));
+            }
+            if (members.Has("collider"))
+            {
+                SetCollider(entity, members.Bool("collider"));
+            }
+            members.Declares("tileSize, width, height, texture, columns, tileTypes, tiles, transforms, collider");
+        }
 
         private static global::Capsule.Tiles.TileFrame Object_Capsule_Tiles_TileFrame(global::Capsule.Tiles.TileFrame? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
         {

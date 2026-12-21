@@ -20,6 +20,17 @@ internal sealed class DerivationCacheJson
 
     /// <summary>Every derivation that succeeded, by its step and then its name.</summary>
     public Dictionary<string, Dictionary<string, DerivationJson>> Derivations { get; set; } = [];
+
+    /// <summary>The state of the last run that completed with no defects and no warnings, or null.</summary>
+    public CleanBuildJson? Clean { get; set; }
+}
+
+/// <summary>A clean run's fingerprint and the outputs it left on disk.</summary>
+internal sealed class CleanBuildJson
+{
+    public string Stamp { get; set; } = string.Empty;
+
+    public Dictionary<string, FileRecordJson> Outputs { get; set; } = [];
 }
 
 /// <summary>One successful derivation: what it was stamped from, what it shipped and the facts it handed on.</summary>

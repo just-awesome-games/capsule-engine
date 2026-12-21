@@ -28,6 +28,8 @@ public sealed class CapsuleBuild
 
     private readonly List<(string Extension, IAssetImporter Importer)> _claims = [];
 
+    internal IReadOnlyList<(string Extension, IAssetImporter Importer)> Claims => _claims;
+
     internal int? TileSize { get; private set; }
 
     // The tile-map keys a run after a compile read from the logic assembly, or null to build with the kept ones.

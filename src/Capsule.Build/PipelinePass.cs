@@ -48,6 +48,8 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
 
     private int _failures;
 
+    private bool _hasWarnings;
+
     /// <summary>The full path of the directory every relative path the run reads, writes or names resolves against.</summary>
     internal string Project { get; } = project;
 
@@ -70,6 +72,9 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
 
     /// <summary>How many defects the run has reported, or inside an Each item or an Overlap lane, how many that item or lane has.</summary>
     internal int Failures => Buffering?.Failures ?? _failures;
+
+    /// <summary>Whether the run has reported any warning.</summary>
+    internal bool HasWarnings => Buffering?.HasWarnings ?? _hasWarnings;
 
     /// <summary>Every file the run builds and the options it runs with, set once the tree is walked.</summary>
     internal BuildRequests Requests
@@ -347,7 +352,7 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     internal void Fail(string anchor, string message) => Emit(error: true, $"{anchor}: {message}");
 
     /// <summary>Reports a warning against <paramref name="anchor"/>. A warning fails nothing.</summary>
-    internal void Warn(string anchor, string message) => Emit(error: false, $"{anchor}: {message}");
+    internal void Warn(string anchor, string message) => Emit(error: false, $"{anchor}: {message}", warning: true);
 
     /// <summary>Reports one line of progress, as <c>audio: built Assets/hum.wav</c>.</summary>
     internal void Progress(string step, string line) => Emit(error: false, $"{step}: {line}");
@@ -383,24 +388,26 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     // Replays what one item reported, into the report around it or onto the run's streams.
     private void Flush(Report report)
     {
-        foreach ((bool error, string line) in report.Lines)
+        foreach ((bool error, bool warning, string line) in report.Lines)
         {
-            Emit(error, line);
+            Emit(error, line, warning);
         }
     }
 
-    private void Emit(bool error, string line)
+    private void Emit(bool error, string line, bool warning = false)
     {
         if (Buffering is { } report)
         {
-            report.Lines.Add((error, line));
+            report.Lines.Add((error, warning, line));
             report.Failures += error ? 1 : 0;
+            report.HasWarnings |= warning;
 
             return;
         }
 
         (error ? _error : _output).WriteLine(line);
         _failures += error ? 1 : 0;
+        _hasWarnings |= warning;
     }
 
     private static T Ran<T>(T? value, string property, string setter)
@@ -413,8 +420,10 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
 
     private sealed class Report
     {
-        internal List<(bool Error, string Line)> Lines { get; } = [];
+        internal List<(bool Error, bool Warning, string Line)> Lines { get; } = [];
 
         internal int Failures { get; set; }
+
+        internal bool HasWarnings { get; set; }
     }
 }

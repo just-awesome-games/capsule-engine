@@ -190,6 +190,60 @@ public sealed class DerivationCacheTests
         Assert.All(results, static value => Assert.Equal("same-build", value));
     }
 
+    // A clean run leaves the cache untouched on a no-op repeat, and a stray output or deleted generated file breaks it.
+    [Fact]
+    public void AnUnchangedCleanRun_SkipsRewritingTheCache_AndStrayOrMissingOutputsInvalidateIt()
+    {
+        using ToolWorkspace workspace = Small();
+        DateTime older = DateTime.UtcNow.AddSeconds(-2);
+        foreach (string file in Directory.EnumerateFiles(workspace.Full("Assets"), "*", SearchOption.AllDirectories))
+        {
+            File.SetLastWriteTimeUtc(file, older);
+        }
+
+        workspace.Succeed();
+        string cachePath = workspace.Full(ToolWorkspace.Out + "/" + DerivationCache.FileName);
+        DateTime written = File.GetLastWriteTimeUtc(cachePath);
+
+        workspace.Succeed();
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(cachePath));
+
+        string stray = workspace.Full(ToolWorkspace.Out + "/assets/stray.txt");
+        File.WriteAllText(stray, "leftover");
+        workspace.Succeed();
+
+        Assert.False(File.Exists(stray));
+
+        string generated = workspace.Full(ToolWorkspace.Out + "/CapsuleAssets.g.cs");
+        File.Delete(generated);
+        workspace.Succeed();
+
+        Assert.True(File.Exists(generated));
+    }
+
+    // An importer that probes a missing file outside Assets still hits the clean path until that file appears.
+    [Fact]
+    public void AnExternalFileProbedAbsent_KeepsTheCleanPathUntilItAppears()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.Write("Assets/Scenes/room.probe", "source");
+        File.SetLastWriteTimeUtc(workspace.Full("Assets/Scenes/room.probe"), DateTime.UtcNow.AddSeconds(-2));
+        workspace.Configure = static build => build.AddImporter(new ProbeImporter());
+        workspace.Succeed();
+        string cachePath = workspace.Full(ToolWorkspace.Out + "/" + DerivationCache.FileName);
+        DateTime written = File.GetLastWriteTimeUtc(cachePath);
+
+        workspace.Succeed();
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(cachePath));
+
+        workspace.Write("extra.txt", "present");
+        workspace.Succeed();
+
+        Assert.Contains("import: Assets/Scenes/room.probe", workspace.Built);
+    }
+
     // A texture and a scene, each shipping one file.
     private static ToolWorkspace Small()
     {
@@ -214,5 +268,16 @@ public sealed class DerivationCacheTests
         cache.Started = started;
         using FileStream file = File.Create(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName));
         System.Text.Json.JsonSerializer.Serialize(file, cache, DerivationCacheJsonContext.Default.DerivationCacheJson);
+    }
+
+    private sealed class ProbeImporter : IAssetImporter
+    {
+        public IReadOnlyList<string> Extensions { get; } = [".probe"];
+
+        public void Import(AssetImportContext context)
+        {
+            string flag = context.Exists("extra.txt") ? "1" : "0";
+            context.Write(Path.ChangeExtension(context.AssetPath, ".scene.json"), $$"""{"entities": [], "flag": {{flag}}}""");
+        }
     }
 }
