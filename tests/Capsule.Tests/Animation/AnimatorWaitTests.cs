@@ -179,7 +179,7 @@ public sealed class AnimatorWaitTests
     {
         Actor actor = new();
         using SimulationHost run = SceneFixtures.Simulate(actor);
-        actor.Fade.Play(new ValueClip<float>([(0f, 10), (1f, 10)]));
+        actor.Fade.Play(FadeIn);
         bool resumed = false;
         async Routine AwaitFade()
         {
@@ -218,12 +218,18 @@ public sealed class AnimatorWaitTests
         Assert.Equal(["started"], resumed);
     }
 
-    // An entity with an animator and a value animator, whose sequences step before either unless it holds them.
+    private static readonly AnimationLibrary Fading = AnimationFixtures.Library(
+        [AnimationFixtures.Clip("In", 20, loop: false, [AnimationFixtures.Track(0, AnimationProperty.Channel, (0, [0f], AnimationFixtures.Linear), (20, [1f], AnimationFixtures.Linear))])],
+        channels: ["Alpha"]);
+
+    private static AnimationClip FadeIn => Fading.Clips[0];
+
+    // An entity with a sprite animator and an animator, whose sequences step before either unless it holds them.
     internal sealed class Actor : Entity
     {
         internal SpriteAnimator Animator { get; }
 
-        internal ValueAnimator<float> Fade { get; }
+        internal Animator Fade { get; }
 
         internal Sequence Beats { get; }
 
@@ -236,7 +242,7 @@ public sealed class AnimatorWaitTests
         {
             SpriteRenderer renderer = Add(new SpriteRenderer(Frame(9)));
             Animator = Add(new SpriteAnimator(renderer));
-            Fade = Add(new ValueAnimator<float>(static _ => { }));
+            Fade = Add(new Animator(Fading));
             Beats = CreateSequence();
             Other = CreateSequence();
         }

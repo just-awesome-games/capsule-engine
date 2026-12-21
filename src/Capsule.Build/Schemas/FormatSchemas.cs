@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
 using Capsule.Assets;
-using Capsule.Build.Clips;
+using Capsule.Build.Animations;
 using Capsule.Build.Configuration;
 using Capsule.Build.Fonts;
 using Capsule.Build.Sheets;
@@ -50,7 +50,7 @@ internal static class FormatSchemas
         ("texture.config.schema.json", "Capsule texture sidecar", AssetConfigJsonContext.Default.TextureConfigJson),
         ("atlas.schema.json", "Capsule atlas", AssetConfigJsonContext.Default.AtlasConfigJson),
         ("sheet.schema.json", "Capsule sprite sheet", SheetJsonContext.Default.SheetJson),
-        ("clip.schema.json", "Capsule value clip", ClipJsonContext.Default.ClipJson),
+        ("anim.schema.json", "Capsule animation library", AnimJsonContext.Default.AnimJson),
         ("font.schema.json", "Capsule baked font", FontBakeJsonContext.Default.FontBakeJson),
         ("scene.schema.json", "Capsule scene document", SceneDocumentJsonContext.Default.SceneDocumentJson),
         ("strings.schema.json", "Capsule string table", null),
@@ -199,6 +199,14 @@ internal static class FormatSchemas
             setting["oneOf"] = new JsonArray(
                 new JsonObject { ["const"] = false },
                 new JsonObject { ["description"] = AtlasNameDescription, ["type"] = "string", ["pattern"] = NamePattern });
+            return setting;
+        }
+
+        if (type == typeof(KeyEase))
+        {
+            setting["type"] = "string";
+            setting["default"] = KeyEase.Spellings[KeyEase.Linear.Mode];
+            setting["enum"] = new JsonArray([.. KeyEase.Spellings.Select(static spelling => (JsonNode)spelling)]);
             return setting;
         }
 

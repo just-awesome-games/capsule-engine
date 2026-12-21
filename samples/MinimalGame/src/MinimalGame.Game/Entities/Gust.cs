@@ -7,8 +7,11 @@ namespace MinimalGame.Game.Entities;
 public sealed class Gust : Entity
 {
     private readonly ParticleEmitter _streaks;
-    private readonly ValueAnimator<bool> _blowing;
     private Player? _player;
+    private bool _blowing = true;
+
+    // The step of the blow-and-calm loop the gust is on, counted from its scene's first step.
+    private int _loopTick = -1;
 
     /// <summary>The area's width and height in world units.</summary>
     [Authorable(Required = true)]
@@ -58,17 +61,30 @@ public sealed class Gust : Entity
             Margin = Rect.FromEdges(streak * longestLife),
             PauseWhenOffScreen = true,
         });
+    }
 
-        // Blowing and calm in turn from the scene's first step, or blowing throughout with no calm.
-        _blowing = new ValueAnimator<bool>(blowing => _streaks.Emitting = blowing);
-        Add(_blowing);
-        _blowing.Play(new ValueClip<bool>(CalmTicks > 0 ? [(true, BlowTicks), (false, CalmTicks)] : [(true, 1)], loop: true));
+    // Blowing and calm in turn from the scene's first step, or blowing throughout with no calm. The streaks hear a
+    // change before they step.
+    /// <inheritdoc/>
+    protected override void OnStep(in StepContext context)
+    {
+        if (CalmTicks == 0)
+        {
+            return;
+        }
+
+        _loopTick = (_loopTick + 1) % (BlowTicks + CalmTicks);
+        if ((_loopTick < BlowTicks) != _blowing)
+        {
+            _blowing = !_blowing;
+            _streaks.Emitting = _blowing;
+        }
     }
 
     // Decided for the next step. The push and the streaks change on the same step whichever steps first,
     // the player or the gust. The streaks already out blow on as the push stops.
     /// <inheritdoc/>
-    protected override void OnLateStep(in StepContext context) => _player?.Wind = _blowing.Value ? Velocity : Vector2.Zero;
+    protected override void OnLateStep(in StepContext context) => _player?.Wind = _blowing ? Velocity : Vector2.Zero;
 
     private void OnPlayerEntered(ColliderContact2D contact) => _player = (Player)contact.OtherEntity!;
 

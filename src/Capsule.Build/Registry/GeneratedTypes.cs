@@ -9,6 +9,8 @@ internal static class GeneratedTypes
 
     internal const string SheetTables = "global::Capsule.Assets.SheetTables";
 
+    internal const string AnimationTables = "global::Capsule.Assets.AnimationTables";
+
     internal const string AudioClip = "global::Capsule.Audio.AudioClip";
 
     internal const string AudioLoopRegion = "global::Capsule.Audio.AudioLoopRegion";
@@ -21,7 +23,9 @@ internal static class GeneratedTypes
 
     internal const string SpriteClip = "global::Capsule.Animation.SpriteClip";
 
-    internal const string ValueClip = "global::Capsule.Animation.ValueClip";
+    internal const string AnimationLibrary = "global::Capsule.Animation.AnimationLibrary";
+
+    internal const string AnimationClip = "global::Capsule.Animation.AnimationClip";
 
     internal const string Shader = "global::Capsule.Rendering.Shader";
 

@@ -39,9 +39,6 @@ namespace Capsule.Animation;
 /// </example>
 public sealed class SpriteAnimator : Component
 {
-    // Both event buffers start at this many names, and a step reporting more doubles them.
-    private const int InitialEvents = 4;
-
     private static readonly Func<object?, object?, bool> FinishedCheck = static (animator, _) => ((SpriteAnimator)animator!).IsFinished;
 
     private static readonly Func<object?, object?, bool> ReachedCheck =
@@ -59,16 +56,18 @@ public sealed class SpriteAnimator : Component
     // The clip a chained play hands on to when Clip finishes. Any other play clears it.
     private SpriteClip? _then;
 
-    // What the animator's most recent step reported, each name once. Reached reads only this set.
-    private string[] _readable = new string[InitialEvents];
-    private int _readableCount;
+    // What the animator's most recent step reported, which Reached reads, and what was reported since.
+    private AnimationReports _reports = new();
 
-    // What a Play or the removal rewind reported since that step. The animator's next step makes it readable.
-    private string[] _pending = new string[InitialEvents];
-    private int _pendingCount;
-
-    // The tick of the animator's last step, which made _readable. A wait reads a report only on the step that made it.
+    // The tick of the animator's last step, which made its readable reports. A wait reads a report only on the step
+    // that made it.
     private long _steppedTick = -1;
+
+    // Whether a Finish owes the next step its handover or Finished.
+    private bool _finishOwed;
+
+    // The tick an Animator last drove the clip to, counted from where it started it.
+    private int _drivenTick;
 
     private readonly WaitSource _waits;
 
@@ -169,6 +168,10 @@ public sealed class SpriteAnimator : Component
         }
     }
 
+    // Whether an Animator's sprite track drives what the animator shows, in place of its own clock. A Play or a Finish
+    // takes it back.
+    internal bool IsDriven { get; private set; }
+
     /// <summary>Creates an animator writing its frame into <paramref name="renderer"/> and each of <paramref name="layers"/>.</summary>
     /// <param name="renderer">The renderer whose frame this animator writes, and which <see cref="Frame"/> reads before a clip plays.</param>
     /// <param name="layers">More renderers shown the same frame, each through its own <see cref="SpriteRenderer.Variant"/>. None by default.</param>
@@ -252,7 +255,7 @@ public sealed class SpriteAnimator : Component
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        return Holds(_readable, _readableCount, name);
+        return _reports.Readable(name);
     }
 
     /// <summary>Plays <paramref name="clip"/> from its first frame and draws that frame on this step.</summary>
@@ -272,6 +275,7 @@ public sealed class SpriteAnimator : Component
         if (ReferenceEquals(Clip, clip) && !restart)
         {
             _then = null;
+            IsDriven = false;
             FollowSteps();
 
             return;
@@ -280,6 +284,53 @@ public sealed class SpriteAnimator : Component
         Clip = clip;
         _playback.Restart();
         Reposition(clip);
+    }
+
+    /// <summary>Spends the rest of <see cref="Clip"/> at once, landing on its last frame, finished.</summary>
+    /// <remarks>
+    /// The events of every frame it skips report toward the animator's next step, which raises <see cref="Finished"/>
+    /// or plays the clip chained after it. A finished clip stays finished.
+    /// </remarks>
+    /// <example>
+    /// Skipping an entrance to its last frame:
+    /// <code>
+    /// _animator.Finish();
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">No clip has been played, or the clip loops and has no end.</exception>
+    public void Finish()
+    {
+        if (Clip is not { } clip)
+        {
+            throw new InvalidOperationException("No clip has been played. Play a clip before finishing it.");
+        }
+
+        if (clip.Loop)
+        {
+            throw new InvalidOperationException("A looping clip has no end to finish on. Play a clip that does not loop, or set Paused to hold this one.");
+        }
+
+        IsDriven = false;
+        if (_playback.IsFinished)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> frameTicks = clip.FrameTicks;
+        int last = frameTicks.Length - 1;
+        for (int frame = _playback.FrameIndex + 1; frame <= last; frame++)
+        {
+            _reports.Report(clip.EventsAt(frame), pending: true);
+        }
+
+        bool moved = _playback.FrameIndex != last;
+        _playback.SeekFrame(last, frameTicks[last], finished: true);
+        _finishOwed = true;
+        FollowSteps();
+        if (moved)
+        {
+            Write(clip.Frames[last]);
+        }
     }
 
     /// <summary>
@@ -436,15 +487,68 @@ public sealed class SpriteAnimator : Component
     private void Reposition(SpriteClip clip)
     {
         _then = null;
+        _finishOwed = false;
+        IsDriven = false;
         _clock.Start(Entity?.SceneOrNull?.SteppingTick);
 
         if (_playback.TicksElapsed == 0 && !_playback.IsFinished)
         {
-            Report(clip.EventsAt(_playback.FrameIndex), ref _pending, ref _pendingCount);
+            _reports.Report(clip.EventsAt(_playback.FrameIndex), pending: true);
         }
 
         FollowSteps();
         Write(clip.Frames[_playback.FrameIndex]);
+    }
+
+    // Shows clip tick ticks in, as an Animator's sprite track drives it, which stops the animator's own clock. Moving on
+    // steps through every frame between and reports each, as the animator's own step would. Landing places the clip
+    // as Play(clip, atTick) does. Reports go toward the animator's next step.
+    internal void Drive(SpriteClip clip, int tick, bool land)
+    {
+        if (!land && IsDriven && ReferenceEquals(Clip, clip) && tick >= _drivenTick)
+        {
+            int drawn = _playback.FrameIndex;
+            Advance(clip, tick - _drivenTick, pending: true);
+            _drivenTick = tick;
+            FollowSteps();
+            if (_playback.FrameIndex != drawn)
+            {
+                Write(clip.Frames[_playback.FrameIndex]);
+            }
+
+            return;
+        }
+
+        Clip = clip;
+        _playback.Seek(clip.FrameTicks, clip.Loop, tick);
+        Reposition(clip);
+        IsDriven = true;
+        _drivenTick = tick;
+        FollowSteps();
+    }
+
+    // Shows frame alone, with no clip, driven as an Animator's sprite track drives it or left to the game as its rest
+    // pose does.
+    internal void ShowFrame(Sprite frame, bool driven)
+    {
+        _then = null;
+        _finishOwed = false;
+        Clip = null;
+        _playback.Restart();
+        IsDriven = driven;
+        FollowSteps();
+        Write(frame);
+    }
+
+    // Makes room for names distinct event names, which the clips an Animator drives here report.
+    internal void ReserveReports(int names) => _reports.Reserve(names);
+
+    // Hands the clip an Animator drove back to the animator's own clock, from where the drive left it.
+    internal void Release()
+    {
+        IsDriven = false;
+        _clock.Start(Entity?.SceneOrNull?.SteppingTick);
+        FollowSteps();
     }
 
     /// <summary>Counts a clip played or rewound out of a scene from the tick the entity joins this one.</summary>
@@ -457,15 +561,14 @@ public sealed class SpriteAnimator : Component
     {
         Paused = false;
         _steppedTick = -1;
-        Array.Clear(_readable, 0, _readableCount);
-        _readableCount = 0;
-        Array.Clear(_pending, 0, _pendingCount);
-        _pendingCount = 0;
+        _finishOwed = false;
+        _drivenTick = 0;
+        _reports.Clear();
         if (Clip is { } clip)
         {
             _playback.Restart();
             _clock.Start(null);
-            Report(clip.EventsAt(0), ref _pending, ref _pendingCount);
+            _reports.Report(clip.EventsAt(0), pending: true);
             Write(clip.Frames[0]);
         }
 
@@ -487,34 +590,38 @@ public sealed class SpriteAnimator : Component
         _waits.Wake();
     }
 
-    // An animator steps while a clip has ticks to spend or a clip to chain, while a finished clip still owes
-    // its entity's removal, and for the step after one reports events, which clears them.
+    // An animator steps while a clip of its own has ticks to spend, a clip to chain or a finish to raise, while a
+    // finished clip still owes its entity's removal, and for the step after one reports events, which clears them.
     internal override bool Steps =>
-        (Clip is not null && (!_playback.IsFinished || _then is not null || RemovesEntityWhenFinished))
-        || _readableCount + _pendingCount > 0;
+        (Clip is not null && !IsDriven && (!_playback.IsFinished || _then is not null || _finishOwed || RemovesEntityWhenFinished))
+        || _reports.Any;
 
     private void StepClip(in StepContext context)
     {
-        // A paused or clipless step still rolls the reports over. The buffers swap to stay allocation-free.
-        (_readable, _pending) = (_pending, _readable);
-        (_readableCount, _pendingCount) = (_pendingCount, _readableCount);
-        Array.Clear(_pending, 0, _pendingCount);
-        _pendingCount = 0;
+        // A paused, driven or clipless step still rolls the reports over.
+        _reports.Roll();
         _steppedTick = context.Tick;
 
-        if (Clip is not { } clip)
+        if (Clip is not { } clip || IsDriven)
         {
             return;
         }
 
-        if (!_clock.TryAdvance(context.Tick, Paused, out float ticks))
+        // A finish owes this step its handover or Finished, even a play's held step or a paused one.
+        bool advanced = _clock.TryAdvance(context.Tick, Paused, out float ticks);
+        bool owed = _finishOwed;
+        _finishOwed = false;
+        if (!advanced && !owed)
         {
             return;
         }
 
         int drawn = _playback.FrameIndex;
-        bool wasFinished = _playback.IsFinished;
-        Advance(clip, ticks);
+        bool wasFinished = _playback.IsFinished && !owed;
+        if (advanced)
+        {
+            Advance(clip, ticks, pending: false);
+        }
 
         // Only a new frame is written. Writing re-reads the frame's sockets and boxes.
         if (_playback.FrameIndex != drawn)
@@ -528,7 +635,7 @@ public sealed class SpriteAnimator : Component
             Clip = then;
             _playback.Restart();
             _clock.DropCarry();
-            Report(then.EventsAt(0), ref _readable, ref _readableCount);
+            _reports.Report(then.EventsAt(0), pending: false);
             Write(then.Frames[0]);
         }
         else if (_playback.IsFinished && !wasFinished)
@@ -536,7 +643,7 @@ public sealed class SpriteAnimator : Component
             Finished?.Invoke();
         }
 
-        if (RemovesEntityWhenFinished && _playback.IsFinished && Entity is { SceneOrNull: { } scene } entity)
+        if (RemovesEntityWhenFinished && _playback.IsFinished && !Paused && Entity is { SceneOrNull: { } scene } entity)
         {
             scene.Remove(entity);
         }
@@ -553,7 +660,7 @@ public sealed class SpriteAnimator : Component
 
     // Steps the cursor a tick at a time, reporting each frame it enters. Whole passes of a loop are
     // reported once and skipped.
-    private void Advance(SpriteClip clip, float ticks)
+    private void Advance(SpriteClip clip, float ticks, bool pending)
     {
         // A step at a speed of one spends one tick and reads nothing of the clip's length.
         long steps = (long)ticks;
@@ -564,7 +671,7 @@ public sealed class SpriteAnimator : Component
             {
                 for (int frame = 0; frame < clip.Frames.Length; frame++)
                 {
-                    Report(clip.EventsAt(frame), ref _readable, ref _readableCount);
+                    _reports.Report(clip.EventsAt(frame), pending);
                 }
             }
         }
@@ -577,46 +684,12 @@ public sealed class SpriteAnimator : Component
             // A step leaves no ticks spent only on the frame it just entered.
             if (_playback.TicksElapsed == 0)
             {
-                Report(clip.EventsAt(_playback.FrameIndex), ref _readable, ref _readableCount);
+                _reports.Report(clip.EventsAt(_playback.FrameIndex), pending);
             }
         }
     }
 
-    private static void Report(ReadOnlySpan<string> events, ref string[] names, ref int count)
-    {
-        foreach (string name in events)
-        {
-            if (Holds(names, count, name))
-            {
-                continue;
-            }
-
-            if (count == names.Length)
-            {
-                Array.Resize(ref names, Math.Max(names.Length * 2, count + events.Length));
-            }
-
-            names[count++] = name;
-        }
-    }
-
-    // Generated names are interned, and the ordinal comparison usually matches on reference first.
-    private bool SteppedThisTick => _steppedTick == _waits.Tick;
-
-    private bool ReachedThisTick(string name) => SteppedThisTick && Holds(_readable, _readableCount, name);
-
-    private static bool Holds(string[] names, int count, string name)
-    {
-        for (int index = 0; index < count; index++)
-        {
-            if (string.Equals(names[index], name, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool ReachedThisTick(string name) => _steppedTick == _waits.Tick && _reports.Readable(name);
 
     /// <inheritdoc/>
     protected internal override void OnDebugPanel(DebugPanel panel)
@@ -641,6 +714,7 @@ public sealed class SpriteAnimator : Component
         panel.Field("IsFinished", IsFinished);
         panel.Field("Paused", Paused);
         panel.Field("Speed", Speed);
+        panel.Field("Driven", IsDriven);
         panel.Command("Restart", () => Play(clip, restart: true));
     }
 }

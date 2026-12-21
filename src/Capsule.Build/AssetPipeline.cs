@@ -1,7 +1,7 @@
+using Capsule.Build.Animations;
 using Capsule.Build.Atlases;
 using Capsule.Build.Audio;
 using Capsule.Build.Caching;
-using Capsule.Build.Clips;
 using Capsule.Build.Fonts;
 using Capsule.Build.Icons;
 using Capsule.Build.Registry;
@@ -125,8 +125,7 @@ internal static class AssetPipeline
                         TextureStep.Run(pass);          // .png sources, TextureSettings -> unpacked textures, TextureMap facts, texture members
                     },
                     () => AudioStep.Run(pass),          // .ogg and .wav sources -> .flac encodings or copies, sound members
-                    () => SheetStep.Run(pass),          // .sheet.json sources, the keyed textures -> sheet members
-                    () => ClipStep.Run(pass),           // .clip.json sources -> clip members
+                    () => AnimStep.Run(pass, SheetStep.Run(pass)), // .sheet.json sources, the keyed textures -> sheet members; .anim.json sources, the sheets -> library members
                     () => ShaderStep.Run(pass),         // .fx sources -> compiled shader stages, shader members
                     () => tileMaps = SceneStep.Run(pass), // .scene.json sources -> gzipped documents, scene members
                     () => IconStep.Run(pass),           // Icon.png at the asset root -> icon/Icon.ico, icon/Icon.png

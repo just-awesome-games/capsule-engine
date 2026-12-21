@@ -8,11 +8,12 @@ namespace Capsule.Build.Sheets;
 /// as its frames and the variant of its base. A misspelt frame, clip or socket is a compile error, and
 /// no sheet ships beside the executable.
 /// </summary>
+/// <remarks>It hands back every sheet that read, by key, for the steps that name their frames and clips.</remarks>
 internal static class SheetStep
 {
     private const string Step = "sheets";
 
-    internal static void Run(PipelinePass pass)
+    internal static Dictionary<string, Sheet> Run(PipelinePass pass)
     {
         List<(Source Source, Sheet Document)> read = pass.Each(
             Step,
@@ -73,6 +74,8 @@ internal static class SheetStep
                     $"is a variant of \"{baseKey}{AssetType.Sheets.Extensions[0]}\", which this game does not ship. Name a sheet authored under Assets/.");
             }
         }
+
+        return byKey;
     }
 
     // The frame that reaches past the texture's edge, or null when every frame lies inside it. Checked on

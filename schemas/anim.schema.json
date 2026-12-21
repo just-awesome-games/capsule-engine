@@ -1,0 +1,791 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/anim.schema.json",
+  "$comment": "Generated from Capsule.Build.Animations.AnimJson.",
+  "title": "Capsule animation library",
+  "description": "An animation library: the parts beneath an entity it keys, their rest pose, its channels and events, and its clips, each keying them at ticks.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The URL of this file's JSON Schema, which gives an editor completion and hover. The build ignores its value.",
+      "type": "string"
+    },
+    "formatVersion": {
+      "description": "The document format's version, which must be one this build supports.",
+      "type": "integer",
+      "const": 1
+    },
+    "sheet": {
+      "description": "The path under Assets/ of the sheet whose frames and clips sprite keys name, extension included, as \"Sprites/door.sheet.json\". \"self\" or a part may name its own.",
+      "type": "string"
+    },
+    "self": {
+      "description": "The animator's own entity: its rest pose, and the sheet and ease its keys default to. Its transform is the game's, and never keyed.",
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "description": "The path under Assets/ of the sheet this target's sprite keys name, extension included, in place of the library's.",
+          "type": "string"
+        },
+        "ease": {
+          "description": "How this target's keys move toward the next unless a key says otherwise. Position, rotation, scale and tint follow it, and every other property steps.",
+          "type": "string",
+          "default": "linear",
+          "enum": [
+            "step",
+            "linear",
+            "inSine",
+            "outSine",
+            "inOutSine",
+            "inQuad",
+            "outQuad",
+            "inOutQuad",
+            "inCubic",
+            "outCubic",
+            "inOutCubic",
+            "inQuart",
+            "outQuart",
+            "inOutQuart",
+            "inQuint",
+            "outQuint",
+            "inOutQuint",
+            "inExpo",
+            "outExpo",
+            "inOutExpo",
+            "inCirc",
+            "outCirc",
+            "inOutCirc",
+            "inBack",
+            "outBack",
+            "inOutBack",
+            "inElastic",
+            "outElastic",
+            "inOutElastic",
+            "inBounce",
+            "outBounce",
+            "inOutBounce"
+          ]
+        },
+        "tint": {
+          "description": "The tint at rest, \"#rrggbb\" or \"#rrggbbaa\". Absent rests on what the code built, wherever a clip keys it, as does every rest value.",
+          "type": "string"
+        },
+        "visible": {
+          "description": "Whether the target draws at rest.",
+          "type": "boolean"
+        },
+        "zIndex": {
+          "description": "The target's z-index at rest.",
+          "type": "integer"
+        },
+        "sprite": {
+          "description": "The sprite the target's one sprite animator shows at rest: a frame, or a clip it plays on its own clock.",
+          "type": "object",
+          "properties": {
+            "frame": {
+              "description": "The frame's name in the sheet.",
+              "type": "string"
+            },
+            "clip": {
+              "description": "The clip's name in the sheet.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "flipX": {
+          "description": "Whether the target's one sprite renderer mirrors left to right at rest.",
+          "type": "boolean"
+        },
+        "flipY": {
+          "description": "Whether the target's one sprite renderer mirrors top to bottom at rest.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "parts": {
+      "description": "The entities beneath the animator's own, each bound by the name its code gives it: their rest pose, and the sheet and ease their keys default to.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The name the part's code gives its entity, which is unique beneath the animator's.",
+            "type": "string",
+            "pattern": "^[-_]*[A-Za-z][A-Za-z0-9_-]*$"
+          },
+          "position": {
+            "description": "The part's position at rest, [x, y] from its parent.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation": {
+            "description": "The part's rotation at rest, in degrees.",
+            "type": "number"
+          },
+          "scale": {
+            "description": "The part's scale at rest, [x, y].",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "sheet": {
+            "description": "The path under Assets/ of the sheet this target's sprite keys name, extension included, in place of the library's.",
+            "type": "string"
+          },
+          "ease": {
+            "description": "How this target's keys move toward the next unless a key says otherwise. Position, rotation, scale and tint follow it, and every other property steps.",
+            "type": "string",
+            "default": "linear",
+            "enum": [
+              "step",
+              "linear",
+              "inSine",
+              "outSine",
+              "inOutSine",
+              "inQuad",
+              "outQuad",
+              "inOutQuad",
+              "inCubic",
+              "outCubic",
+              "inOutCubic",
+              "inQuart",
+              "outQuart",
+              "inOutQuart",
+              "inQuint",
+              "outQuint",
+              "inOutQuint",
+              "inExpo",
+              "outExpo",
+              "inOutExpo",
+              "inCirc",
+              "outCirc",
+              "inOutCirc",
+              "inBack",
+              "outBack",
+              "inOutBack",
+              "inElastic",
+              "outElastic",
+              "inOutElastic",
+              "inBounce",
+              "outBounce",
+              "inOutBounce"
+            ]
+          },
+          "tint": {
+            "description": "The tint at rest, \"#rrggbb\" or \"#rrggbbaa\". Absent rests on what the code built, wherever a clip keys it, as does every rest value.",
+            "type": "string"
+          },
+          "visible": {
+            "description": "Whether the target draws at rest.",
+            "type": "boolean"
+          },
+          "zIndex": {
+            "description": "The target's z-index at rest.",
+            "type": "integer"
+          },
+          "sprite": {
+            "description": "The sprite the target's one sprite animator shows at rest: a frame, or a clip it plays on its own clock.",
+            "type": "object",
+            "properties": {
+              "frame": {
+                "description": "The frame's name in the sheet.",
+                "type": "string"
+              },
+              "clip": {
+                "description": "The clip's name in the sheet.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "flipX": {
+            "description": "Whether the target's one sprite renderer mirrors left to right at rest.",
+            "type": "boolean"
+          },
+          "flipY": {
+            "description": "Whether the target's one sprite renderer mirrors top to bottom at rest.",
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "channels": {
+      "description": "Named numbers the clips key, which game code binds a setter to.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The channel's name, which game code binds by.",
+            "type": "string",
+            "pattern": "^[-_]*[A-Za-z][A-Za-z0-9_-]*$"
+          },
+          "value": {
+            "description": "The channel's value at rest.",
+            "default": 0,
+            "type": "number"
+          },
+          "ease": {
+            "description": "How the channel's keys move toward the next unless a key says otherwise.",
+            "type": "string",
+            "default": "linear",
+            "enum": [
+              "step",
+              "linear",
+              "inSine",
+              "outSine",
+              "inOutSine",
+              "inQuad",
+              "outQuad",
+              "inOutQuad",
+              "inCubic",
+              "outCubic",
+              "inOutCubic",
+              "inQuart",
+              "outQuart",
+              "inOutQuart",
+              "inQuint",
+              "outQuint",
+              "inOutQuint",
+              "inExpo",
+              "outExpo",
+              "inOutExpo",
+              "inCirc",
+              "outCirc",
+              "inOutCirc",
+              "inBack",
+              "outBack",
+              "inOutBack",
+              "inElastic",
+              "outElastic",
+              "inOutElastic",
+              "inBounce",
+              "outBounce",
+              "inOutBounce"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "events": {
+      "description": "The events clips raise at ticks. Absent or empty generates no Events class.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The event's name, which game code reads it by.",
+            "type": "string",
+            "pattern": "^[-_]*[A-Za-z][A-Za-z0-9_-]*$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "clips": {
+      "description": "The animations an animator plays, at least one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The clip's name, which game code plays it by.",
+            "type": "string",
+            "pattern": "^[-_]*[A-Za-z][A-Za-z0-9_-]*$"
+          },
+          "duration": {
+            "description": "The ticks one pass lasts. A clip that doesn't loop finishes on the step it shows this tick, and its keys may sit on it. A looping clip's keys sit before it.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "loop": {
+            "description": "Whether the clip wraps to its first tick, moving from its last key toward its first. Absent plays the clip once.",
+            "default": false,
+            "type": "boolean"
+          },
+          "self": {
+            "description": "The keys on the animator's own entity.",
+            "type": "object",
+            "properties": {
+              "tint": {
+                "description": "The tint's keys, each \"#rrggbb\" or \"#rrggbbaa\".",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ease": {
+                      "description": "How the value moves from this key toward the next. Absent follows the target's or channel's ease, and \"linear\" without one.",
+                      "type": "string",
+                      "default": "linear",
+                      "enum": [
+                        "step",
+                        "linear",
+                        "inSine",
+                        "outSine",
+                        "inOutSine",
+                        "inQuad",
+                        "outQuad",
+                        "inOutQuad",
+                        "inCubic",
+                        "outCubic",
+                        "inOutCubic",
+                        "inQuart",
+                        "outQuart",
+                        "inOutQuart",
+                        "inQuint",
+                        "outQuint",
+                        "inOutQuint",
+                        "inExpo",
+                        "outExpo",
+                        "inOutExpo",
+                        "inCirc",
+                        "outCirc",
+                        "inOutCirc",
+                        "inBack",
+                        "outBack",
+                        "inOutBack",
+                        "inElastic",
+                        "outElastic",
+                        "inOutElastic",
+                        "inBounce",
+                        "outBounce",
+                        "inOutBounce"
+                      ]
+                    },
+                    "value": {
+                      "description": "The value, written as the property's rest value is.",
+                      "type": "string"
+                    },
+                    "at": {
+                      "description": "The tick the key sits on, counted from the clip's first.",
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "at"
+                  ]
+                }
+              },
+              "visible": {
+                "description": "The visibility's keys.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "description": "The value, written as the property's rest value is.",
+                      "type": "boolean"
+                    },
+                    "at": {
+                      "description": "The tick the key sits on, counted from the clip's first.",
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "at"
+                  ]
+                }
+              },
+              "zIndex": {
+                "description": "The z-index's keys.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "description": "The value, written as the property's rest value is.",
+                      "type": "integer"
+                    },
+                    "at": {
+                      "description": "The tick the key sits on, counted from the clip's first.",
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "at"
+                  ]
+                }
+              },
+              "sprite": {
+                "description": "The sprite's keys. A frame shows from its key, and a clip plays from its first frame at its key, on this clip's timeline.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "frame": {
+                      "description": "The frame shown, by its name in the sheet.",
+                      "type": "string"
+                    },
+                    "clip": {
+                      "description": "The clip played from its first frame at the key, by its name in the sheet.",
+                      "type": "string"
+                    },
+                    "at": {
+                      "description": "The tick the key sits on, counted from the clip's first.",
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "at"
+                  ]
+                }
+              },
+              "flipX": {
+                "description": "The left-to-right mirroring's keys.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/clips/items/properties/self/properties/visible/items",
+                  "required": [
+                    "value",
+                    "at"
+                  ]
+                }
+              },
+              "flipY": {
+                "description": "The top-to-bottom mirroring's keys.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/clips/items/properties/self/properties/visible/items",
+                  "required": [
+                    "value",
+                    "at"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "parts": {
+            "description": "The keys on each part, a part at most once.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "The part's name, as the library declares it.",
+                  "type": "string"
+                },
+                "position": {
+                  "description": "The position's keys, each [x, y] from the part's parent.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ease": {
+                        "description": "How the value moves from this key toward the next. Absent follows the target's or channel's ease, and \"linear\" without one.",
+                        "type": "string",
+                        "default": "linear",
+                        "enum": [
+                          "step",
+                          "linear",
+                          "inSine",
+                          "outSine",
+                          "inOutSine",
+                          "inQuad",
+                          "outQuad",
+                          "inOutQuad",
+                          "inCubic",
+                          "outCubic",
+                          "inOutCubic",
+                          "inQuart",
+                          "outQuart",
+                          "inOutQuart",
+                          "inQuint",
+                          "outQuint",
+                          "inOutQuint",
+                          "inExpo",
+                          "outExpo",
+                          "inOutExpo",
+                          "inCirc",
+                          "outCirc",
+                          "inOutCirc",
+                          "inBack",
+                          "outBack",
+                          "inOutBack",
+                          "inElastic",
+                          "outElastic",
+                          "inOutElastic",
+                          "inBounce",
+                          "outBounce",
+                          "inOutBounce"
+                        ]
+                      },
+                      "value": {
+                        "description": "The value, written as the property's rest value is.",
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "at": {
+                        "description": "The tick the key sits on, counted from the clip's first.",
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "rotation": {
+                  "description": "The rotation's keys, in degrees.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ease": {
+                        "description": "How the value moves from this key toward the next. Absent follows the target's or channel's ease, and \"linear\" without one.",
+                        "type": "string",
+                        "default": "linear",
+                        "enum": [
+                          "step",
+                          "linear",
+                          "inSine",
+                          "outSine",
+                          "inOutSine",
+                          "inQuad",
+                          "outQuad",
+                          "inOutQuad",
+                          "inCubic",
+                          "outCubic",
+                          "inOutCubic",
+                          "inQuart",
+                          "outQuart",
+                          "inOutQuart",
+                          "inQuint",
+                          "outQuint",
+                          "inOutQuint",
+                          "inExpo",
+                          "outExpo",
+                          "inOutExpo",
+                          "inCirc",
+                          "outCirc",
+                          "inOutCirc",
+                          "inBack",
+                          "outBack",
+                          "inOutBack",
+                          "inElastic",
+                          "outElastic",
+                          "inOutElastic",
+                          "inBounce",
+                          "outBounce",
+                          "inOutBounce"
+                        ]
+                      },
+                      "value": {
+                        "description": "The value, written as the property's rest value is.",
+                        "type": "number"
+                      },
+                      "at": {
+                        "description": "The tick the key sits on, counted from the clip's first.",
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "scale": {
+                  "description": "The scale's keys, each [x, y].",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/parts/items/properties/position/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "tint": {
+                  "description": "The tint's keys, each \"#rrggbb\" or \"#rrggbbaa\".",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/tint/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "visible": {
+                  "description": "The visibility's keys.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/visible/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "zIndex": {
+                  "description": "The z-index's keys.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/zIndex/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "sprite": {
+                  "description": "The sprite's keys. A frame shows from its key, and a clip plays from its first frame at its key, on this clip's timeline.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/sprite/items",
+                    "required": [
+                      "at"
+                    ]
+                  }
+                },
+                "flipX": {
+                  "description": "The left-to-right mirroring's keys.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/visible/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                },
+                "flipY": {
+                  "description": "The top-to-bottom mirroring's keys.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/self/properties/visible/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "channels": {
+            "description": "The keys on each channel, a channel at most once.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "The channel's name, as the library declares it.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The channel's keys, in ascending ticks.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/clips/items/properties/parts/items/properties/rotation/items",
+                    "required": [
+                      "value",
+                      "at"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "events": {
+            "description": "The events the clip raises, each at a tick.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "description": "The tick it is raised on, counted from the clip's first.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "description": "The event's name, as the library declares it.",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "at",
+                "name"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "duration"
+        ]
+      },
+      "minItems": 1
+    },
+    "source": {
+      "description": "What a derived library came from. Nothing reads it.",
+      "type": "object",
+      "properties": {
+        "tool": {
+          "description": "The tool that derived the library.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The source's path.",
+          "type": "string"
+        },
+        "hash": {
+          "description": "The source's hash.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "formatVersion",
+    "clips"
+  ],
+  "additionalProperties": false
+}

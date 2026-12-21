@@ -26,7 +26,7 @@ internal sealed class AssetType(string suffix, params string[] extensions)
 
     internal static readonly AssetType Sheets = new("Sheet", ".sheet.json");
 
-    internal static readonly AssetType Clips = new("Clip", ".clip.json");
+    internal static readonly AssetType Animations = new("Anim", ".anim.json");
 
     /// <summary>A <c>&lt;tag&gt;.strings.json</c>, one language's texts, which <c>CapsuleStrings</c> declares and never <c>CapsuleAssets</c>.</summary>
     internal static readonly AssetType Strings = new("Strings", StringTable);
@@ -43,7 +43,7 @@ internal sealed class AssetType(string suffix, params string[] extensions)
     /// </remarks>
     internal static readonly AssetType Configs = new("Config", ".config.json");
 
-    private static readonly AssetType[] Admitting = [Textures, Audio, Fonts, Shaders, Scenes, Sheets, Clips, Strings, Atlases, Configs];
+    private static readonly AssetType[] Admitting = [Textures, Audio, Fonts, Shaders, Scenes, Sheets, Animations, Strings, Atlases, Configs];
 
     internal string Suffix { get; } = suffix;
 

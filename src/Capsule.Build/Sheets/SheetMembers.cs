@@ -130,7 +130,7 @@ internal static class SheetMembers
         code.Append(frames).AppendLine("/// <summary>Each base frame mapped to this sheet's frame of the same name, or to nothing where that frame draws nothing.</summary>");
         code.Append(frames).Append("public static ").Append(GeneratedTypes.SpriteVariant).Append(" Variant { get; } = new ")
             .Append(GeneratedTypes.SpriteVariant).AppendLine("(");
-        code.Append(member).Append(BaseClass(model.BaseKey)).Append('.').Append(All).AppendLine(",");
+        code.Append(member).Append(ClassOf(model.BaseKey)).Append('.').Append(All).AppendLine(",");
         code.Append(member).Append(GeneratedTypes.SheetTables).Append(".Drawn(").Append(drawn.Length > 0 ? Frames : "default").Append(", [")
             .AppendJoin(", ", model.Base.Frames.Select(frame => Literal.Of(index.TryGetValue(frame.Name, out int at) ? at : -1))).AppendLine("]));");
         GeneratedClass.Close(code, indent);
@@ -148,8 +148,8 @@ internal static class SheetMembers
         return index;
     }
 
-    // The generated class of the sheet keyed `key`, fully qualified, as CapsuleAssetsFile declares it.
-    private static string BaseClass(string key)
+    /// <summary>The generated class of the sheet keyed <paramref name="key"/>, fully qualified, as <c>CapsuleAssetsFile</c> declares it.</summary>
+    internal static string ClassOf(string key)
     {
         int slash = key.LastIndexOf('/');
         string folders = slash < 0 ? string.Empty : string.Concat(key[..slash].Split('/').Select(static folder => "." + AssetPaths.Identifier(folder)));
@@ -239,7 +239,8 @@ internal static class SheetMembers
         GeneratedClass.Close(code, indent);
     }
 
-    private static void WriteNames(StringBuilder code, string indent, string className, string summary, string[] names)
+    /// <summary>Writes a class of <paramref name="names"/> as string constants, or nothing for none.</summary>
+    internal static void WriteNames(StringBuilder code, string indent, string className, string summary, string[] names)
     {
         if (names.Length == 0)
         {

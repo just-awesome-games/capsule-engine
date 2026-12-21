@@ -3,7 +3,7 @@ using Capsule.Rendering;
 
 namespace Capsule.Animation;
 
-// The one linear blend each blendable value type has, shared by linear clips and value tweens. Every member is
+// The one linear blend each value type a tween can move has. Every member is
 // null for a type with no blend. A blend weighs both ends as from * (1 - t) + to * t, which is IEEE-exact on
 // every platform and gives an end exactly when the two are equal.
 internal static class LinearBlend<T>

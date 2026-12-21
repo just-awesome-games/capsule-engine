@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "sheet": "Sprites/dancer.sheet.json",
+  "parts": [
+    { "name": "Body", "ease": "inOutSine" },
+    { "name": "Arm", "ease": "inOutQuad" },
+    { "name": "Lamp" }
+  ],
+  "channels": [ { "name": "Glow" } ],
+  "events": [ { "name": "Beat" } ],
+  "clips": [
+    {
+      "name": "Sway",
+      "duration": 48,
+      "loop": true,
+      "parts": [
+        {
+          "name": "Body",
+          "position": [ { "at": 0, "value": [0, 0] }, { "at": 24, "value": [6, -2] } ],
+          "sprite": [ { "at": 0, "clip": "dance" } ]
+        },
+        {
+          "name": "Arm",
+          "position": [ { "at": 0, "value": [4, -12] } ],
+          "rotation": [ { "at": 0, "value": -30 }, { "at": 12, "value": 45 }, { "at": 30, "value": 0 } ]
+        },
+        {
+          "name": "Lamp",
+          "tint": [ { "at": 0, "value": "#ffd080" }, { "at": 24, "value": "#ff4020" } ],
+          "visible": [ { "at": 0, "value": true }, { "at": 40, "value": false } ]
+        }
+      ],
+      "channels": [ { "name": "Glow", "value": [ { "at": 0, "value": 0 }, { "at": 16, "value": 1, "ease": "outCubic" }, { "at": 32, "value": 0.25 } ] } ],
+      "events": [ { "at": 0, "name": "Beat" }, { "at": 24, "name": "Beat" } ]
+    }
+  ]
+}

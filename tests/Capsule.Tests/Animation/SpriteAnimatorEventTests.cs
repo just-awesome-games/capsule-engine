@@ -245,6 +245,40 @@ public sealed class SpriteAnimatorEventTests
         Assert.Same(Cycle, animator.Clip);
     }
 
+    // A finish draws the last frame at once. What it skips reports, and Finished is raised, on the next step.
+    [Fact]
+    public void AFinish_LandsOnTheLastFrameAndReportsWhatItSkippedOnTheNextStep()
+    {
+        (_, SpriteAnimator animator, SimulationHost run) = Animating();
+        SpriteClip once = new([Frame(0), Frame(1), Frame(2)], [2, 2, 2], frameEvents: [["a"], ["b"], ["c"]]);
+        int finished = 0;
+        animator.Finished += () => finished++;
+        animator.Play(once);
+        run.Step();
+
+        animator.Finish();
+
+        Assert.Equal(Frame(2), run.Simulation.View.Sprites[0].Sprite);
+        Assert.Equal((false, 0), (animator.Reached("c"), finished));
+
+        run.Step();
+
+        Assert.Equal([false, true, true], Read(animator));
+        Assert.Equal(1, finished);
+    }
+
+    // A finish hands a chained clip on at the next step, as the clip's own end would.
+    [Fact]
+    public void AFinish_PlaysTheChainedClipOnTheNextStep()
+    {
+        (_, SpriteAnimator animator, SimulationHost run) = Animating();
+        animator.Play(Strike, then: Cycle);
+        animator.Finish();
+        run.Step();
+
+        Assert.Same(Cycle, animator.Clip);
+    }
+
     private static (SceneFixtures.Holder Holder, SpriteAnimator Animator, SimulationHost Run) Held()
     {
         SpriteRenderer renderer = new(Frame(9));

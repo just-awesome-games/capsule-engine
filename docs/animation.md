@@ -1,7 +1,7 @@
 # Animation
 
-After this page you can play a sprite sheet's clips on an entity, step any value through keys, and ease
-any value over time. Each
+After this page you can play a sprite sheet's clips on an entity, key an entity's parts and values on one
+timeline, and ease any value over time. Each
 type's XML docs hold its rules.
 
 Animation is simulation state counted in fixed steps. A clip, a tween and a timer mean the same at any
@@ -23,9 +23,10 @@ the default rate.
 | Another drawing of a sheet's frames, such as a hat | A `"variantOf"` sheet's `Variant`, set on `SpriteRenderer.Variant` |
 | Layers showing the frame an animator plays | `new SpriteAnimator(avatar, hat)` |
 | A moment in a clip, such as a sound cue | The sheet's `events`, read with `SpriteAnimator.Reached` |
-| Any value stepped through keys, such as a palette row or a flag | `ValueClip<T>` played by `ValueAnimator<T>` |
-| Keys blended linearly | `ValueClip.Linear`, for `float`, `Vector2`, `Vector4` and `ColorRgba` |
-| Keys authored as data | A `*.clip.json` value clip |
+| Parts of an entity keyed on one timeline, such as a door's panel and its lamp | A `*.anim.json` library played by `Animator` |
+| A number keyed on that timeline, such as a shader's glow | A library's channel, heard through `Animator.Bind` |
+| A timeline whose keys come from tuning or level data | A library made with `AnimationLibrary.Builder` |
+| A moment on that timeline | The library's `events`, read with `Animator.Reached` |
 | A value eased from where it stands to a target, such as a fade | `ValueTween<T>`, raising `Finished` |
 | A progress eased from 0 to 1 over steps, looped or sought | `Tween`, with an `Ease` and a `LoopMode` |
 | An ease applied to a progress of your own | `Easing.Apply` |
@@ -121,29 +122,76 @@ Add(hat);
 _animator = new SpriteAnimator(avatar, hat);
 ```
 
-## Value clips
+## Animation libraries
 
-A `ValueClip<T>` is a run of keys, each a value held for whole ticks, and a `ValueAnimator<T>` plays one by
-handing each value to the setter it was built with. The setter runs on `Play` and then whenever the
-value changes. `Play`, `IsFinished`, `UntilFinished`, `Paused` and `Speed` work as they do on `SpriteAnimator`, and `Finish`
-spends the rest of a non-looping clip at once, as a skipped cutscene lands on its rest pose:
-
-```csharp
-_glow = new ValueAnimator<float>(row => _material.Set("Row", row));
-Add(_glow);
-_glow.Play(new ValueClip<float>([(1f, 8), (2f, 8), (3f, 7)]));
-```
-
-A clip built with `ValueClip.Linear` moves from each key's value toward the next across that key's ticks,
-and its last key holds unless the clip loops back to the first. A type that does not blend has no
-`Linear`. A `*.clip.json` holds numbers, and the build compiles `Clips/pulse.clip.json` into
-`CapsuleAssets.Clips.PulseClip`, a `ValueClip<float>`:
+A library keys the parts of an entity, and numbers called channels, on one timeline. The build compiles
+`Animations/door.anim.json` into `CapsuleAssets.Animations.DoorAnim`, with `Library` an `AnimationLibrary`,
+`Clips.Open` an `AnimationClip`, and `Parts`, `Channels` and `Events` classes of names. A misspelt part, frame,
+clip, channel or event is a build error, and no library ships.
 
 ```json
-{ "formatVersion": 1, "loop": true, "blend": "linear", "keys": [ { "value": 0, "ticks": 30 }, { "value": 1, "ticks": 30 } ] }
+{
+  "formatVersion": 1,
+  "sheet": "Sprites/door.sheet.json",
+  "parts": [ { "name": "Panel", "position": [0, 0], "ease": "inOutSine" } ],
+  "channels": [ { "name": "Glow" } ],
+  "events": [ { "name": "Clunk" } ],
+  "clips": [
+    {
+      "name": "Open",
+      "duration": 24,
+      "parts": [ {
+        "name": "Panel",
+        "position": [ { "at": 0, "value": [0, 0] }, { "at": 24, "value": [0, -32] } ],
+        "sprite": [ { "at": 0, "clip": "opening" } ]
+      } ],
+      "channels": [ { "name": "Glow", "value": [ { "at": 0, "value": 0 }, { "at": 12, "value": 1, "ease": "step" } ] } ],
+      "events": [ { "at": 24, "name": "Clunk" } ]
+    }
+  ]
+}
 ```
 
-`"blend"` is `"step"` unless the file sets `"linear"`, and `"loop"` is false unless set.
+A value at the top level is the rest pose, and the same property inside a clip is a list of keys. A key sits `at` a
+tick from the clip's start, and its `ease` shapes the move to the next key: `"linear"` unless the key, its part or its
+channel names another, or `"step"` to hold. Visibility, z-index, flips and sprites always step. A position or a scale
+is `[x, y]`, a rotation is in degrees, and a tint is `"#rrggbb"` or `"#rrggbbaa"`. A sprite key shows a frame of the
+sheet, or plays one of its clips on the library's timeline. `"self"` keys the animator's own entity, never its
+transform. A clip that doesn't loop finishes on the step it shows tick `duration`. A looping clip's keys sit before
+it, and its last key moves toward its first.
+
+Code builds each part under the name the library gives it, then adds the animator:
+
+```csharp
+Entity panel = new(this) { Name = CapsuleAssets.Animations.DoorAnim.Parts.Panel };
+SpriteRenderer sprite = panel.Add(new SpriteRenderer(CapsuleAssets.Sprites.DoorSheet.Frames.Shut));
+panel.Add(new SpriteAnimator(sprite));
+_animator = Add(new Animator(CapsuleAssets.Animations.DoorAnim.Library));
+_animator.Bind(CapsuleAssets.Animations.DoorAnim.Channels.Glow, glow => _material.Set("Glow", glow));
+```
+
+```csharp
+_animator.Play(CapsuleAssets.Animations.DoorAnim.Clips.Open);
+await _animator.UntilFinished();
+```
+
+`Reached`, `UntilReached`, `UntilFinished`, `Finished`, `Paused` and `Speed` work as they do on `SpriteAnimator`,
+and `Finish` spends the rest of a clip at once, as a skipped cutscene does. A play holds what its clip doesn't key. A
+clip keys at tick 0 whatever it must not inherit from the clip before.
+
+A timeline whose keys come from tuning or level data makes its library in code. `Hold` keeps a channel's value until
+its next key, `Key` moves to the next by an ease, and `Clip` finds a clip by its name:
+
+```csharp
+AnimationLibrary.Builder builder = new AnimationLibrary.Builder().Channel("Lift");
+builder.Clip("Nudge", tuning.RestTicks + tuning.LiftTicks, loop: true)
+    .Hold("Lift", 0, 0f)
+    .Hold("Lift", tuning.RestTicks, -tuning.Lift);
+AnimationLibrary nudge = builder.Build();
+_nudge = Add(new Animator(nudge));
+_nudge.Bind("Lift", lift => _bar.Position = new Vector2(0f, lift));
+_nudge.Play(nudge.Clip("Nudge"));
+```
 
 ## Tweens and timers
 
@@ -161,8 +209,8 @@ _fade.Finished += Arrived;
 _fade.To(1f, 12, Ease.OutCubic);
 ```
 
-Two values that move together are two tweens. A run that follows another starts from `Finished`, or from a routine
-that awaits `Wait.Until(_fade, static fade => !fade.IsRunning)`.
+Values that move together on a timeline are one clip of a library. A run that follows another starts from `Finished`,
+or from a routine that awaits `Wait.Until(_fade, static fade => !fade.IsRunning)`.
 
 Nothing raises a completion signal for a `Tween`, a `Countdown` or a `Sequence`. The owner that steps one
 reads `JustFinished`, `IsFinished` or `IsRunning` in its step:

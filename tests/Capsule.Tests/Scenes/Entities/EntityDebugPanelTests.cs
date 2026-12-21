@@ -172,6 +172,7 @@ public sealed class EntityDebugPanelTests
                 ("IsFinished", "False"),
                 ("Paused", "False"),
                 ("Speed", "1"),
+                ("Driven", "False"),
                 ("Restart", null),
             ],
             rows[(heading + 1)..]);
