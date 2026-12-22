@@ -21,7 +21,7 @@ namespace Capsule.Tests.Rendering;
 /// </summary>
 /// <remarks>It starts SDL's video subsystem, which is process-wide.</remarks>
 [Collection(SdlEventsCollection.Name)]
-public sealed class LightingFrameTests : IDisposable
+public sealed class LightingFrameTests(LightingFrameTests.Gpu gpu) : IClassFixture<LightingFrameTests.Gpu>, IDisposable
 {
     private const int Width = 64;
     private const int Height = 32;
@@ -165,26 +165,24 @@ public sealed class LightingFrameTests : IDisposable
     {
         Shader shader = Compile("shaders/reads-light", ReadsLight);
 
-        OnAGpu(gpu =>
+        GpuDevice device = gpu.OrSkip();
+        using ShaderStore shaders = new(device, new ContentPlatform(_workspace.Root), device.SwapchainFormat);
+        shaders.Load([shader]);
+        Directory.Delete(Path.Combine(_workspace.Root, "assets/shaders"), recursive: true);
+        CollectingLogSink log = new();
+        Log.UseSink(log);
+        try
         {
-            using ShaderStore shaders = new(gpu, new ContentPlatform(_workspace.Root), gpu.SwapchainFormat);
-            shaders.Load([shader]);
-            Directory.Delete(Path.Combine(_workspace.Root, "assets/shaders"), recursive: true);
-            CollectingLogSink log = new();
-            Log.UseSink(log);
-            try
-            {
-                Material material = new(shader);
-                Assert.NotSame(
-                    shaders.Pipeline(material, gpu.SwapchainFormat, lit: true),
-                    shaders.Pipeline(material, gpu.SwapchainFormat, lit: false));
-                Assert.Empty(log.Entries);
-            }
-            finally
-            {
-                Log.UseSink(null);
-            }
-        });
+            Material material = new(shader);
+            Assert.NotSame(
+                shaders.Pipeline(material, device.SwapchainFormat, lit: true),
+                shaders.Pipeline(material, device.SwapchainFormat, lit: false));
+            Assert.Empty(log.Entries);
+        }
+        finally
+        {
+            Log.UseSink(null);
+        }
     }
 
     // The game scene's screen layer draws over the scene's, whatever the bands: a game square at the lowest
@@ -242,63 +240,73 @@ public sealed class LightingFrameTests : IDisposable
     // one is given, drawn on a GPU with no window at the canvas's size, as premultiplied RGBA rows.
     private byte[] Draw(SceneFixtures.HookScene scene, ColorRgba ambient, bool unlit = false, Scene? game = null)
     {
-        byte[] texels = [];
-        OnAGpu(gpu =>
+        GpuDevice device = gpu.OrSkip();
+        scene.Light(Dark, ambient, unlit);
+        Run run = new() { RenderResolution = (Width, Height), Canvas = new Vector2(Width, Height) };
+        if (game is not null)
         {
-            scene.Light(Dark, ambient, unlit);
-            Run run = new() { RenderResolution = (Width, Height), Canvas = new Vector2(Width, Height) };
-            if (game is not null)
-            {
-                run.StartGame(_ => game);
-            }
+            run.StartGame(_ => game);
+        }
 
-            using SceneSimulation simulation = new(scene, run: run);
-            simulation.Step(SceneFixtures.Step());
+        using SceneSimulation simulation = new(scene, run: run);
+        simulation.Step(SceneFixtures.Step());
 
-            TextureSamplers samplers = new(gpu);
-            ContentPlatform platform = new(_workspace.Root);
-            using TextureStore textures = new(gpu, samplers, platform);
-            using ShaderStore shaders = new(gpu, platform, gpu.SwapchainFormat);
-            using FrameRenderer renderer = new(gpu, samplers, (Width, Height), textures, shaders) { OffscreenExtent = (Width, Height) };
-            string path = Path.Combine(_workspace.Root, "frame.png");
-            renderer.Draw(simulation.View, run.GameView, alpha: 1f, path);
-            renderer.Submit();
+        TextureSamplers samplers = new(device);
+        ContentPlatform platform = new(_workspace.Root);
+        using TextureStore textures = new(device, samplers, platform);
+        using ShaderStore shaders = new(device, platform, device.SwapchainFormat);
+        using FrameRenderer renderer = new(device, samplers, (Width, Height), textures, shaders) { OffscreenExtent = (Width, Height) };
+        string path = Path.Combine(_workspace.Root, "frame.png");
+        renderer.Draw(simulation.View, run.GameView, alpha: 1f, path);
+        renderer.Submit();
 
-            using FileStream file = File.OpenRead(path);
-            using DecodedTexture decoded = TextureDecoder.Decode(file, "frame");
-            Assert.Equal((Width, Height), (decoded.Width, decoded.Height));
+        using FileStream file = File.OpenRead(path);
+        using DecodedTexture decoded = TextureDecoder.Decode(file, "frame");
+        Assert.Equal((Width, Height), (decoded.Width, decoded.Height));
 
-            texels = decoded.Texels.ToArray();
-        });
-
-        return texels;
+        return decoded.Texels.ToArray();
     }
 
-    // Runs the test's body on a GPU with no window, or skips the test on a machine with none.
-    private static void OnAGpu(Action<GpuDevice> body)
+    /// <summary>One GPU device with no window, which every test in the class draws on.</summary>
+    /// <remarks>Opening a device takes longer than any test here, and nothing runs beside this class.</remarks>
+    public sealed class Gpu : IDisposable
     {
-        Assert.SkipUnless(Sdl3.SDL_InitSubSystem(Sdl3.InitVideo), "SDL's video subsystem did not start.");
-        try
+        private readonly bool _video = Sdl3.SDL_InitSubSystem(Sdl3.InitVideo);
+        private readonly GpuDevice? _device;
+
+        public Gpu()
         {
-            GpuDevice gpu;
+            if (!_video)
+            {
+                return;
+            }
+
             try
             {
-                gpu = new GpuDevice(driver: null);
+                _device = new GpuDevice(driver: null);
             }
             catch (InvalidOperationException)
             {
-                Assert.Skip("No GPU device opens on this machine.");
-                throw;
-            }
-
-            using (gpu)
-            {
-                body(gpu);
+                // A machine with no GPU skips every test.
             }
         }
-        finally
+
+        public void Dispose()
         {
-            Sdl3.SDL_QuitSubSystem(Sdl3.InitVideo);
+            _device?.Dispose();
+            if (_video)
+            {
+                Sdl3.SDL_QuitSubSystem(Sdl3.InitVideo);
+            }
+        }
+
+        // The device, or the test skipped on a machine with none.
+        internal GpuDevice OrSkip()
+        {
+            Assert.SkipUnless(_video, "SDL's video subsystem did not start.");
+            Assert.SkipWhen(_device is null, "No GPU device opens on this machine.");
+
+            return _device;
         }
     }
 }

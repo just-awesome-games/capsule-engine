@@ -1,6 +1,6 @@
 #!/bin/sh
-# The local gate on every commit. Release, the whole format pass, pack, the consumer lanes and the
-# NativeAOT publishes are CI's. Activate once with: git config core.hooksPath .githooks
+# The local gate on every commit. The whole format pass, pack, the consumer lanes and the NativeAOT
+# publishes are CI's. Activate once with: git config core.hooksPath .githooks
 set -u
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -20,7 +20,10 @@ run "whitespace check" dotnet format whitespace . --folder --verify-no-changes -
 # Locked first, and every later step with --no-restore: an implicit unlocked restore would
 # regenerate a drifted lock file locally instead of failing the way CI does.
 run "locked restore" dotnet restore --locked-mode
-run "build" dotnet build --no-restore
-run "tests" dotnet test --no-build
+
+# Release, as CI builds and as a game's source mode builds the engine. The suite runs in two thirds of
+# Debug's time, and the next build of a game finds the engine already built.
+run "build" dotnet build --configuration Release --no-restore
+run "tests" dotnet test --configuration Release --no-build
 
 echo "pre-commit: all gates passed"
