@@ -620,6 +620,9 @@ public partial class Scene
 
         // A scene's first frame never interpolates.
         Camera.SavePrevious();
+
+        // The first step's notifiers settle against the view the scene opens on.
+        Visibility.Frame(Camera.Visibility);
     }
 
     internal void Stop()

@@ -15,9 +15,10 @@ namespace Capsule.Rendering;
 /// extent is tested as a line, which is on screen only strictly inside the region. Sharing an edge with the
 /// region is not being on screen.
 /// <para>
-/// The state settles once per step, after the step's deferred adds land. From its entity's first step,
-/// <see cref="IsOnScreen"/> and the events describe that step's frame. While the camera's region is empty,
-/// nothing is on screen, whatever the margin.
+/// The state settles once per step, after the step's deferred adds land. One that joined between steps, or that its
+/// scene opened with, also settles as its entity's first step begins, against the last frame or the view the scene
+/// opens on. It can enter and leave the screen in that one step. While the camera's region is empty, nothing is on
+/// screen, whatever the margin.
 /// </para>
 /// <para>
 /// The rect's corner and size are multiplied by the entity's world scale, and a negative axis mirrors the rect

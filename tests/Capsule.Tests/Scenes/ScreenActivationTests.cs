@@ -18,7 +18,6 @@ public sealed class ScreenActivationTests
         camera.ShakeMovesVisibleRegion = false;
         camera.Shake(1f, 0.25f);
         camera.Teleport(new Vector2(100f, 0f));
-        Assert.True(camera.GetVisibleRegion(root.ScrollFactor).IsEmpty);
         run.Step();
         Assert.True(seen.IsOnScreen);
         root.ScrollOffset = new Vector2(5f, 0f);

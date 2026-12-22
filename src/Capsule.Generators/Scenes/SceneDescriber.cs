@@ -29,12 +29,12 @@ internal enum SceneFault
 /// <param name="Registrable">Whether this class is a registration candidate at all.</param>
 /// <param name="Abstract">Whether the class is abstract, the shape a baseScene's generated subclass needs.</param>
 /// <param name="Generic">Whether the class declares type parameters, which generated code cannot name it without.</param>
-/// <param name="DerivableContentConstructors">Constructors taking <c>SceneContent</c> a derived type in this assembly can call.</param>
+/// <param name="DerivableContentConstructors">Constructors a derived type in this assembly can call with <c>SceneContent</c> alone.</param>
 /// <param name="AccessibleType">Whether the class itself is reachable from generated code.</param>
 /// <param name="At">Where a fault about this model is reported.</param>
 /// <param name="Properties">What a document's top-level keys may name, as <see cref="PropertySchema.Of"/> finds it.</param>
 /// <param name="Objects">Every class a member's JSON object fills or constructs, as <see cref="PropertySchema.WithObjects"/> finds it.</param>
-/// <param name="ContentModifier">How the content constructor takes its content: empty, <c>in </c> or <c>ref readonly </c>.</param>
+/// <param name="ContentParameters">The content constructor's parameters, as <see cref="SymbolShape.Parameters"/> writes them.</param>
 /// <param name="Bases">Every class the scene derives from, fully qualified, nearest first.</param>
 internal readonly record struct SceneModel(
     string QualifiedName,
@@ -52,7 +52,7 @@ internal readonly record struct SceneModel(
     DeclaredAt At,
     EquatableArray<PropertyModel> Properties,
     EquatableArray<ObjectModel> Objects,
-    string ContentModifier,
+    string ContentParameters,
     EquatableArray<string> Bases) : IClaimingClass
 {
     /// <summary>Every member a document's top-level keys set, the engine's own Scene members included.</summary>
@@ -109,9 +109,9 @@ internal static class SceneDescriber
 
         // A derived type in this assembly can call any of these. A baseScene needs exactly one.
         List<IMethodSymbol> derivable = SymbolShape.ConstructorsTaking(type, compilation, MetadataNames.SceneContent);
-        List<IMethodSymbol> constructors = concreteScene ? SymbolShape.Public(derivable) : [];
+        List<IMethodSymbol> constructors = concreteScene ? SymbolShape.RegistrableConstructors(type, compilation, MetadataNames.SceneContent) : [];
         int contentConstructors = constructors.Count;
-        string contentModifier = contentConstructors == 1 ? SymbolShape.Modifier(constructors[0].Parameters[0].RefKind) : string.Empty;
+        string contentParameters = contentConstructors == 1 ? SymbolShape.Parameters(constructors[0]) : string.Empty;
         bool parameterless = concreteScene && SymbolShape.HasPublicParameterlessConstructor(type);
         // [TypeKey] names the document a concrete scene claims, or the baseScene key of an abstract one.
         string? declared = SymbolShape.DeclaredTypeKey(type, compilation);
@@ -151,7 +151,7 @@ internal static class SceneDescriber
             new(
                 SymbolShape.QualifiedName(type), type.ToDisplayString(), SymbolShape.NamespaceOf(type), type.Name,
                 documented, declared, fault, registrable, type.IsAbstract, type.IsGenericType, derivable.Count, accessible,
-                DeclaredAt.From(declaration.Identifier.GetLocation()), properties, objects, contentModifier, Bases(type));
+                DeclaredAt.From(declaration.Identifier.GetLocation()), properties, objects, contentParameters, Bases(type));
     }
 
     // The engine's plain Scene, which a document naming no class and no baseScene composes. Its members are the

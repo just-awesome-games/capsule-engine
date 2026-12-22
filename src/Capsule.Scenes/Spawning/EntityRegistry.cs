@@ -88,8 +88,8 @@ public sealed class EntityRegistry
         {
             throw new SpawnException(
                 string.Create(CultureInfo.InvariantCulture, $"type key '{spawn.Type}' at ({spawn.Position.X}, {spawn.Position.Y}) is claimed by no entity. A class claims ")
-                + "a type by being a non-abstract Capsule.Scenes.Entity with a public constructor taking one "
-                + "Capsule.Scenes.EntitySpawn. The type is the key its namespace names unless "
+                + "a type by being a non-abstract Capsule.Scenes.Entity with a public constructor taking a "
+                + "Capsule.Scenes.EntitySpawn, with any other parameter optional. The type is the key its namespace names unless "
                 + "[TypeKey] gives one. A class with a C# required member other than an entity reference is placed in code only. "
                 + $"Claimed: {Registered.Names(_entities.Keys)}.");
         }

@@ -11,7 +11,7 @@ internal static class EntityDescriber
         Compilation compilation = model.Compilation;
         bool concreteEntity = SymbolShape.IsConcreteClass(type) && SymbolShape.DerivesFrom(type, compilation, MetadataNames.Entity);
         List<IMethodSymbol> constructors = concreteEntity
-            ? SymbolShape.Public(SymbolShape.ConstructorsTaking(type, compilation, MetadataNames.EntitySpawn))
+            ? SymbolShape.RegistrableConstructors(type, compilation, MetadataNames.EntitySpawn)
             : [];
         string? key = SymbolShape.DeclaredTypeKey(type, compilation);
 
@@ -89,7 +89,7 @@ internal static class EntityDescriber
         }
 
         return PassesSpawnOn(constructors[0], model, out Location? at)
-            ? Model(type, declaration, declared, fault, authoring: PropertySchema.WithObjects(type, model.Compilation), spawn: constructors[0].Parameters[0].RefKind)
+            ? Model(type, declaration, declared, fault, authoring: PropertySchema.WithObjects(type, model.Compilation), spawnParameters: SymbolShape.Parameters(constructors[0]))
             : Model(type, declaration, declared, EntityFault.SpawnNotPassedToBase, at);
     }
 
@@ -175,7 +175,7 @@ internal static class EntityDescriber
         EntityFault fault,
         Location? at = null,
         (EquatableArray<PropertyModel> Properties, EquatableArray<ObjectModel> Objects) authoring = default,
-        RefKind spawn = RefKind.None) =>
+        string spawnParameters = "") =>
         new(
             SymbolShape.QualifiedName(type),
             type.ToDisplayString(),
@@ -187,5 +187,5 @@ internal static class EntityDescriber
             authoring.Properties,
             authoring.Objects,
             PropertySchema.AssignableTo(type),
-            SymbolShape.Modifier(spawn));
+            spawnParameters);
 }

@@ -39,8 +39,7 @@ internal static class SceneRenderer
         List<PropertyModel> authored = [.. composing.SelectMany(static model => model.Authored)];
         string members = string.Concat(plan.Registered.Items
                 .Where(static entry => entry.DocumentName is not null && entry.Model.Required)
-                .Select(static entry => EntityAccessorRenderer.Constructor(
-                    entry.Model.QualifiedName, entry.Model.ContentModifier + "global::Capsule.Scenes.SceneContent content")))
+                .Select(static entry => EntityAccessorRenderer.Constructor(entry.Model.QualifiedName, entry.Model.ContentParameters)))
             + string.Concat(composing.Select(model => Applier(model, applied)))
             + ObjectRenderer.Methods(plan.Objects, authored)
             + EntityAccessorRenderer.Accessors(authored.Concat(ObjectRenderer.Authored(plan.Objects)))

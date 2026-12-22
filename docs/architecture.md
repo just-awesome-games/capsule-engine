@@ -60,10 +60,11 @@ the same state transitions and render intents.
 
 - Simulation is single-threaded. Work too large for one step is sliced across steps by its owner. Input
   edges are differences between snapshots, and the host preserves edges sampled between fixed steps.
-- A step runs in this order: the mixer and the rumble open the step, the scene steps, each entity steps
+- A step runs in this order: the mixer and the rumble open the step, screen notifiers that joined since the last step
+  settle against the view as it stands, the scene steps, each entity steps
   and then its components, contacts settle, every entity's late step runs in the same order, the scene's late step runs
   and the camera settles the visible region the frame will use, deferred structural changes are applied and
-  newly attached objects started, the visible-screen notifiers settle once against that region, the mixer
+  newly attached objects started, the visible-screen notifiers settle against that region, the mixer
   hears every positional voice from the camera's listener or that region's centre, and the frame is
   rewritten. An entity held by a pause or a freeze is skipped by every pass but the drain and the frame.
 - Entities update in tree order: each root in insertion order, then its subtree depth-first with children in

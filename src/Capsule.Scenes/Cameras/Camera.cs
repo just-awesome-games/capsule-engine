@@ -37,8 +37,9 @@ public partial class Camera
     private float _previousZoom = 1f;
     private Vector2 _previousOffset;
 
-    // The canvas to world conversion the last settle resolved, or null before one has.
-    private CanvasMap? _canvasMap;
+    // What the last settle framed. The region is empty until one has, and the map unset.
+    private VisibilityFrame _visibility;
+    private CanvasMap _canvasMap;
 
     /// <summary>
     /// The point the viewport is centred on, in world units. Each step settles it inside
@@ -134,18 +135,32 @@ public partial class Camera
     /// </summary>
     /// <remarks>
     /// An entity or component that reads it during its own step sees the region the previous step
-    /// settled. It reads empty before the first late step of the scene this camera frames, and
-    /// whenever <see cref="ViewportSize"/> is not positive on both axes. Under every <see cref="Fit"/>
-    /// it is the rect the host draws at the settled centre, less a shake that does not move it, and a
-    /// step handed no output resolves the declared span.
+    /// settled. Before this camera's first settle it answers for the camera as it stands, at the subject a
+    /// <see cref="Follow"/> will cut to. It reads empty while this camera frames no scene, as in an opening scene's
+    /// constructor and its entities' own starts, and whenever <see cref="ViewportSize"/> is not positive on both axes.
+    /// Under every <see cref="Fit"/> it is the rect the host draws at the settled centre, less a shake that does not move
+    /// it. Before the first settle, and in a step handed no output, it is the declared <see cref="ViewportSize"/> as
+    /// <see cref="ViewportFit.Letterbox"/> frames it, which another fit's first settle on an output may widen or narrow.
     /// </remarks>
     public Rect VisibleRegion => Visibility.Region;
 
-    internal VisibilityFrame Visibility { get; private set; }
+    internal VisibilityFrame Visibility
+    {
+        get
+        {
+            if (_settled || _scene is null)
+            {
+                return _visibility;
+            }
+
+            (Rect region, CanvasMap map) = Frame(null, shaken: ShakeMovesVisibleRegion);
+
+            return new VisibilityFrame(region, map.Parallax);
+        }
+    }
 
     /// <summary>
-    /// The settled <see cref="VisibleRegion"/> in a layer's world units, accounting for its scroll factor
-    /// and offset. It is empty until the first frame settles.
+    /// The <see cref="VisibleRegion"/> in a layer's world units, accounting for its scroll factor and offset.
     /// </summary>
     public Rect GetVisibleRegion(Vector2 scrollFactor, Vector2 scrollOffset = default)
     {
@@ -218,13 +233,11 @@ public partial class Camera
     {
         get => _scene;
 
-        // Taking or losing the handle reopens framing. A camera carries no region into or out of a
-        // scene, and VisibleRegion is empty until this camera's next late step settles it.
+        // Taking or losing the handle reopens framing. A camera carries no region into or out of a scene.
         internal set
         {
             _scene = value;
-            Visibility = default;
-            _canvasMap = null;
+            _visibility = default;
             _settled = false;
         }
     }
@@ -446,10 +459,10 @@ public partial class Camera
             (region, map) = Frame(layout, shaken: false);
         }
 
-        Visibility = new VisibilityFrame(region, map.Parallax);
+        _visibility = new VisibilityFrame(region, map.Parallax);
     }
 
-    private CanvasMap CurrentCanvasMap() => _canvasMap ?? Frame(null, shaken: true).Map;
+    private CanvasMap CurrentCanvasMap() => _settled ? _canvasMap : Frame(null, shaken: true).Map;
 
     // A layer at factor f is drawn as if the camera's centre sat at C + (c - C) * f, where C is the
     // resolved ScrollCenter and c the placed region's centre. A canvas point lands (C - c) * (1 - f)
@@ -468,7 +481,7 @@ public partial class Camera
     // The region and canvas map of the frame the host draws through its layout. The region is the camera
     // placed at the layout's quantised span. With no layout the region is the declared span, and the
     // canvas is letterboxed over it as a surface of the canvas's own size would draw it. Unshaken, it
-    // frames the camera with the shake taken out.
+    // frames the camera with the shake taken out. A pending cut frames where it would land.
     private (Rect Region, CanvasMap Map) Frame(ScreenLayout? hostLayout, bool shaken)
     {
         if (!(ViewportSize.X > 0f) || !(ViewportSize.Y > 0f))
@@ -477,6 +490,10 @@ public partial class Camera
         }
 
         CameraView view = shaken ? ToView() : ToView() with { Offset = Offset };
+        if (PendingCut is { } center)
+        {
+            view = view with { Center = center };
+        }
 
         if (hostLayout is not { } layout)
         {

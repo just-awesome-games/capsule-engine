@@ -62,17 +62,50 @@ public sealed class CameraVisibleRegionTests
         Assert.Equal(Rect.FromEdges(-halfWidth, -9f, halfWidth, 9f), region);
     }
 
-    [Fact]
-    public void ACameraThatHasNotLateStepped_SeesNothingYet()
+    // From the scene's OnStart through its first step the region is the one the first late step settles: confined, and at
+    // the subject a Follow will cut to.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BeforeTheFirstSettle_TheRegionIsTheOneItWillSettle(bool follows)
     {
-        SceneFixtures.HookScene scene = new(start: SceneFixtures.Opens(Vector2.Zero, Span));
-        SceneSimulation simulation = new(scene);
+        List<Rect> seen = [];
+        SceneFixtures.HookScene scene = new(
+            start: scene =>
+            {
+                SceneFixtures.Open(scene, follows ? Vector2.Zero : new Vector2(100f, 0f), Span);
+                scene.Camera.Bounds = Rect.FromEdges(0f, -20f, 40f, 20f);
+                if (follows)
+                {
+                    scene.Camera.Follow(scene.Add(new SceneFixtures.Drifter(new Vector2(100f, 0f), Vector2.Zero)));
+                }
 
-        Assert.True(scene.Camera.VisibleRegion.IsEmpty);
+                seen.Add(scene.Camera.VisibleRegion);
+            },
+            step: (Scene host, in StepContext _) => seen.Add(host.Camera.VisibleRegion));
+        SceneSimulation simulation = new(scene);
 
         simulation.Step(SceneFixtures.Step());
 
-        Assert.False(scene.Camera.VisibleRegion.IsEmpty);
+        Rect settled = scene.Camera.VisibleRegion;
+        Assert.Equal(Rect.FromEdges(30f, -5f, 40f, 5f), settled);
+        Assert.Equal([settled, settled], seen);
+    }
+
+    [Fact]
+    public void ACameraFramingNoScene_SeesNothing()
+    {
+        Camera incoming = new() { ViewportSize = Span };
+        SceneFixtures.HookScene scene = new(start: SceneFixtures.Opens(Vector2.Zero, Span));
+        SceneSimulation simulation = new(scene);
+        simulation.Step(SceneFixtures.Step());
+        Camera outgoing = scene.Camera;
+        Assert.True(incoming.VisibleRegion.IsEmpty);
+
+        scene.Install(incoming);
+
+        Assert.True(outgoing.VisibleRegion.IsEmpty);
+        Assert.Equal(Rect.FromEdges(-5f, -5f, 5f, 5f), incoming.VisibleRegion);
     }
 
     private static SceneSimulation Run(Action<Scene> open, Vector2 output = default)

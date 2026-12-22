@@ -28,7 +28,7 @@ internal static class Diagnostics
     internal static readonly DiagnosticDescriptor MissingSpawnConstructor = Rule(
         "CAP002", ScenesCategory, ScenesPage,
         "An entity with a [TypeKey] must take its spawn data",
-        "'{0}' is marked [TypeKey] but has no public constructor taking one Capsule.Scenes.EntitySpawn");
+        "'{0}' is marked [TypeKey] but has no public constructor taking a Capsule.Scenes.EntitySpawn, with any other parameter optional");
 
     internal static readonly DiagnosticDescriptor DuplicateTypeKey = Rule(
         "CAP003", ScenesCategory, ScenesPage,
@@ -53,7 +53,7 @@ internal static class Diagnostics
     internal static readonly DiagnosticDescriptor TypeKeyRequiresContentConstructor = Rule(
         "CAP007", ScenesCategory, ScenesPage,
         "A concrete scene with a [TypeKey] must take its document",
-        "'{0}' is marked [TypeKey], which names the document a concrete scene composes from, but has no public constructor taking Capsule.Scenes.SceneContent. Add one, or drop the attribute");
+        "'{0}' is marked [TypeKey], which names the document a concrete scene composes from, but has no public constructor taking Capsule.Scenes.SceneContent, with any other parameter optional. Add one, or drop the attribute");
 
     internal static readonly DiagnosticDescriptor InaccessibleRegisteredType = Rule(
         "CAP008", ScenesCategory, ScenesPage,
@@ -63,12 +63,12 @@ internal static class Diagnostics
     internal static readonly DiagnosticDescriptor AmbiguousSceneConstructors = Rule(
         "CAP009", ScenesCategory, ScenesPage,
         "A scene must have one registry constructor shape",
-        "'{0}' has both a public parameterless constructor and a public SceneContent constructor, or more than one SceneContent constructor");
+        "'{0}' has both a public parameterless constructor and a public SceneContent constructor, or more than one a SceneContent alone can call. Keep one");
 
     internal static readonly DiagnosticDescriptor AmbiguousEntityConstructors = Rule(
         "CAP010", ScenesCategory, ScenesPage,
         "An entity must have one spawn constructor",
-        "'{0}' has more than one public constructor taking Capsule.Scenes.EntitySpawn");
+        "'{0}' has more than one constructor a Capsule.Scenes.EntitySpawn alone can call. Keep one, or make the other's next parameter required");
 
     internal static readonly DiagnosticDescriptor ConflictingProjectRoles = Rule(
         "CAP011", ScenesCategory, ScenesPage,
@@ -123,7 +123,7 @@ internal static class Diagnostics
     internal static readonly DiagnosticDescriptor InvalidBaseScene = Rule(
         "CAP028", ScenesCategory, ScenesPage,
         "A baseScene must be an abstract Scene a derived type can construct",
-        "'{0}' claims baseScene key '{1}', but is not a non-generic abstract Capsule.Scenes.Scene with one constructor taking Capsule.Scenes.SceneContent that a derived type can call. Make it one, or name another class");
+        "'{0}' claims baseScene key '{1}', but is not a non-generic abstract Capsule.Scenes.Scene with one constructor a derived type can call with Capsule.Scenes.SceneContent alone. Make it one, or name another class");
 
     internal static readonly DiagnosticDescriptor UnclaimedSceneKey = Rule(
         "CAP030", ScenesCategory, ScenesPage,

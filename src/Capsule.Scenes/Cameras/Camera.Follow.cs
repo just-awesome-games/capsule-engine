@@ -145,20 +145,21 @@ public partial class Camera
         _followed = false;
     }
 
-    // The cut a Follow before the first settle asked for, taken where the subject stands by then.
+    // Where the cut a Follow before the first settle asked for would land now, or null with none to take.
+    private Vector2? PendingCut =>
+        _cutToSubject && Subject is { } subject && (subject.SceneOrNull is null || ReferenceEquals(subject.SceneOrNull, _scene))
+            ? subject.WorldPosition + FollowOffset
+            : null;
+
+    // Takes the pending cut where the subject stands by now.
     internal void CutToSubject()
     {
-        if (!_cutToSubject)
+        if (PendingCut is { } center)
         {
-            return;
+            Cut(center);
         }
 
         _cutToSubject = false;
-
-        if (Subject is { } subject && (subject.SceneOrNull is null || ReferenceEquals(subject.SceneOrNull, _scene)))
-        {
-            Cut(subject.WorldPosition + FollowOffset);
-        }
     }
 
     private void DrawDeadzone()

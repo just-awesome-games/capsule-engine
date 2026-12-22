@@ -68,8 +68,7 @@ internal static class EntityRenderer
         List<PropertyModel> authored = [.. registrations.SelectMany(static entry => entry.Model.Authored)];
         string members = string.Concat(registrations
                 .Where(static entry => entry.Model.Required)
-                .Select(static entry => EntityAccessorRenderer.Constructor(
-                    entry.Model.QualifiedName, entry.Model.SpawnModifier + "global::Capsule.Scenes.EntitySpawn spawn")))
+                .Select(static entry => EntityAccessorRenderer.Constructor(entry.Model.QualifiedName, entry.Model.SpawnParameters)))
             + string.Concat(appliers.Select(static applier => Applier(applier.Model, applier.Ancestor, applier.Own)))
             + ObjectRenderer.Methods(plan.Objects, authored)
             + EntityAccessorRenderer.Accessors(authored.Concat(ObjectRenderer.Authored(plan.Objects)))
@@ -137,10 +136,10 @@ internal static class EntityAccessorRenderer
 
     // C#'s required members are checked at a new expression. Generated code sets a class's required references
     // past construction. It calls the constructor through an accessor the check does not reach.
-    internal static string Constructor(string qualifiedName, string parameter) => $$"""
+    internal static string Constructor(string qualifiedName, string parameters) => $$"""
 
                 [{{UnsafeAccessor}}({{UnsafeAccessor}}Kind.Constructor)]
-                private static extern {{qualifiedName}} {{ConstructorName(qualifiedName)}}({{parameter}});
+                private static extern {{qualifiedName}} {{ConstructorName(qualifiedName)}}({{parameters}});
 
         """;
 

@@ -84,6 +84,25 @@ public sealed class SceneVisibilityTests
     }
 
     [Fact]
+    public void ANotifierItsSceneOpensWith_IsOnScreenFromTheFirstStep()
+    {
+        List<string> log = [];
+        List<bool> seen = [];
+        SceneFixtures.HookScene scene = new(start: scene =>
+        {
+            SceneFixtures.Open(scene, Vector2.Zero, Span);
+            scene.Add(new ArrivingWatcher(Vector2.Zero, log, seen));
+        });
+        SimulationHost run = new(scene);
+        Assert.Empty(log);
+
+        run.Step();
+
+        Assert.Equal([true], seen);
+        Assert.Equal(["entered"], log);
+    }
+
+    [Fact]
     public void ANotifierDriftingOffTheEdge_ExitsTheScreen()
     {
         List<string> log = [];

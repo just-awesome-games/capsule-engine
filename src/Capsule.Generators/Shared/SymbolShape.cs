@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Capsule.Generators;
 
@@ -60,30 +61,74 @@ internal static class SymbolShape
         compilation.GetTypeByMetadataName(interfaceName) is { } contract
         && type.AllInterfaces.Contains(contract, SymbolEqualityComparer.Default);
 
-    // Non-private constructors taking one parameter of the named type. The generated call site passes an
-    // lvalue, which binds to any of these ref kinds.
-    internal static List<IMethodSymbol> ConstructorsTaking(INamedTypeSymbol type, Compilation compilation, string parameterTypeName)
+    /// <summary>The constructors a derived type in this assembly can call with the named type alone.</summary>
+    internal static List<IMethodSymbol> ConstructorsTaking(INamedTypeSymbol type, Compilation compilation, string parameterTypeName) =>
+        Binding(Taking(type, compilation, parameterTypeName));
+
+    /// <summary>
+    /// The constructors generated code can call with the named type alone, none when no public one is among them. An
+    /// internal one counts beside a public one, since generated code sees both and could not choose.
+    /// </summary>
+    internal static List<IMethodSymbol> RegistrableConstructors(INamedTypeSymbol type, Compilation compilation, string parameterTypeName)
+    {
+        List<IMethodSymbol> binding = Binding(Taking(type, compilation, parameterTypeName).FindAll(static constructor =>
+            constructor.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal));
+
+        return binding.Exists(static constructor => constructor.DeclaredAccessibility == Accessibility.Public) ? binding : [];
+    }
+
+    // One taking nothing else hides the rest, as C# resolves the call.
+    private static List<IMethodSymbol> Binding(List<IMethodSymbol> callable)
+    {
+        List<IMethodSymbol> alone = callable.FindAll(static constructor => constructor.Parameters.Length == 1);
+
+        return alone.Count > 0 ? alone : callable;
+    }
+
+    // Non-private constructors whose every parameter past the first is optional. The generated call site passes an lvalue,
+    // which binds to any of these ref kinds.
+    private static List<IMethodSymbol> Taking(INamedTypeSymbol type, Compilation compilation, string parameterTypeName)
     {
         INamedTypeSymbol? parameterType = compilation.GetTypeByMetadataName(parameterTypeName);
 
         return type.InstanceConstructors
             .Where(constructor => constructor.DeclaredAccessibility != Accessibility.Private
-                && constructor.Parameters.Length == 1
+                && constructor.Parameters.Length > 0
+                && constructor.Parameters.Skip(1).All(static parameter => parameter.IsOptional)
                 && constructor.Parameters[0].RefKind is RefKind.None or RefKind.In or RefKind.RefReadOnlyParameter
                 && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, parameterType))
             .ToList();
     }
 
-    internal static List<IMethodSymbol> Public(List<IMethodSymbol> constructors) =>
-        constructors.Where(static constructor => constructor.DeclaredAccessibility == Accessibility.Public).ToList();
+    /// <summary>The constructor's parameters as generated code declares them again, defaults included.</summary>
+    internal static string Parameters(IMethodSymbol constructor) => string.Join(", ", constructor.Parameters.Select(static parameter =>
+        Modifier(parameter.RefKind)
+        + QualifiedName(parameter.Type)
+        + " " + CodeText.Identifier(parameter.Name)
+        + (parameter.IsOptional ? " = " + Default(parameter) : string.Empty)));
 
-    /// <summary>How the generated call passes the parameter: empty, <c>in </c> or <c>ref readonly </c>.</summary>
-    internal static string Modifier(RefKind kind) => kind switch
+    private static string Modifier(RefKind kind) => kind switch
     {
         RefKind.In => "in ",
         RefKind.RefReadOnlyParameter => "ref readonly ",
         _ => string.Empty,
     };
+
+    // A constant is cast to its type, since its literal alone does not say a float or an enum. One of a nullable type is
+    // cast to the type beneath, as only that is a constant.
+    private static string Default(IParameterSymbol parameter)
+    {
+        if (!parameter.HasExplicitDefaultValue || parameter.ExplicitDefaultValue is not { } value)
+        {
+            return "default!";
+        }
+
+        ITypeSymbol type = parameter.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : parameter.Type;
+
+        return $"({QualifiedName(type)})({SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false)})";
+    }
 
     internal static bool HasPublicParameterlessConstructor(INamedTypeSymbol type) =>
         type.InstanceConstructors.Any(static constructor => constructor.Parameters.Length == 0 && constructor.DeclaredAccessibility == Accessibility.Public);

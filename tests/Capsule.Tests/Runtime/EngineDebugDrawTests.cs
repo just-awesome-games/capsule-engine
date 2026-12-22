@@ -113,10 +113,9 @@ public sealed class EngineDebugDrawTests
         rig.Overlay.ToggleChannel("Colliders");
         rig.Frame();
 
-        // The shapes, but none of the grid's faces: the camera's visible region is empty until its
-        // first late step. The map has nothing in view to outline yet.
+        // The shapes and the grid's faces, in the view the scene opens on.
         Assert.Equal(0, rig.Scheduler.Tick);
-        Assert.Equal(61, view.Lines.Length);
+        Assert.Equal(68, view.Lines.Length);
 
         rig.Press(Key.Right);
 
