@@ -12,7 +12,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void TheSeed_IsReadOnTheFirstStepWithNoChange()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Seed(InputDevice.Gamepad);
 
         input.Advance(DeviceSnapshot.Empty);
@@ -24,7 +24,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void AKeyPress_FlipsToTheKeyboardForTheStepItLandsOn()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Seed(InputDevice.Gamepad);
 
         input.Advance(DeviceSnapshot.Of(Key.Space));
@@ -40,7 +40,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void APadButtonOrAxis_FlipsToTheGamepadForTheStepItLandsOn()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         input.Advance(DeviceSnapshot.Empty.With(PadButton.South));
         Assert.Equal(InputDevice.Gamepad, input.ActiveDevice);
@@ -60,7 +60,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void PointerMotion_FlipsToTheMouseOnlyPastTheActivationDistance()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Seed(InputDevice.Gamepad);
 
         input.Advance(DeviceSnapshot.Empty.WithPointer(new Vector2(1.5f, 0f)));
@@ -74,7 +74,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void BothDevicesInOneStep_GiveTheGamepad()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         input.Advance(DeviceSnapshot.Of(Key.Space).With(PadButton.South));
 
@@ -109,7 +109,7 @@ public sealed class ActiveDeviceTests
     [Fact]
     public void ThePadsButtons_ReachTheStepAndFlagTheStepTheyChangeOn()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         DeviceSnapshot noTriggers = DeviceSnapshot.Empty.WithPadLacking(PadButton.LeftTrigger, PadButton.RightTrigger);
         List<(bool Has, bool Changed)> steps = [];
 
@@ -129,8 +129,8 @@ public sealed class ActiveDeviceTests
         List<(InputDevice, bool, PadFamily)> steps = [];
         SceneFixtures.HookScene scene = new(step: (Scene _, in StepContext context) =>
             steps.Add((context.Input.ActiveDevice, context.Input.ActiveDeviceChanged, context.Input.PadFamily)));
-        using SceneHost host = new(SceneTransition.ToScene(typeof(SceneFixtures.HookScene), null), (in SceneTransition _) => scene, new Run());
-        FixedStepScheduler scheduler = new(0.1, 32, new InputState(new ActionBindings()), driver, host);
+        using SceneHost host = new(SceneTransition.ToScene(typeof(SceneFixtures.HookScene), null), (in SceneTransition _) => scene, new Run(stepHertz: 10));
+        FixedStepScheduler scheduler = new(0.1, 32, new InputState(new InputConfiguration()), driver, host);
 
         while (!scheduler.Advance(0.1, DeviceSnapshot.Empty, host))
         {

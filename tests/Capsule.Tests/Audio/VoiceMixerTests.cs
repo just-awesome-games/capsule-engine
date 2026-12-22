@@ -1,3 +1,4 @@
+using Capsule.Audio;
 using Capsule.Runtime.Audio;
 using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
@@ -66,12 +67,12 @@ public sealed class VoiceMixerTests
         static float[] Render(PcmAudio clip, float pan, float pitch, bool loop)
         {
             (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
-            MixCommand play = loop ? Play(clip, pitch, loop: true, loopStart: 200, loopEnd: 517, startFrame: 100) : Play(clip, pitch, startFrame: 100);
-            commands.TryWrite(play with { Pan = pan });
+            MixCommand play = loop ? Play(clip, pitch, loop: true, loopStart: 200, loopEnd: 517, startFrame: 100, pan: pan) : Play(clip, pitch, startFrame: 100, pan: pan);
+            commands.TryWrite(play);
             float[] output = new float[4 * VoiceMixer.BlockFrames * VoiceMixer.Channels];
             int half = output.Length / 2;
             mixer.Mix(output.AsSpan(0, half));
-            commands.TryWrite(new MixCommand(MixCommandKind.SetPan, 0, 1, Pan: -pan / 2));
+            commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetPan, Slot(0, 1), pan: -pan / 2)));
             mixer.Mix(output.AsSpan(half));
 
             return output;
@@ -94,7 +95,7 @@ public sealed class VoiceMixerTests
         using AudioStreamer streamer = new();
         AudioStream stream = streamer.Play(_ => new SampleSource(decoded, 2, VoiceMixer.SampleRate), Music, loop: false);
         (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
+        commands.TryWrite(Play(stream));
 
         float[] output = new float[decoded.Length];
         for (int at = 0; at < output.Length; at += 2 * VoiceMixer.BlockFrames)
@@ -138,7 +139,7 @@ public sealed class VoiceMixerTests
                 Music,
                 loop: false);
             (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
-            commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
+            commands.TryWrite(Play(stream));
 
             float[] waiting = new float[2 * VoiceMixer.BlockFrames];
             for (int block = 0; block < 3; block++)
@@ -187,8 +188,8 @@ public sealed class VoiceMixerTests
         AudioStream stream = streamer.Play(_ => new SampleSource(decoded, 2, VoiceMixer.SampleRate), Music, loop: false);
         Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not open the stream in time");
         (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = Mixer();
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 0f) { Stream = stream });
-        commands.TryWrite(new MixCommand(MixCommandKind.SetGain, 0, 1, Gain: 1f));
+        commands.TryWrite(Play(stream, gain: 0f));
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetGain, Slot(0, 1), gain: 1f)));
 
         float[] output = new float[2 * VoiceMixer.BlockFrames];
         mixer.Mix(output);
@@ -205,8 +206,8 @@ public sealed class VoiceMixerTests
         using AudioStreamer streamer = new();
         AudioStream stream = streamer.Play(static _ => throw new FileNotFoundException("music.ogg is missing"), Music, loop: true);
         (VoiceMixer mixer, AudioRing<MixCommand> commands, AudioRing<VoiceEnded> ended) = Mixer();
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, 0, 1, 1f) { Stream = stream });
-        commands.TryWrite(new MixCommand(MixCommandKind.Pause, 0, 1));
+        commands.TryWrite(Play(stream));
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.Pause, Slot(0, 1))));
         Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not try the file in time");
 
         mixer.Mix(new float[2 * VoiceMixer.BlockFrames]);
@@ -259,7 +260,7 @@ public sealed class VoiceMixerTests
         float[] block = new float[VoiceMixer.BlockFrames * VoiceMixer.Channels];
         mixer.Mix(block);
 
-        commands.TryWrite(new MixCommand(MixCommandKind.Stop, 0, 1));
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.Stop, Slot(0, 1))));
         mixer.Mix(block);
 
         float[] expected = new float[block.Length];
@@ -271,7 +272,7 @@ public sealed class VoiceMixerTests
         Assert.Equal(expected, block);
         Assert.Equal(0f, block[2 * (Fade - 1)]);
         Assert.True(ended.TryRead(out VoiceEnded report));
-        Assert.Equal((0, 1), (report.Slot, report.Generation));
+        Assert.Equal(Slot(0, 1), report.Voice);
 
         mixer.Mix(block);
 
@@ -300,7 +301,7 @@ public sealed class VoiceMixerTests
             Assert.All(silentBlock, static sample => Assert.Equal(0f, sample));
         }
 
-        silentCommands.TryWrite(new MixCommand(MixCommandKind.SetGain, 0, 1, Gain: 1f));
+        silentCommands.TryWrite(new MixCommand(Command(AudioCommandKind.SetGain, Slot(0, 1), gain: 1f)));
         heard.Mix(heardBlock);
         silent.Mix(silentBlock);
 

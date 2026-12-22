@@ -8,7 +8,8 @@ namespace Capsule.Persistence;
 /// <remarks>
 /// The desktop medium is <c>Capsule.Runtime.Persistence.DirectorySaveStorage</c>, and a platform
 /// that mounts a container replaces it through <c>EngineBuilder.WithSaveStorage</c>. A throw from any
-/// call after boot is logged once on the main thread, and the change it failed is retried with the next batch.
+/// call after boot is logged once on the main thread, and the change it failed is retried with the next batch. When the
+/// run ends, the host retries at once until every change lands or a few seconds pass.
 /// </remarks>
 public interface ISaveStorage
 {

@@ -18,15 +18,6 @@ namespace Capsule.Runtime.Rendering;
 // name and allocates nothing.
 internal sealed class ShaderStore : IDisposable
 {
-    // Premultiplied alpha: source + destination x (1 - source alpha).
-    private static readonly GpuBlendState Premultiplied = new(
-        GpuBlendFactor.One,
-        GpuBlendFactor.OneMinusSourceAlpha,
-        GpuBlendOp.Add,
-        GpuBlendFactor.One,
-        GpuBlendFactor.OneMinusSourceAlpha,
-        GpuBlendOp.Add);
-
     private const string EngineResources = "Capsule.Runtime.Rendering.Shaders.";
 
     private static readonly AssetFiles Files = new("Shader", "shader");
@@ -286,7 +277,7 @@ internal sealed class ShaderStore : IDisposable
 
     private GpuPipeline CreatePipeline(Binding binding, GpuTextureFormat format, bool lit)
     {
-        GpuPipeline pipeline = _device.CreatePipeline(new GpuPipelineInfo(_vertex, lit ? binding.Shader : binding.Unlit, format, Premultiplied));
+        GpuPipeline pipeline = _device.CreatePipeline(new GpuPipelineInfo(_vertex, lit ? binding.Shader : binding.Unlit, format));
         binding.Pipelines.Add((format, lit), pipeline);
 
         return pipeline;

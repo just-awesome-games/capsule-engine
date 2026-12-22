@@ -28,6 +28,8 @@ the prose marks a scan can find and packaging, and none of them is repeated here
 
 - An asset type's folder holds its format classes, its step and its generated-member writer.
 - A fact the engine needs about each entity or component class is a bit in the generated class traits table, read by symbol at build time: never reflection, and never another generated file.
+- A hook or an event is game code, which can remove, disable or add again whatever the engine was holding. Finish the engine's own writes before raising one, or read the state again after it. Its test has the handler do that.
+- A component's state for one life ends as its entity leaves the scene. Its test brings the entity back for a second life.
 
 ## Docs
 

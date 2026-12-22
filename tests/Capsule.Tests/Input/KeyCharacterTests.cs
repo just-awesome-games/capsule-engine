@@ -31,7 +31,7 @@ public sealed class KeyCharacterTests
     [MemberData(nameof(UsCharacters))]
     public void AKey_ReadsAsAUsLayoutPrintsItAndAKeyPrintingNoneReadsNull(InputButton button, string? expected)
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         Assert.Equal(expected, input.KeyCharacter(button));
         Assert.Same(input.KeyCharacter(button), input.KeyCharacter(button));
@@ -55,7 +55,7 @@ public sealed class KeyCharacterTests
     [Fact]
     public void AnInstalledLayout_GivesTheCharactersItPrints()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.UseKeyLayout(InputFixtures.Azerty());
 
         Assert.Equal("Z", input.KeyCharacter(Key.W));
@@ -71,9 +71,9 @@ public sealed class KeyCharacterTests
     {
         List<string?> characters = [];
         SceneFixtures.HookScene scene = new(step: (Scene _, in StepContext context) => characters.Add(context.Input.KeyCharacter(Key.W)));
-        using SceneHost host = new(SceneTransition.ToScene(typeof(SceneFixtures.HookScene), null), (in SceneTransition _) => scene, new Run());
+        using SceneHost host = new(SceneTransition.ToScene(typeof(SceneFixtures.HookScene), null), (in SceneTransition _) => scene, new Run(stepHertz: 10));
         IInputDriver? driver = driven ? new InputScript().Wait(1).Build() : null;
-        FixedStepScheduler scheduler = new(0.1, 1, new InputState(new ActionBindings()), driver, host);
+        FixedStepScheduler scheduler = new(0.1, 1, new InputState(new InputConfiguration()), driver, host);
         scheduler.UseKeyLayout(InputFixtures.Azerty());
 
         scheduler.Advance(0.1, DeviceSnapshot.Empty, host);

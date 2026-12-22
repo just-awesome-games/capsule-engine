@@ -103,6 +103,23 @@ public sealed class ShaderIncludeBuildTests
         Assert.DoesNotContain("shaders: 1 reused", workspace.Output, StringComparison.Ordinal);
     }
 
+    // A file includes the nearest of a name, beside itself before beside the shader.
+    [Fact]
+    public void ANearerIncludeAddedLater_RebuildsTheShader()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.Write("Assets/Shaders/luminance.fxh", Luminance);
+        workspace.Write("Assets/Shaders/Common/tone.fxh", "#include \"luminance.fxh\"\n");
+        workspace.Write("Assets/Shaders/grey.fx", Grey.Replace("luminance", "tone", StringComparison.Ordinal));
+        workspace.Succeed();
+        Assert.Contains("\"Amount\"", workspace.Generated, StringComparison.Ordinal);
+
+        workspace.Write("Assets/Shaders/Common/luminance.fxh", Luminance.Replace("Amount;", "Nearer;\n#define Amount Nearer", StringComparison.Ordinal));
+        workspace.Succeed();
+
+        Assert.Contains("\"Nearer\"", workspace.Generated, StringComparison.Ordinal);
+    }
+
     // A wrong spelling is refused by the build where the disk ignores case, and not found where it does not.
     [Theory]
     [InlineData("#include \"missing.fxh\"", "refused.fx(1,10): error : 'missing.fxh' file not found")]

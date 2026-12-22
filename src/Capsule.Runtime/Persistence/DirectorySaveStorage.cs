@@ -11,7 +11,7 @@ namespace Capsule.Runtime.Persistence;
 /// A file is UTF-8 without a byte-order mark, LF and two-space indent. It holds the engine's <c>metadata</c>
 /// and the game's JSON verbatim as <c>document</c>. A write is staged as <c>.save.json.tmp</c>, flushed to the disk
 /// and swapped in, keeping the previous file as <c>.save.json.bak</c>, which restores as the document's backup. At
-/// restore, a file that does not parse is set aside as <c>.save.json.corrupt</c> and its backup restored in its place,
+/// restore, a file that is not valid UTF-8 JSON is set aside as <c>.save.json.corrupt</c> and its backup restored in its place,
 /// with a warning either way. A document set aside later is moved to the same name.
 /// </remarks>
 public sealed class DirectorySaveStorage : ISaveStorage
@@ -25,6 +25,9 @@ public sealed class DirectorySaveStorage : ISaveStorage
     private const string DocumentIndent = "\n  ";
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true, NewLine = "\n" };
+
+    // The writer takes a document up to 64 levels deep, and the envelope adds one.
+    private static readonly JsonDocumentOptions ReadOptions = new() { MaxDepth = 65 };
 
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
 
@@ -213,7 +216,7 @@ public sealed class DirectorySaveStorage : ISaveStorage
 
         try
         {
-            using JsonDocument parsed = JsonDocument.Parse(text);
+            using JsonDocument parsed = JsonDocument.Parse(text, ReadOptions);
             JsonElement root = parsed.RootElement;
 
             if (root.ValueKind == JsonValueKind.Object
@@ -227,8 +230,9 @@ public sealed class DirectorySaveStorage : ISaveStorage
                 return true;
             }
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // The parser passes an invalid UTF-8 byte inside a string, and reading its text throws the second.
         }
 
         document = "";

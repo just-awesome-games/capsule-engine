@@ -41,11 +41,7 @@ internal sealed class EntityTree(Scene scene)
     // Bumped whenever _entities changes. A walk that sees it change throws.
     private int _version;
 
-    // Bumped whenever a held entity moves to another slot of _entities, which an entity joining moves
-    // none to.
-    private int _moves;
-
-    // Bumped whenever a parent write gives held entities new labels out of their old order.
+    // Bumped whenever held entities take new labels, by a parent write or a respacing.
     private int _reorders;
 
     // Every slot, null where a detach left a hole. A reader that needs tree order calls Settle first.
@@ -64,8 +60,6 @@ internal sealed class EntityTree(Scene scene)
     internal Entity? First => _first;
 
     internal int Version => _version;
-
-    internal int Moves => _moves;
 
     internal int Reorders => _reorders;
 
@@ -161,7 +155,6 @@ internal sealed class EntityTree(Scene scene)
 
         _moved.Clear();
         _version++;
-        _moves++;
     }
 
     // Closes the holes detaches left and merges in the entities that joined since, which leaves the list
@@ -204,7 +197,6 @@ internal sealed class EntityTree(Scene scene)
 
         _sorted = _entities.Count;
         _version++;
-        _moves++;
     }
 
     internal void Reset()
@@ -332,7 +324,7 @@ internal sealed class EntityTree(Scene scene)
     }
 
     // Spreads the labels evenly again, once two neighbours leave no label between them or the last
-    // nears the top. The order stands, and nothing sorted by label has to sort again.
+    // nears the top. The order stands.
     private void Respace()
     {
         long order = 0;
@@ -341,6 +333,7 @@ internal sealed class EntityTree(Scene scene)
             entity.Order = order += EndGap;
         }
 
+        _reorders++;
         scene.Drawing.Respaced();
     }
 

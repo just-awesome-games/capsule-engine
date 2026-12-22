@@ -17,4 +17,9 @@ public readonly record struct AudioLoopRegion(double StartSeconds, double EndSec
 
     /// <summary>Whether this names a region, meaning a start at or after zero and an end past it.</summary>
     public bool HasRegion => StartSeconds >= 0.0 && EndSeconds > StartSeconds;
+
+    // The bounds in frames at the clip's rate. The build measured each as a whole frame over that rate, which
+    // rounding recovers.
+    internal (long Start, long End) FramesAt(int sampleRate) =>
+        ((long)Math.Round(StartSeconds * sampleRate), (long)Math.Round(EndSeconds * sampleRate));
 }

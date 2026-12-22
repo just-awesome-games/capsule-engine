@@ -123,7 +123,7 @@ public sealed class SnapshotLatchTests
     public void AStickFlickedBetweenSteps_PressesItsDirectionForOneStep()
     {
         InputAction dash = new("Dash");
-        InputState input = new(new ActionBindings().Bind(dash, StickDirection.LeftStickRight));
+        InputState input = new(new InputConfiguration().Bind(dash, StickDirection.LeftStickRight));
         SnapshotLatch latch = new();
 
         latch.Observe(DeviceSnapshot.Empty.WithAxis(PadAxis.LeftStickX, 0.9f));

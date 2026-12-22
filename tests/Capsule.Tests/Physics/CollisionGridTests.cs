@@ -53,7 +53,7 @@ public sealed class CollisionGridTests
             new Vector2(8f, -8f),
             Vector2.UnitY,
             32f,
-            world.CreateFilter(CollisionFixtures.Platform),
+            world.Intern(CollisionFixtures.Platform),
             out RayHit2D platform));
         Assert.Equal(world.Layer(CollisionFixtures.Platform), platform.Target.Layer);
 
@@ -61,7 +61,7 @@ public sealed class CollisionGridTests
             new Vector2(8f, -8f),
             Vector2.UnitY,
             32f,
-            world.CreateFilter(CollisionFixtures.Solid),
+            world.Intern(CollisionFixtures.Solid),
             out _));
     }
 

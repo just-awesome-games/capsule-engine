@@ -23,14 +23,11 @@ internal static unsafe partial class Dxc
     /// Compiles <paramref name="source"/> in <paramref name="directory"/> with the command-line tool's
     /// <paramref name="options"/>, such as <c>-T ps_6_0</c>, or preprocesses it with <c>-P</c>.
     /// </summary>
+    /// <param name="text">What <paramref name="source"/> holds, or null to read it.</param>
+    /// <param name="missing">Told the full path of each file an include looked for and did not find, or null.</param>
     /// <returns>The compiled object or preprocessed text, or null when it failed, and the errors and warnings as the command-line tool prints them.</returns>
     /// <exception cref="FormatException">The file name is not ASCII, which crashes the library where the command-line tool only garbled it.</exception>
-    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, params string[] options) =>
-        Compile(tools, directory, source, null, options);
-
-    /// <summary>Compiles <paramref name="text"/> as the file <paramref name="source"/>, which is read where text is null.</summary>
-    /// <exception cref="FormatException">The file name is not ASCII, which crashes the library where the command-line tool only garbled it.</exception>
-    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, byte[]? text, params string[] options)
+    internal static (byte[]? Object, string Messages) Compile(ShaderTools tools, string directory, string source, byte[]? text, Action<string>? missing, params string[] options)
     {
         if (!Ascii.IsValid(source))
         {
@@ -40,15 +37,29 @@ internal static unsafe partial class Dxc
         ShaderLibraries.Use(tools);
         byte[] read = text ?? File.ReadAllBytes(Path.Combine(directory, source));
 
-        return ShaderLibraries.OnDeepStack(() => Compile(directory, read, [.. options, source]));
+        // The path resolves lexically, as the build records and checks each include.
+        byte[]? Include(string name)
+        {
+            string path = Path.Combine(directory, name);
+            if (File.Exists(path))
+            {
+                return File.ReadAllBytes(path);
+            }
+
+            missing?.Invoke(path);
+
+            return null;
+        }
+
+        return ShaderLibraries.OnDeepStack(() => Compile(Include, read, [.. options, source]));
     }
 
-    private static (byte[]? Object, string Messages) Compile(string directory, byte[] text, string[] arguments)
+    private static (byte[]? Object, string Messages) Compile(Func<string, byte[]?> include, byte[] text, string[] arguments)
     {
         nint[] wide = [.. arguments.Select(Wide)];
         IDxcUtils* utils = null;
         IDxcIncludeHandler.Vtable includeMethods = DirectoryIncludes.Vtable;
-        DirectoryIncludes includes = new() { Methods = &includeMethods, Directory = GCHandle.Alloc(directory) };
+        DirectoryIncludes includes = new() { Methods = &includeMethods, Read = GCHandle.Alloc(include) };
         IDxcCompiler3* compiler = null;
         IDxcOperationResult* result = null;
         IDxcBlob* errors = null;
@@ -111,7 +122,7 @@ internal static unsafe partial class Dxc
                 utils->Methods->Release(utils);
             }
 
-            includes.Directory.Free();
+            includes.Read.Free();
 
             foreach (nint argument in wide)
             {

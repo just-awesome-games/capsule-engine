@@ -35,7 +35,7 @@ public sealed class IconBuildTests
         }
 
         workspace.WritePng("Assets/Icon.png", texels, Side, Side);
-        workspace.Write("Assets/Textures/hero.png", string.Empty);
+        workspace.WritePng("Assets/Textures/hero.png", 1, 1);
         workspace.Succeed();
 
         byte[] ico = File.ReadAllBytes(workspace.Full(IconDirectory + "Icon.ico"));

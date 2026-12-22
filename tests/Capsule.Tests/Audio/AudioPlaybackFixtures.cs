@@ -46,7 +46,7 @@ internal static class AudioPlaybackFixtures
     {
         (VoiceMixer Mixer, AudioRing<MixCommand> Commands, AudioRing<VoiceEnded> Ended) mix = Mixer();
         bus = new MixBus();
-        mix.Commands.TryWrite(new MixCommand(MixCommandKind.Buses, 0, 0) { Buses = [bus] });
+        mix.Commands.TryWrite(new MixCommand(Command(AudioCommandKind.RegisterBus, Voice.None, bus: 1)) { Buses = [bus] });
 
         return mix;
     }
@@ -56,17 +56,19 @@ internal static class AudioPlaybackFixtures
         new(kind, Voice.None, default, bus, gain, 0f, 0f, false, 0.0, effects);
 
     // A resident play of samples on slot 0 at generation 1, looping over the whole clip unless a region
-    // is named.
-    internal static MixCommand Play(PcmAudio samples, float pitch = 1f, bool loop = false, long loopStart = 0, long loopEnd = -1, long startFrame = 0, int bus = 0, int slot = 0, float gain = 1f) =>
-        new(MixCommandKind.Play, slot, 1, gain, pitch)
-        {
-            Samples = samples,
-            Loop = loop,
-            LoopStart = loopStart,
-            LoopEnd = loopEnd < 0 ? samples.Frames : loopEnd,
-            StartFrame = startFrame,
-            Bus = bus,
-        };
+    // is named in frames.
+    internal static MixCommand Play(PcmAudio samples, float pitch = 1f, bool loop = false, long loopStart = 0, long loopEnd = -1, long startFrame = 0, int bus = 0, int slot = 0, float gain = 1f, float pan = 0f, int generation = 1)
+    {
+        double rate = samples.SampleRate;
+        AudioLoopRegion region = new(loopStart / rate, (loopEnd < 0 ? samples.Frames : loopEnd) / rate);
+        AudioClip clip = new("clip", ".wav", samples.Frames / rate, loop ? region : AudioLoopRegion.None);
+
+        return new MixCommand(Command(AudioCommandKind.Play, Slot(slot, generation), clip, gain, pitch, pan, loop, startFrame / rate, bus)) { Samples = samples };
+    }
+
+    // A play of stream, whose worker already has its clip, start and loop.
+    internal static MixCommand Play(AudioStream stream, int slot = 0, float gain = 1f, float pitch = 1f, float pan = 0f) =>
+        new(Command(AudioCommandKind.Play, Slot(slot, 1), gain: gain, pitch: pitch, pan: pan)) { Stream = stream };
 
     // A stereo clip at the output's rate holding one value throughout.
     internal static PcmAudio Level(short value)
@@ -91,12 +93,12 @@ internal static class AudioPlaybackFixtures
     }
 
     // A run of one entity at position carrying source, under a camera, the listener, on the origin.
-    internal static SimulationHost Hosting(AudioSource source, Vector2 position = default, Run? run = null, int stepHertz = StepContext.DefaultStepHertz)
+    internal static SimulationHost Hosting(AudioSource source, Vector2 position = default, Run? run = null)
     {
         SceneFixtures.HookScene scene = new(SceneFixtures.Opens(Vector2.Zero));
         scene.Add(new SceneFixtures.Holder(position, source));
 
-        return new SimulationHost(scene, stepHertz, run);
+        return new SimulationHost(scene, run);
     }
 
     internal sealed class StartupScene : Scene
@@ -168,7 +170,7 @@ internal static class AudioPlaybackFixtures
         // Reports the voice ended as the mix thread does, and lets the player retire it.
         internal void End(in MixCommand play)
         {
-            Assert.True(Ended.TryWrite(new VoiceEnded(play.Slot, play.Generation, play.Stream)));
+            Assert.True(Ended.TryWrite(new VoiceEnded(play.Command.Voice, play.Stream)));
             Player.Update();
         }
 

@@ -39,7 +39,7 @@ public sealed class RunTests
                 run.Add((scene.Run.Tick, scene.Run.TotalSeconds));
                 step.Add((context.Tick, context.TotalSeconds));
             }),
-            stepHertz: 10);
+            new Run(stepHertz: 10));
 
         Assert.Equal((0L, 0d), (host.Run.Tick, host.Run.TotalSeconds));
 
@@ -48,8 +48,25 @@ public sealed class RunTests
         host.Step();
 
         Assert.Equal(step, run);
-        Assert.Equal((3L, 3 * host.StepSeconds), (host.Run.Tick, host.Run.TotalSeconds));
+        Assert.Equal((3L, 3 * host.Run.StepSeconds), (host.Run.Tick, host.Run.TotalSeconds));
     }
+
+    // The run's audio and rumble count its steps at the rate it was built with. A step of another length would play
+    // them at the wrong speed, and is refused.
+    [Fact]
+    public void AStepOfAnotherLengthThanTheRuns_IsRefused()
+    {
+        using SceneSimulation simulation = new(new Scene(), run: new Run(stepHertz: 30));
+
+        Assert.Throws<InvalidOperationException>(() => simulation.Step(SceneFixtures.Step(0)));
+        simulation.Step(SceneFixtures.Step(0, seconds: simulation.Run.StepSeconds));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AStepRateThatIsNotPositive_IsRefused(int stepHertz) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Run(stepHertz: stepHertz));
 
     [Fact]
     public void Exit_ReplacesAPendingTransitionAndRejectsLaterRequests()

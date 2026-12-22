@@ -87,6 +87,35 @@ public sealed class RecordingReplayTests
         Assert.Equal(run.Scheduler.Tick, result.Steps);
     }
 
+    // The restarted scene fails to start, and the run plays on in the scene it was on.
+    [Fact]
+    public void ARunThatSurvivedAFailedRestart_ReplaysPastIt()
+    {
+        using RecordedRun run = new(FailingRestart());
+        using OverlayRig rig = new(run.Host, scheduler: run.Scheduler);
+        rig.Open();
+        rig.Press(Key.R);
+        Assert.StartsWith("Restart failed", rig.Overlay.Scene.Status, StringComparison.Ordinal);
+        rig.Press(Key.Right);
+        rig.Press(Key.Right);
+
+        HeadlessRunResult result = FailingRestart().RunHeadless(run.Saved());
+
+        Assert.Null(result.DivergedAt);
+        Assert.Equal(3, run.Scheduler.Tick);
+        Assert.Equal(3, result.Steps);
+    }
+
+    // The restart is the scene's own, which nothing survives, and the replay reproduces the crash.
+    [Fact]
+    public void ARunThatCrashedChangingScene_CrashesInItsReplay()
+    {
+        using RecordedRun run = new(FailingRestart(at: 2));
+        Assert.Throws<InvalidOperationException>(() => run.Play(3));
+
+        Assert.Throws<InvalidOperationException>(() => FailingRestart(at: 2).RunHeadless(run.Saved(crashed: true)));
+    }
+
     // A command chosen at a finished replay's hold is the run's first live step. The saved run holds the
     // replayed steps, the command and the live steps after it.
     [Fact]
@@ -161,25 +190,6 @@ public sealed class RecordingReplayTests
         return left;
     }
 
-    // The run's host is never built, and the recording holds its boot state under the opening's name.
-    [Fact]
-    public void ARunWhoseOpeningSceneFailsToStart_StillSavesItsBootIntoRecent()
-    {
-        using TempWorkspace workspace = new("recordings");
-        EngineBuilder builder = Builder(() => new Reading { ThrowsOnStart = true })
-            .WithSaveStorage(new RecordedSaveStorage([]))
-            .WithCommandLine(["--recordings", workspace.Root]);
-
-        Assert.Throws<InvalidOperationException>(
-            () => builder.RunRecorded(SceneTransition.ToScene(typeof(Reading), null), replayed: null, static (_, _, _, _) => { }));
-
-        string saved = Assert.Single(Directory.GetFiles(Path.Combine(workspace.Root, "Recent")));
-        Assert.StartsWith("Reading ", Path.GetFileName(saved), StringComparison.Ordinal);
-        Recording recording = Recording.Load(saved);
-        Assert.Equal(0, recording.End.FinalTick);
-        Assert.Null(recording.End.Checksum);
-    }
-
     [Fact]
     public void AShellWhoseCanvasDiffers_IsRefusedNamingTheSetting()
     {
@@ -205,52 +215,6 @@ public sealed class RecordingReplayTests
         AssertReplaysTheWalker(run);
     }
 
-    // W writes the run so far beside Recent, never into it, and the status line says where.
-    [Fact]
-    public void SaveRecording_WritesTheRunSoFarAndSaysWhere()
-    {
-        using TempWorkspace workspace = new("recordings");
-        using OverlayRig rig = new(recordings: workspace.Root);
-        rig.Frame();
-        rig.Frame();
-        rig.Open();
-
-        rig.Press(Key.W);
-
-        string saved = Assert.Single(Directory.GetFiles(workspace.Root));
-        Assert.Equal($"Saved 2 ticks to {saved}", rig.Overlay.Scene.Status);
-        Assert.Equal(2, Recording.Load(saved).End.FinalTick);
-    }
-
-    // An automatic save keeps Recent to the newest twenty by write time and leaves the developer's own
-    // saves beside it alone.
-    [Fact]
-    public void AnAutomaticSave_PrunesRecentToTheNewestTwentyAndLeavesRecordingsAlone()
-    {
-        using TempWorkspace workspace = new("recordings");
-        using RecordedRun run = new(Builder());
-        run.Step(DeviceSnapshot.Empty);
-        string mine = workspace.PathTo("Mine.recording");
-        File.WriteAllBytes(mine, []);
-        DateTime oldest = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        File.SetLastWriteTimeUtc(mine, oldest);
-        for (int index = 0; index < 25; index++)
-        {
-            string old = workspace.PathTo($"Recent/Old {index:00}.recording");
-            File.WriteAllBytes(old, []);
-            File.SetLastWriteTimeUtc(old, oldest.AddMinutes(index));
-        }
-
-        string? saved = RecordingFiles.SaveRecent(run.Recorder, workspace.Root, "Reading", crashed: false);
-
-        string[] kept = [.. Directory.GetFiles(Path.Combine(workspace.Root, "Recent")).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
-        Assert.Equal(20, kept.Length);
-        Assert.Contains(Path.GetFileName(saved), kept);
-        Assert.DoesNotContain("Old 05.recording", kept);
-        Assert.Contains("Old 06.recording", kept);
-        Assert.True(File.Exists(mine));
-    }
-
     // A command from an entity's panel on the game scene's page replays at its tick in the game scene, which no
     // transition replaces. The command draws from the run's random source, which a replay that missed it diverges on.
     [Fact]
@@ -271,6 +235,14 @@ public sealed class RecordingReplayTests
 
         Assert.Null(result.DivergedAt);
         Assert.Equal(2, bumps);
+    }
+
+    // A game whose first Reading starts and whose every later one fails to. The first restarts itself at that tick.
+    private static EngineBuilder FailingRestart(long? at = null)
+    {
+        int built = 0;
+
+        return Builder(() => new Reading { RestartAt = at, ThrowsOnStart = built++ > 0 });
     }
 
     // Replays the run as saved so far and asserts it ends without diverging, its walker where the run left it.

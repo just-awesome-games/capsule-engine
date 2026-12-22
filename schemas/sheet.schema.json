@@ -10,11 +10,6 @@
       "description": "The URL of this file's JSON Schema, which gives an editor completion and hover. The build ignores its value.",
       "type": "string"
     },
-    "formatVersion": {
-      "description": "The document format's version, which must be one this build supports.",
-      "type": "integer",
-      "const": 1
-    },
     "texture": {
       "description": "The key of the texture every frame is cut from, extension included, with forward slashes and no empty, \".\" or \"..\" segment. Any spelling of the key reads.",
       "type": "string",
@@ -241,7 +236,7 @@
       "type": "object",
       "properties": {
         "tool": {
-          "description": "The tool that derived the sheet.",
+          "description": "The tool that derived the file.",
           "type": "string"
         },
         "path": {
@@ -257,7 +252,6 @@
     }
   },
   "required": [
-    "formatVersion",
     "texture",
     "frames"
   ],

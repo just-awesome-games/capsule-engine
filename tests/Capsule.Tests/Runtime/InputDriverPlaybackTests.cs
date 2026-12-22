@@ -112,9 +112,9 @@ public sealed class InputDriverPlaybackTests
     private static (FixedStepScheduler Scheduler, SceneHost Host, JumpRecorder Scene) Driven(IInputDriver driver)
     {
         JumpRecorder scene = new();
-        SceneHost host = new(SceneTransition.ToScene(typeof(JumpRecorder), null), (in SceneTransition _) => scene, new Run());
+        SceneHost host = new(SceneTransition.ToScene(typeof(JumpRecorder), null), (in SceneTransition _) => scene, new Run(stepHertz: 10));
 
-        return (new FixedStepScheduler(StepSeconds, 32, new InputState(new ActionBindings().Bind(Jump, Key.Space)), driver, host), host, scene);
+        return (new FixedStepScheduler(StepSeconds, 32, new InputState(new InputConfiguration().Bind(Jump, Key.Space)), driver, host), host, scene);
     }
 
     private static EngineBuilder Builder() =>

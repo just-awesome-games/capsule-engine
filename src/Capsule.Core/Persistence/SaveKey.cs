@@ -38,8 +38,10 @@ public abstract class SaveKey
 /// <remarks>
 /// A save written by an older build still loads. A field it lacks reads as its property's initializer, and a
 /// field the type no longer declares is ignored. A missing positional record parameter takes the parameter's default.
-/// A document the type cannot hold, such as one missing a <see langword="required"/> member or naming an enum member
-/// the type lacks, fails the read: the store sets it aside and reads its backup, else it is absent.
+/// A document the type cannot hold, such as one missing a <see langword="required"/> member, naming an enum member
+/// the type lacks or holding a value a setter throws on, fails the read: the store sets it aside and reads its backup,
+/// else it is absent. A <see cref="NotSupportedException"/> propagates, because the serializer throws it for a type it
+/// cannot build.
 /// </remarks>
 /// <example>
 /// <code>

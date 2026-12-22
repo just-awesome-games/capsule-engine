@@ -38,14 +38,13 @@ public sealed class ShippedFlacTests
         // [0, int.MinValue, 0, 1] predicts a residual of int.MinValue at fixed order 0, which the
         // format forbids. The encoder codes it some other way.
         byte[] samples = residualAtInt32Minimum ? [0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0, 1, 0, 0, 0] : Samples(bits, channels);
-        byte[] source = WavFixtures.Wav(Rate, bits, channels, samples);
-        workspace.Write("Assets/Audio/clip.wav", source);
+        workspace.Write("Assets/Audio/clip.wav", WavFixtures.Wav(Rate, bits, channels, samples));
 
         workspace.Succeed();
         PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
 
         Assert.Equal(["audio/clip.flac"], workspace.Shipped);
-        AssertSameSamples(PcmAudio.FromWav(source, "audio/clip"), decoded);
+        AssertSameSamples(WavFixtures.Held(samples, Rate, bits, channels), decoded);
     }
 
     // A float WAVE ships as authored, since FLAC carries no float samples, and its member says so.
@@ -82,7 +81,7 @@ public sealed class ShippedFlacTests
         PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
 
         Assert.True(decoded.DualMono);
-        AssertSameSamples(PcmAudio.FromWav(WavFixtures.Wav(Rate, bits, 1, mono), "audio/clip"), decoded);
+        AssertSameSamples(WavFixtures.Held(mono, Rate, bits, 1), decoded);
     }
 
     // One sample apart is stereo, and ships and holds both channels.
@@ -92,14 +91,13 @@ public sealed class ShippedFlacTests
         using ToolWorkspace workspace = new();
         byte[] samples = Doubled(Samples(16, 1), 2);
         samples[^2] ^= 1;
-        byte[] source = WavFixtures.Wav(Rate, 16, 2, samples);
-        workspace.Write("Assets/Audio/clip.wav", source);
+        workspace.Write("Assets/Audio/clip.wav", WavFixtures.Wav(Rate, 16, 2, samples));
 
         workspace.Succeed();
         PcmAudio decoded = AudioFiles.ReadResident(new ContentPlatform(workspace.Full(ToolWorkspace.Out)), new AudioClip("audio/clip", ".wav", 0));
 
         Assert.False(decoded.DualMono);
-        AssertSameSamples(PcmAudio.FromWav(source, "audio/clip"), decoded);
+        AssertSameSamples(WavFixtures.Held(samples, Rate, 16, 2), decoded);
     }
 
     // A mono source is mono, not dual mono, and pans as one.
@@ -146,11 +144,15 @@ public sealed class ShippedFlacTests
     [InlineData("truncated", "the file is truncated")]
     [InlineData("damaged", "CRC does not match its bytes")]
     [InlineData("more-than-declared", "more samples than its FLAC STREAMINFO block declares")]
+    [InlineData("left-side", "left-side or side-right stereo, which Capsule does not read")]
+    [InlineData("named-rate", "names its own sample rate, bit depth or a listed block size, which Capsule does not read")]
+    [InlineData("escaped", "an escaped FLAC partition, which Capsule does not read")]
     public void AMalformedShippedFlac_IsRefusedNamingTheDefect(string defect, string expected)
     {
         using MemoryStream encoded = new();
         FlacEncoder.Encode(Samples(16, 2), 2, 16, Rate, encoded);
         byte[] file = encoded.ToArray();
+        int frame = 8 + FlacFormat.StreamInfoBytes;
 
         switch (defect)
         {
@@ -168,6 +170,23 @@ public sealed class ShippedFlacTests
 
             case "damaged":
                 file[^1] ^= 1;
+                break;
+
+            case "left-side":
+                file[frame + 3] = 8 << 4;
+                break;
+
+            case "named-rate":
+                // Code 9, 44,100 Hz.
+                file[frame + 2] |= 9;
+                break;
+
+            case "escaped":
+                // Past the frame's 8-byte header, a fixed subframe of order 0, then its residual: 4-bit parameters, one
+                // partition, and the parameter that escapes it.
+                file[frame + 8] = 8 << 1;
+                file[frame + 9] = 0b00_0000_11;
+                file[frame + 10] = 0b11_000000;
                 break;
 
             default:

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Capsule.Audio;
+using Capsule.Diagnostics;
 using Capsule.Input;
 using Capsule.Localization;
 using Capsule.Persistence;
@@ -41,9 +42,6 @@ public sealed class Run
     // The casing rules of each language applied, kept so that applying one again resolves nothing.
     private Dictionary<string, TextInfo>? _casings;
 
-    // The step length the last step ran at. Before the first step the clock reads 0 whatever it is.
-    private double _stepSeconds;
-
     // The key and arguments GetText fills, and the buffer it decodes them into, both kept for the next call.
     // A call holds _keyedText out of the field while it fills it.
     private KeyedText? _keyedText;
@@ -51,6 +49,10 @@ public sealed class Run
 
     // Whether a scene has started under this run, after which its game scene can no longer start.
     internal bool SceneStarted { get; set; }
+
+    // Set while the host stops the scene a transition replaced. What that scene requests is dropped, as a second
+    // request in one step is, and never replaces the scene that opened. An exit still counts.
+    internal bool StoppingReplaced { get; set; }
 
     // Whether this run's scenes draw the engine's debug channels. On for the game's run. A host turns
     // it off on the run backing its own overlay, whose entities are not the game's.
@@ -145,7 +147,7 @@ public sealed class Run
         get
         {
             InputState input = InputState;
-            (int, InputDevice, PadFamily, int, int) sources = (LanguageVersion, input.ActiveDevice, input.PadFamily, Input.Bindings.Version, input.KeyLayoutVersion);
+            (int, InputDevice, PadFamily, int, int) sources = (LanguageVersion, input.ActiveDevice, input.PadFamily, Input.BindingVersion, input.KeyLayoutVersion);
             if (sources != _textSources)
             {
                 _textSources = sources;
@@ -160,7 +162,7 @@ public sealed class Run
 
     // The input state every step of the run advances, which a label naming a button reads between steps too.
     // Built on first use over the run's bindings. The host advances this instance.
-    internal InputState InputState => field ??= new InputState(Input.Bindings);
+    internal InputState InputState => field ??= new InputState(Input);
 
     // The table the shell was configured with, whose buttons group renames buttons. Null in a run built by
     // hand, where a button in a text takes the names of that text's own table.
@@ -279,22 +281,22 @@ public sealed class Run
     /// It reads 0 in the game scene's <c>OnStart</c> and the run's whole simulated length in its
     /// <c>OnStop</c>.
     /// </remarks>
-    public double TotalSeconds => Tick * _stepSeconds;
+    public double TotalSeconds => Tick * StepSeconds;
 
-    /// <summary>Starts a run with the default random seed.</summary>
-    public Run()
-        : this(new RandomSource())
+    /// <summary>Simulated seconds per step, the reciprocal of the step rate the run was built with, 60 by default.</summary>
+    public double StepSeconds { get; }
+
+    /// <summary>Starts a run.</summary>
+    /// <param name="random">The source kept as <see cref="Random"/>. Omit it for a new one on the default seed.</param>
+    /// <param name="stepHertz">Simulation steps per second of simulated time. Positive, 60 by default.</param>
+    public Run(RandomSource? random = null, int stepHertz = StepContext.DefaultStepHertz)
     {
-    }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stepHertz);
 
-    /// <summary>Starts a run that keeps <paramref name="random"/> as its <see cref="Random"/> for its whole lifetime.</summary>
-    public Run(RandomSource random)
-    {
-        ArgumentNullException.ThrowIfNull(random);
-
-        Random = random;
-        Audio = new AudioMixer();
-        Rumble = new Rumble();
+        StepSeconds = 1.0 / stepHertz;
+        Random = random ?? new RandomSource();
+        Audio = new AudioMixer(StepSeconds);
+        Rumble = new Rumble(StepSeconds);
         Cursor = new Cursor();
         Saves = new SaveStore();
     }
@@ -379,6 +381,10 @@ public sealed class Run
     /// Asks the host to replace the current scene with <typeparamref name="TScene"/> after the
     /// current step.
     /// </summary>
+    /// <remarks>
+    /// The first request in a step wins. A scene that is stopping because another replaced it can request nothing, and
+    /// what its hooks ask for is dropped.
+    /// </remarks>
     /// <param name="payload">State offered to the scene that opens.</param>
     public void RequestScene<TScene>(IScenePayload? payload = null)
         where TScene : Scene =>
@@ -398,8 +404,9 @@ public sealed class Run
     /// with <paramref name="payload"/>, after the current step.
     /// </summary>
     /// <remarks>
-    /// A step that opens a scene starts no prefetch, and one asked for in it starts after the next step. The prefetch constructs
-    /// the scene and runs its <c>CollectAssets</c> at the end of the step it starts after. When the scene's
+    /// A step that opens a scene drops a prefetch asked for before the scene opened. One that scene's start asks for
+    /// starts after the next step. The prefetch constructs the scene and runs its <c>CollectAssets</c> at the end of
+    /// the step it starts after. When the scene's
     /// document is first read on a worker thread, it does so at the end of the step 0.1 seconds of simulated time
     /// later, or on the step that requests the scene if that comes first. Whichever step needs the document waits
     /// for the read, and how long it takes changes no step. The browser and WASI have no worker thread to wait
@@ -569,8 +576,13 @@ public sealed class Run
     // applies from here.
     internal void BeginStep(in StepContext context)
     {
+        if (Development.IsSupported && context.StepSeconds != StepSeconds)
+        {
+            throw new InvalidOperationException(
+                $"A run built at {1.0 / StepSeconds:0.###} steps per second was stepped by {context.StepSeconds} seconds. Step it by Run.StepSeconds.");
+        }
+
         Tick = context.Tick;
-        _stepSeconds = context.StepSeconds;
         _stepped = true;
         if (_languagePending)
         {
@@ -681,8 +693,12 @@ public sealed class Run
     // it to request a registered scene in whichever form the registry composes it from.
     internal bool TryRequest(in SceneTransition transition)
     {
-        ThrowIfExitRequested();
+        if (StoppingReplaced)
+        {
+            return false;
+        }
 
+        ThrowIfExitRequested();
         if (_transition is not null)
         {
             return false;
@@ -695,9 +711,11 @@ public sealed class Run
     // A later prefetch in the same step replaces an earlier one, as the host would.
     private void Prefetch(in SceneTransition target)
     {
-        ThrowIfExitRequested();
-
-        _prefetch = target;
+        if (!StoppingReplaced)
+        {
+            ThrowIfExitRequested();
+            _prefetch = target;
+        }
     }
 
     // Takes the kept KeyedText out of the run for one call. A GetText that an argument's formatting makes

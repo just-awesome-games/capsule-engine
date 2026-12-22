@@ -219,11 +219,11 @@ internal static partial class GeneratorHarness
             }
 
             string key = path[..^Extension.Length];
-            IEnumerable<string> attributes = content is null
-                ? [$"{GeneratedAttributes.SceneDocumentName}(Key = \"{key}\")"]
-                : SceneMembers.Attributes(SceneDocument.Parse(content), key);
+            string attribute = content is null
+                ? $"{GeneratedAttributes.SceneDocumentName}(Key = \"{key}\")"
+                : SceneMembers.Attribute(SceneDocument.Parse(content), key);
             index.Scene(new Source(AssetType.Scenes, key, Extension, path));
-            members.Add($"{string.Concat(attributes.Select(static attribute => $"[{attribute}]"))} public static global::Capsule.Scenes.SceneKey Document{members.Count} => new(\"{key}\");");
+            members.Add($"[{attribute}] public static global::Capsule.Scenes.SceneKey Document{members.Count} => new(\"{key}\");");
         }
 
         return $"namespace Capsule.Generated\n{{\npublic static class Documents\n{{\n{string.Join('\n', members)}\n}}\n{GeneratedAttributes.SceneDocumentDeclaration}{index.Render()}}}\n";

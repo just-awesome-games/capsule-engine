@@ -12,7 +12,7 @@ namespace Capsule.Bench;
 // `suite [--label <text>] [--lane simulation|rendering|paced] [--uncapped]`: every workload in
 // Workloads.All, or those of one lane, each in a child process of this same binary on the engine's own
 // command line, once in each lane its [Workload] attributes name, then the sound mix in this process
-// with the headless lane, then one record under results/ beside this source.
+// with the headless lane, then one record.
 internal static class Suite
 {
     private const string ArtifactsDirectory = "artifacts/bench";
@@ -190,10 +190,15 @@ internal static class Suite
             return null;
         }
 
-        Percentiles step = Percentiles.Of(stepMs);
-        Percentiles view = Percentiles.Of(viewMs);
-
-        return new WorkloadRecord(workload, "headless", Program.Describe(lane.Surface), stepMs.Length, null, null, null, new StepTiming(step.Median, step.P95), new StepTiming(view.Median, view.P95), stepBytes, viewBytes, null, null, gen0, null);
+        return new WorkloadRecord(workload, "headless", Program.Describe(lane.Surface))
+        {
+            Steps = stepMs.Length,
+            StepMs = StepTiming.Of(stepMs),
+            ViewMs = StepTiming.Of(viewMs),
+            StepBytes = stepBytes,
+            ViewBytes = viewBytes,
+            Gen0Collections = gen0,
+        };
     }
 
     // `--scene X --frames <csv> --exit-after 6`: the host writes a row per frame. The first WarmUpFrames or the first
@@ -230,25 +235,20 @@ internal static class Suite
             sha256 = Convert.ToHexStringLower(SHA256.HashData(capture.Data));
         }
 
-        return new WorkloadRecord(
-            workload,
-            "windowed",
-            Program.Describe(lane.Surface),
-            null,
-            frames.Count,
-            Percentiles.Of(frames.ConvertAll(static frame => frame.DrawMs).ToArray()),
-            Percentiles.Of(frames.ConvertAll(static frame => frame.UpdateMs).ToArray()),
-            null,
-            BuiltViews(frames),
-            null,
-            null,
-            frames.Sum(static frame => frame.Bytes),
-            Percentiles.Of(frames.ConvertAll(static frame => frame.IntervalMs).ToArray()),
-            gen0,
-            sha256,
-            RecordedDraws(frames),
-            frames.Sum(static frame => frame.UploadBytes),
-            frames.Max(static frame => frame.TextureBytes));
+        return new WorkloadRecord(workload, "windowed", Program.Describe(lane.Surface))
+        {
+            Frames = frames.Count,
+            DrawMs = Percentiles.Of(frames.ConvertAll(static frame => frame.DrawMs).ToArray()),
+            UpdateMs = Percentiles.Of(frames.ConvertAll(static frame => frame.UpdateMs).ToArray()),
+            ViewMs = BuiltViews(frames),
+            FrameBytes = frames.Sum(static frame => frame.Bytes),
+            IntervalMs = Percentiles.Of(frames.ConvertAll(static frame => frame.IntervalMs).ToArray()),
+            Gen0Collections = gen0,
+            CaptureSha256 = sha256,
+            RecordedDrawMs = RecordedDraws(frames),
+            UploadBytes = frames.Sum(static frame => frame.UploadBytes),
+            TextureBytes = frames.Max(static frame => frame.TextureBytes),
+        };
     }
 
     // `--scene X --headless --driver Idle --frames <csv> --exit-after 6`: the host's frame loop with no window, paced to
@@ -263,36 +263,24 @@ internal static class Suite
             return null;
         }
 
-        return new WorkloadRecord(
-            workload,
-            "paced",
-            Program.Describe(lane.Surface),
-            frames.Sum(static frame => frame.Steps),
-            frames.Count,
-            null,
-            Percentiles.Of(frames.ConvertAll(static frame => frame.UpdateMs).ToArray()),
-            null,
-            BuiltViews(frames),
-            null,
-            null,
-            frames.Sum(static frame => frame.Bytes),
-            Percentiles.Of(frames.ConvertAll(static frame => frame.IntervalMs).ToArray()),
-            gen0,
-            null);
+        return new WorkloadRecord(workload, "paced", Program.Describe(lane.Surface))
+        {
+            Steps = frames.Sum(static frame => frame.Steps),
+            Frames = frames.Count,
+            UpdateMs = Percentiles.Of(frames.ConvertAll(static frame => frame.UpdateMs).ToArray()),
+            ViewMs = BuiltViews(frames),
+            FrameBytes = frames.Sum(static frame => frame.Bytes),
+            IntervalMs = Percentiles.Of(frames.ConvertAll(static frame => frame.IntervalMs).ToArray()),
+            Gen0Collections = gen0,
+        };
     }
 
     // The build times of the frames that ran a step, the only frames that build a view. Null when none did.
     private static StepTiming? BuiltViews(List<FrameRow> frames)
     {
         double[] built = [.. frames.Where(static frame => frame.Steps > 0).Select(static frame => frame.ViewMs)];
-        if (built.Length == 0)
-        {
-            return null;
-        }
 
-        Percentiles view = Percentiles.Of(built);
-
-        return new StepTiming(view.Median, view.P95);
+        return built.Length == 0 ? null : StepTiming.Of(built);
     }
 
     // The draw times of the frames that ran a step, whose draw records the build that step made. The frames that

@@ -272,6 +272,25 @@ public sealed class AnimatorTests
         Assert.False(sprite.IsDriven);
     }
 
+    [Fact]
+    public void ADetachedAnimator_KeepsNothingOfTheClipItPlayed()
+    {
+        AnimationLibrary library = Library([Clip("Only", 5, loop: false, [], (5, "end"))]);
+        Rig rig = new();
+        Animator animator = rig.Add(new Animator(library));
+        animator.Play(library.Clips[0], atTick: 5);
+
+        rig.Remove(animator);
+        Assert.Equal((null, 0, false), (animator.Clip, animator.Tick, animator.IsFinished));
+
+        Rig other = new();
+        other.Add(animator);
+        using SimulationHost run = SceneFixtures.Simulate(other);
+        run.Step();
+
+        Assert.False(animator.Reached("end"));
+    }
+
     // Every frame a driven sprite clip enters reports, at speed one and where a sped step leaves one sprite key for the
     // next. A sprite key the timeline reaches takes the sprite back from a game's play, the same value again included.
     [Fact]

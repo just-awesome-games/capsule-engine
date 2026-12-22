@@ -4,23 +4,45 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Capsule.Tests.Packaging;
 
-// How the repo lays out its code: member order in every type, and the size of a test file.
+// How the repo lays out its code: using order, member order in every type, and the size of a test file.
 public sealed class LayoutTests
 {
+    // Every C# file the repo authors, by its path from the root, parsed once.
+    private static readonly Lazy<(string Path, CompilationUnitSyntax Unit)[]> Sources = new(static () =>
+    {
+        string root = ProseTests.RepositoryRoot();
+
+        return
+        [
+            .. new[] { "src", "samples", "tests" }.SelectMany(folder => ProseTests.Files(Path.Combine(root, folder)))
+                .Where(static path => path.EndsWith(".cs", StringComparison.Ordinal))
+                .Select(path => (Path.GetRelativePath(root, path), CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetCompilationUnitRoot())),
+        ];
+    });
+
+    // dotnet format sorts using directives too, but only from a loaded solution, which costs a commit over
+    // twenty seconds.
+    [Fact]
+    public void NoUsingDirective_StandsOutOfOrder()
+    {
+        List<string> broken = [];
+        foreach ((string path, CompilationUnitSyntax unit) in Sources.Value)
+        {
+            if (!unit.Usings.SequenceEqual(unit.Usings.OrderBy(UsingGroup).ThenBy(static directive => (directive.Alias?.Name ?? directive.NamespaceOrType).ToString(), StringComparer.OrdinalIgnoreCase)))
+            {
+                broken.Add(path);
+            }
+        }
+
+        Assert.True(broken.Count == 0, $"Using directives stand in the order dotnet format sorts them into: System namespaces, other namespaces, static usings, then aliases, each by name. Run dotnet format on each of these:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
+    }
+
     [Fact]
     public void NoType_DeclaresStateAfterAConstructor()
     {
-        string root = ProseTests.RepositoryRoot();
         List<string> broken = [];
-
-        foreach (string path in new[] { "src", "samples", "tests" }.SelectMany(folder => ProseTests.Files(Path.Combine(root, folder))))
+        foreach ((string path, CompilationUnitSyntax unit) in Sources.Value)
         {
-            if (!path.EndsWith(".cs", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            CompilationUnitSyntax unit = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetCompilationUnitRoot();
             foreach (TypeDeclarationSyntax type in unit.DescendantNodes().OfType<TypeDeclarationSyntax>())
             {
                 bool constructed = false;
@@ -30,7 +52,7 @@ public sealed class LayoutTests
                     if (constructed && IsState(member))
                     {
                         int line = member.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                        broken.Add($"{Path.GetRelativePath(root, path)}:{line}");
+                        broken.Add($"{path}:{line}");
                     }
                 }
             }
@@ -53,6 +75,11 @@ public sealed class LayoutTests
 
         Assert.True(broken.Count == 0, $"A test file stays under 400 lines. Split each of these by subject:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
     }
+
+    private static int UsingGroup(UsingDirectiveSyntax directive) =>
+        directive.Alias is not null ? 3
+        : !directive.StaticKeyword.IsKind(SyntaxKind.None) ? 2
+        : directive.NamespaceOrType.ToString().Split('.')[0] == "System" ? 0 : 1;
 
     // A field, an event field, an auto-property, or a property whose accessors use its backing field.
     private static bool IsState(MemberDeclarationSyntax member) => member switch

@@ -64,10 +64,14 @@ public sealed class InputButtonTests
         yield return [(InputButton)StickDirection.LeftStickUp];
     }
 
-    [Fact]
-    public void Parse_RejectsANumericEnumString()
+    [Theory]
+    [InlineData("Key.999")]
+    [InlineData("Key.5")]
+    [InlineData("Key. A")]
+    [InlineData("Key.A,B")]
+    public void Parse_RejectsWhatIsNoButtonsName(string text)
     {
-        Assert.False(InputButton.TryParse("Key.999", out _));
-        Assert.Throws<FormatException>(() => InputButton.Parse("Key.999"));
+        Assert.False(InputButton.TryParse(text, out _));
+        Assert.Throws<FormatException>(() => InputButton.Parse(text));
     }
 }

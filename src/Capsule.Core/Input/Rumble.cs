@@ -27,13 +27,14 @@ public sealed class Rumble
 
     private long _tick;
 
-    private double _stepSeconds = 1.0 / StepContext.DefaultStepHertz;
+    private readonly double _stepSeconds;
 
     private float _volume = 1f;
 
     // An idle mixer: volume 1, nothing playing.
-    internal Rumble()
+    internal Rumble(double stepSeconds = 1.0 / StepContext.DefaultStepHertz)
     {
+        _stepSeconds = stepSeconds;
         Span<Slot> slots = _slots;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -193,11 +194,6 @@ public sealed class Rumble
     {
         _tick = context.Tick;
 
-        if (context.StepSeconds > 0.0 && context.StepSeconds != _stepSeconds)
-        {
-            ChangeStepLength(context.StepSeconds);
-        }
-
         Span<Slot> slots = _slots;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -206,23 +202,6 @@ public sealed class Rumble
                 Free(ref slots[i]);
             }
         }
-    }
-
-    // A live pulse measured its elapsed time at the step length in force when it started. Bank that
-    // time at the old length and count on from here at the new one. The pulse still lasts its seconds.
-    private void ChangeStepLength(double stepSeconds)
-    {
-        Span<Slot> slots = _slots;
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (slots[i].Live)
-            {
-                slots[i].ElapsedAtClock = ElapsedSeconds(in slots[i]);
-                slots[i].Clock = _tick;
-            }
-        }
-
-        _stepSeconds = stepSeconds;
     }
 
     private RumbleHandle Start(float low, float high, float leftTrigger, float rightTrigger, float seconds, RumbleFade fade, bool held)
@@ -238,8 +217,7 @@ public sealed class Rumble
         slot.RightTrigger = rightTrigger;
         slot.Seconds = seconds;
         slot.Fade = fade;
-        slot.Clock = _tick;
-        slot.ElapsedAtClock = 0.0;
+        slot.StartTick = _tick;
 
         return RumbleHandle.Of(index, slot.Generation);
     }
@@ -317,7 +295,7 @@ public sealed class Rumble
         return slot.Live && slot.Generation == handle.Generation && !Expired(in slot);
     }
 
-    private double ElapsedSeconds(in Slot slot) => slot.ElapsedAtClock + ((_tick - slot.Clock) * _stepSeconds);
+    private double ElapsedSeconds(in Slot slot) => (_tick - slot.StartTick) * _stepSeconds;
 
     private bool Expired(in Slot slot) =>
         !slot.Held && ElapsedSeconds(in slot) >= slot.Seconds * (1.0 - DurationTolerance);
@@ -374,10 +352,6 @@ public sealed class Rumble
 
         internal int Generation;
 
-        // The tick ElapsedAtClock was last measured at.
-        internal long Clock;
-
-        // Seconds elapsed at Clock, kept unrounded so a step-length change neither adds nor loses time.
-        internal double ElapsedAtClock;
+        internal long StartTick;
     }
 }

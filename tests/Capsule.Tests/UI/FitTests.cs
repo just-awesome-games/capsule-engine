@@ -6,6 +6,7 @@ using Capsule.Tests.Localization;
 using Capsule.Tests.Rendering;
 using Capsule.Tests.Scenes;
 using Capsule.UI;
+using static Capsule.Tests.UI.FocusFixtures;
 
 namespace Capsule.Tests.UI;
 
@@ -13,8 +14,6 @@ namespace Capsule.Tests.UI;
 // next read after any change, with no step and no call from the game in between.
 public sealed class FitTests
 {
-    private static readonly Vector2 Canvas = new(100f, 50f);
-
     private static readonly InputAction Act = new("fit-test");
 
     [Fact]
@@ -27,7 +26,7 @@ public sealed class FitTests
         Label label = new(FontFixtures.Font(), "AB");
         caption.Add(label);
 
-        using SimulationHost run = Run(box);
+        using SimulationHost run = Hosted(box);
 
         Assert.Equal(new Vector2(FontFixtures.WordWidth + 2f, FontFixtures.LineHeight + 2f), frame.Bounds.Size);
 
@@ -84,7 +83,7 @@ public sealed class FitTests
         ScreenEntity strip = new(Anchor.TopLeft, new Vector2(40f, 30f)) { Size = new Vector2(12f, 0f) };
         strip.Add(new Label(FontFixtures.Font(), "AB AB") { Wrap = TextWrap.Word, Size = new Vector2(-1f, 0f) });
 
-        using SimulationHost run = Run(panel, page, strip);
+        using SimulationHost run = Hosted(panel, page, strip);
 
         Assert.Equal(new Vector2(FontFixtures.WordWidth + 2f, FontFixtures.LineHeight + 2f), frame.Bounds.Size);
         Assert.Equal(new Vector2(12f, 2f * FontFixtures.LineHeight), sheet.Bounds.Size);
@@ -107,7 +106,7 @@ public sealed class FitTests
         SpriteRenderer sprite = new(SceneFixtures.Frame(8, 6));
         new ScreenEntity(Anchor.TopLeft, Vector2.Zero) { Parent = row }.Add(sprite);
 
-        using SimulationHost run = Run(fills, row);
+        using SimulationHost run = Hosted(fills, row);
 
         Assert.Equal(Vector2.Zero, fills.Extent);
         Assert.Equal(new Vector2(8f, 6f), row.Extent);
@@ -173,7 +172,7 @@ public sealed class FitTests
         BoxContainer column = new(Axis.Vertical, Anchor.TopWide, Vector2.Zero) { Parent = list };
         ScreenEntity row = new(Anchor.TopLeft, Vector2.Zero) { Parent = column, Size = new Vector2(30f, 15f) };
 
-        using SimulationHost run = Run(outer);
+        using SimulationHost run = Hosted(outer);
 
         Assert.Equal((new Vector2(30f, 15f), Vector2.Zero), (frame.Bounds.Size, list.MaxContentOffset));
 
@@ -199,7 +198,7 @@ public sealed class FitTests
     public void AWriteAfterARead_ReadsAsATreeBuiltWithIt(Write write)
     {
         Scrolled read = new();
-        using SimulationHost run = Run(read.Frame);
+        using SimulationHost run = Hosted(read.Frame);
         (Rect, Rect, Rect, Rect, Rect, Vector2) before = read.Placements;
 
         read.Apply(write);
@@ -207,13 +206,11 @@ public sealed class FitTests
         // A row taken out of the read tree stays in its scene as a root.
         Scrolled built = new();
         built.Apply(write);
-        using SimulationHost other = write == Write.ChildRemoved ? Run(built.Frame, built.Rows[3]) : Run(built.Frame);
+        using SimulationHost other = write == Write.ChildRemoved ? Hosted(built.Frame, built.Rows[3]) : Hosted(built.Frame);
 
         Assert.NotEqual(before, built.Placements);
         Assert.Equal(built.Placements, read.Placements);
     }
-
-    private static SimulationHost Run(params ReadOnlySpan<Entity> roots) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, roots);
 
     public enum Write
     {

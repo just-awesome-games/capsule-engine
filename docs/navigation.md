@@ -34,9 +34,11 @@ A scene document writes a path as its points. An `[Authorable] Path2D` member re
 
 A `PathFollower2D` moves its entity along a path at `Speed` of the path's distance a second. The path and the speed are in
 the space of the entity's `Position`, its parent's, and the points are relative to where the entity stands
-as the follower starts. `Loop` says what happens at the end: `LoopMode.Once`
-holds there and reads `IsFinished`, `Repeat` starts over, and `PingPong` runs back. `Repeat` on a path
-that is not closed jumps from the last point to the first.
+as the follower starts. An entity that leaves its scene and returns starts the path again from where it then
+stands.
+
+`Loop` says what happens at the end: `LoopMode.Once` holds there and reads `IsFinished`, `Repeat` starts
+over, and `PingPong` runs back. `Repeat` on a path that is not closed jumps from the last point to the first.
 
 ```csharp
 Add(new PathFollower2D(track) { Speed = 48f, Loop = track.Closed ? LoopMode.Repeat : LoopMode.PingPong });

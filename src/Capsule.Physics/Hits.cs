@@ -5,7 +5,10 @@ namespace Capsule.Physics;
 /// <summary>Where a ray first met something.</summary>
 /// <param name="Target">What it met.</param>
 /// <param name="Point">The world-space point of first contact.</param>
-/// <param name="Normal">The unit surface normal at that point, pointing back along the ray.</param>
+/// <param name="Normal">
+/// The unit surface normal at that point, pointing back along the ray. For a ray that started inside what
+/// it met, the outward normal of the nearest side, taken from the bounds of a round or polygon collider.
+/// </param>
 /// <param name="Distance">World units from the ray's origin to <paramref name="Point"/>.</param>
 public readonly record struct RayHit2D(CollisionTarget Target, Vector2 Point, Vector2 Normal, float Distance);
 

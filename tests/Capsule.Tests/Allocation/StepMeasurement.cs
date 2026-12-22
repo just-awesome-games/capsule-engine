@@ -73,7 +73,7 @@ internal static class StepMeasurement
         int warmupSteps = WarmupSteps,
         int measuredSteps = MeasuredSteps)
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         StepSample[] samples = new StepSample[measuredSteps];
 
         for (int step = 0; step < warmupSteps + measuredSteps; step++)

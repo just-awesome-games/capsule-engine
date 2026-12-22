@@ -3,6 +3,7 @@ using System.Numerics;
 using Capsule.Diagnostics;
 using Capsule.Input;
 using Capsule.Rendering;
+using Capsule.Runtime.Audio;
 using Capsule.Runtime.DevTools.Recordings;
 using Capsule.Runtime.Rendering;
 using Capsule.Runtime.Scenes;
@@ -24,7 +25,7 @@ internal sealed partial class DebugOverlay : IDisposable
     // A click this close to the last pick's, in window pixels, is on the same spot.
     internal const float SameSpotPixels = 3f;
 
-    // Slowest first. 4x is the top because the default frame budget is eight steps.
+    // Slowest first.
     internal static readonly (double Scale, string Label)[] TimeScales =
         [(0.25, "0.25x"), (0.5, "0.5x"), (1, "1x"), (2, "2x"), (4, "4x")];
 
@@ -323,8 +324,8 @@ internal sealed partial class DebugOverlay : IDisposable
         return game;
     }
 
-    // Runs after the game's scheduler.
-    internal void Update(FrameRenderer? renderer = null)
+    // Runs after the game's scheduler. renderer is null under a test, which draws nothing.
+    internal void Update(FrameRenderer? renderer)
     {
         _draws.Settle();
 
@@ -493,6 +494,24 @@ internal sealed partial class DebugOverlay : IDisposable
         SetStatus(status);
     }
 
+    // Suspends the sound with the hold, which is a standstill the ear should hear as one. The frame pane counts
+    // the mix's gaps.
+    internal void AttachSound(SoundDevice sound)
+    {
+        Scene.Pane.Sound = sound;
+        HoldChanged = held =>
+        {
+            if (held)
+            {
+                sound.Player.Suspend();
+            }
+            else
+            {
+                sound.Player.Resume();
+            }
+        };
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -564,18 +583,25 @@ internal sealed partial class DebugOverlay : IDisposable
         {
             StepGame(before);
         }
-        catch (Exception failure) when (_scenes.TransitionFailed)
+        catch (Exception failure) when (ReferenceEquals(failure, _scenes.TransitionFailure))
         {
             Report(action, failure);
         }
     }
 
-    // before is a host act that runs inside the step, ahead of the scene's own work.
+    // before is a host act that runs inside the step, ahead of the scene's own work. The scene has stepped even
+    // when the scene it moved to failed.
     private void StepGame(Action? before)
     {
-        _exited = _scheduler.StepOnce(in _gameInput, _scenes, before);
-        _draws.Settle();
-        _pageStale = true;
+        try
+        {
+            _exited = _scheduler.StepOnce(in _gameInput, _scenes, before);
+        }
+        finally
+        {
+            _draws.Settle();
+            _pageStale = true;
+        }
     }
 
     private void Report(string action, Exception failure)

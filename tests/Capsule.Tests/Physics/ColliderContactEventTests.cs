@@ -41,6 +41,29 @@ public sealed class ColliderContactEventTests
         Assert.Equal(["+solid(0,2)", "-solid(0,2)"], log);
     }
 
+    // Both layers are detected and the pair never parts. Leaving for a layer nothing detects only exits.
+    [Fact]
+    public void ATouchedColliderThatChangesLayer_ExitsUnderTheOldOneAndEntersUnderTheNew()
+    {
+        Scene scene = new();
+        Prober sensor = new(Vector2.Zero, "ice", "water") { Collider = { ReportsContacts = true } };
+        Slab touched = new(new Vector2(4f, 0f), "ice");
+        List<string> log = [];
+        sensor.Collider.ContactEntered += contact => log.Add($"+{contact.LayerName}");
+        sensor.Collider.ContactExited += contact => log.Add($"-{contact.LayerName}");
+        scene.Add(sensor);
+        scene.Add(touched);
+        using SimulationHost run = new(scene);
+
+        foreach (string layer in (string[])["ice", "water", "steam"])
+        {
+            touched.Collider.Layer = layer;
+            run.Step();
+        }
+
+        Assert.Equal(["+ice", "-ice", "+water", "-water"], log);
+    }
+
     [Fact]
     public void ContactEvents_SettleBeforeEveryLateStepRuns()
     {

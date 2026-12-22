@@ -199,6 +199,20 @@ public sealed class ParticleEmitterTests
         Assert.Equal(10, emitter.Alive);
     }
 
+    // The prewarm runs for longer than the burst lives, and ages only what it spawned itself.
+    [Fact]
+    public void ABurstAskedForBeforeAPrewarmedFirstStep_IsOnTheFirstFrame()
+    {
+        (_, ParticleEmitter emitter, SimulationHost host) = Build(capacity: 8);
+        emitter.Lifetime = new FloatRange(0.5f, 0.5f);
+        emitter.PrewarmSeconds = 1f;
+        emitter.Emit(5);
+
+        host.Step();
+
+        Assert.Equal(5, emitter.Alive);
+    }
+
     [Fact]
     public void TheEmitter_DrawsNothingFromRunRandom()
     {

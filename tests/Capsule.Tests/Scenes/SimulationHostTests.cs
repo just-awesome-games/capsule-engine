@@ -26,39 +26,19 @@ public sealed class SimulationHostTests
         Assert.Equal(6, run.Tick);
     }
 
-    // The rate a caller builds a run with is the one a distance is measured against. It has to
-    // be both readable and what the scene is actually stepped at.
+    // The rate a caller builds a run with is what the host steps its scene at.
     [Fact]
-    public void TheStepLengthTheRunWasBuiltWith_IsWhatItReportsAndWhatTheSceneSees()
+    public void AHost_StepsItsSceneAtTheRunsRate()
     {
         List<float> deltas = [];
         void Hook(Scene scene, in StepContext context) => deltas.Add(context.DeltaSeconds);
 
-        using SimulationHost run = new(new SceneFixtures.HookScene(step: Hook), stepHertz: 120);
+        using SimulationHost run = new(new SceneFixtures.HookScene(step: Hook), new Run(stepHertz: 120));
 
         run.Step(2);
 
-        Assert.Equal(1.0 / 120.0, run.StepSeconds);
+        Assert.Equal(1.0 / 120.0, run.Run.StepSeconds);
         Assert.Equal([1f / 120f, 1f / 120f], deltas);
-    }
-
-    // Constructing the run starts the scene. A rate rejected afterwards would strand it started
-    // with no run holding it to stop, and every retry over it would be refused.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void ARejectedStepRate_LeavesTheSceneUnstarted_AndStillWorthARun(int stepHertz)
-    {
-        SceneFixtures.HookScene scene = new();
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SimulationHost(scene, stepHertz: stepHertz));
-        Assert.Equal(0, scene.Starts);
-
-        using SimulationHost run = new(scene);
-        run.Step();
-
-        Assert.Equal(1, scene.Starts);
-        Assert.Equal(1, run.Tick);
     }
 
     // The whole point of one input for the run: an edge is the difference between two steps, and a

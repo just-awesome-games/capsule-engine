@@ -60,10 +60,8 @@ internal static class ButtonNames
 
     // A key with a character is named for what a US layout prints on it. The character the player's own
     // layout prints wins over this name.
-    private static string KeyName(Key key) => key switch
+    private static string KeyName(Key key) => KeyCharacters.Us[(int)key] ?? key switch
     {
-        >= Key.A and <= Key.Z => key.ToString(),
-        >= Key.Digit0 and <= Key.Digit9 => ((char)('0' + (key - Key.Digit0))).ToString(),
         Key.Left => "Left Arrow",
         Key.Right => "Right Arrow",
         Key.Up => "Up Arrow",
@@ -80,17 +78,6 @@ internal static class ButtonNames
         Key.LeftAlt => "Left Alt",
         Key.RightAlt => "Right Alt",
         >= Key.F1 and <= Key.F12 => key.ToString(),
-        Key.Grave => "`",
-        Key.Minus => "-",
-        Key.Equals => "=",
-        Key.LeftBracket => "[",
-        Key.RightBracket => "]",
-        Key.Backslash => "\\",
-        Key.Semicolon => ";",
-        Key.Apostrophe => "'",
-        Key.Comma => ",",
-        Key.Period => ".",
-        Key.Slash => "/",
         Key.Insert => "Insert",
         Key.Delete => "Delete",
         Key.Home => "Home",

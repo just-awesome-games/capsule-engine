@@ -94,12 +94,12 @@ public sealed class CommandLineParseTests
     [Fact]
     public void AShippingBuild_KeepsThePlayersFlags()
     {
-        CommandLine parsed = CommandLine.Parse(["--saves", "portable", "--gpu-driver", "vulkan", "--low-latency", "--help"], "Game", development: false);
+        CommandLine parsed = CommandLine.Parse(["--saves", "portable", "--gpu-driver", "vulkan", "--low-latency"], "Game", development: false);
 
         Assert.Equal("portable", parsed.SavesPath);
         Assert.Equal("vulkan", parsed.GpuDriver);
         Assert.True(parsed.LowLatency);
-        Assert.True(parsed.HelpRequested);
+        Assert.True(Assert.Throws<CommandLineException>(() => CommandLine.Parse(["--help"], "Game", development: false)).HelpRequested);
 
         string usage = CommandLine.UsageFor("Game", development: false);
         Assert.Contains("--saves <dir>", usage, StringComparison.Ordinal);

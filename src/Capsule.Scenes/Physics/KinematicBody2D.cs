@@ -115,8 +115,8 @@ public sealed partial class KinematicBody2D : Component
     public bool RestsOnCenter { get; set; }
 
     private readonly Collider2D _collider;
-    private CollisionMask _blockedBy = CollisionMask.Empty;
-    private CollisionMask _movedBy = CollisionMask.Empty;
+    private CollisionMask _blockedBy = CollisionMask.None;
+    private CollisionMask _movedBy = CollisionMask.None;
 
     private Scene? _scene;
 
@@ -189,10 +189,10 @@ public sealed partial class KinematicBody2D : Component
     /// get out of the way.
     /// </summary>
     /// <remarks>
-    /// The contact describes the pusher's surface, and <c>Normal * Depth</c> leads out of it. The
-    /// pusher is never stopped, and the body stays where the shove left it. The event is raised on every
-    /// move that pins the body. A handler may call <see cref="Move(Vector2)"/> and
-    /// <see cref="TestMove(Vector2)"/>.
+    /// The contact describes the pusher's surface, and <c>Normal * Depth</c> leads out of it. The crush
+    /// never stops the pusher, which has already moved, and the body stays where the shove left it. The event
+    /// is raised on every move that pins the body. A handler may move this body or any other, and may disable
+    /// or remove any collider, the pusher's included.
     /// </remarks>
     public event Action<ColliderContact2D>? Crushed;
 
@@ -377,7 +377,7 @@ public sealed partial class KinematicBody2D : Component
     {
         get
         {
-            if (!Rides || _scene is not { StepSeconds: > 0f } scene)
+            if (!Rides || _scene is not { RunOrNull: { } run } scene)
             {
                 return Vector2.Zero;
             }
@@ -388,7 +388,7 @@ public sealed partial class KinematicBody2D : Component
                 : finished == unchecked(_carriedStep - 1) ? _priorMotion
                 : Vector2.Zero;
 
-            return motion / scene.StepSeconds;
+            return motion / (float)run.StepSeconds;
         }
     }
 
@@ -425,7 +425,8 @@ public sealed partial class KinematicBody2D : Component
     /// that moves the body also blocks it. The body rides the first such floor its last
     /// <see cref="Move(Vector2)"/> stopped on, and is carried exactly whether that floor steps before
     /// or after it. A wall or ceiling stops a carry or a shove. A collider moving into several bodies
-    /// shoves them one at a time, in the slot order of their colliders.
+    /// shoves them one at a time, in the slot order of their colliders. A body that a
+    /// <see cref="Crushed"/> handler adds to the path during the move is not shoved by it.
     /// <para>
     /// A floor with a <see cref="Collider2D.SurfaceVelocity"/> or <see cref="TileType.SurfaceVelocity"/>
     /// carries the body by that velocity on every step, whether or not the body moves itself. The carry runs
@@ -466,10 +467,10 @@ public sealed partial class KinematicBody2D : Component
     /// </remarks>
     public MoveResult2D Move(Vector2 translation)
     {
-        MoveResult2D result = MoveWith(translation, Filter);
-        if (!_hasMoved)
+        MoveResult2D result = MoveWith(translation, null);
+        if (!_hasMoved && Entity is { } entity)
         {
-            WarnIfBlockedByNothing();
+            WarnIfBlockedByNothing(entity);
         }
 
         return result;
@@ -490,9 +491,15 @@ public sealed partial class KinematicBody2D : Component
     /// <see cref="BlockedBy"/> and <see cref="MovedBy"/>, for this call only.
     /// </summary>
     /// <remarks>
-    /// <see cref="CollisionFilter.None"/> stops on nothing.
+    /// <see cref="CollisionMask.None"/> stops on nothing.
     /// </remarks>
-    public MoveResult2D Move(Vector2 translation, CollisionFilter blocking) => MoveWith(translation, blocking);
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
+    public MoveResult2D Move(Vector2 translation, CollisionMask blocking)
+    {
+        ArgumentNullException.ThrowIfNull(blocking);
+
+        return MoveWith(translation, blocking);
+    }
 
     /// <summary>
     /// Reports whether <see cref="Move(Vector2)"/> of <paramref name="translation"/> would be
@@ -501,9 +508,8 @@ public sealed partial class KinematicBody2D : Component
     /// </summary>
     /// <remarks>
     /// Nothing moves, and <see cref="IsOnFloor"/>, <see cref="MoveContacts"/> and their peers keep what
-    /// the last move set. The test slides as a <see cref="BodyMode.Floating"/> move does, and the
-    /// translation is blocked when any part of it is stopped short. A surface reached exactly at the end
-    /// of the translation does not count as a block.
+    /// the last move set. The translation is blocked when any part of it is stopped short. A surface reached
+    /// exactly at the end of the translation does not count as a block.
     /// </remarks>
     public bool TestMove(Vector2 translation) => TestMove(translation, Vector2.Zero);
 
@@ -512,7 +518,7 @@ public sealed partial class KinematicBody2D : Component
     /// <paramref name="from"/> away from its current place. All other rules of
     /// <see cref="TestMove(Vector2)"/> apply, and nothing moves to the offset.
     /// </summary>
-    public bool TestMove(Vector2 translation, Vector2 from) => Test(translation, from, default, out _).Blocked;
+    public bool TestMove(Vector2 translation, Vector2 from) => TestMove(translation, from, out _);
 
     /// <summary>
     /// Reports whether <see cref="Move(Vector2)"/> of <paramref name="translation"/> would be stopped short,
@@ -533,32 +539,31 @@ public sealed partial class KinematicBody2D : Component
     /// </summary>
     public bool TestMove(Vector2 translation, Vector2 from, out ColliderContact2D contact)
     {
-        MoveResult2D result = Test(translation, from, _found, out CollisionWorld2D world);
+        CollisionWorld2D world = RequireSweepable(out Entity entity);
+        Guard.Finite(translation, nameof(translation));
+        Guard.Finite(from, nameof(from));
+        Vector2 at = Swept(entity) + from;
+        Guard.Finite(at + translation, nameof(translation));
 
-        // A blocked move's first pass is the one cut short, and its nearest surface comes first.
-        contact = result.Blocked ? ColliderContact2D.Of(world, _found[0]) : default;
-        return result.Blocked;
+        bool blocked = world.FirstStop(world.ShapeOf(_collider.Handle), at, translation, Filter, _collider.Handle, out Contact2D stop);
+        contact = blocked ? ColliderContact2D.Of(world, stop) : default;
+
+        return blocked;
     }
 
-    // Sweeps the body's own collider from from away, writing what it reaches into contacts, which may be empty.
-    private MoveResult2D Test(Vector2 translation, Vector2 from, Span<Contact2D> contacts, out CollisionWorld2D world)
-    {
-        world = RequireSweepable(out Entity entity);
-
-        return world.Move(world.ShapeOf(_collider.Handle), Swept(entity) + from, translation, Filter, contacts, _collider.Handle);
-    }
-
-    private MoveResult2D MoveWith(Vector2 translation, CollisionFilter blocking)
+    // The move blocked by `blocking`, or by the body's own layers when it is null.
+    private MoveResult2D MoveWith(Vector2 translation, CollisionMask? blocking)
     {
         CollisionWorld2D world = RequireSweepable(out Entity entity);
         Guard.Finite(translation, nameof(translation));
         Guard.Finite(entity.WorldPosition + translation, nameof(translation));
+        CollisionFilter filter = blocking is null ? Filter : world.Resolve(blocking);
 
         bool through = _dropThrough;
         _dropThrough = false;
         _carriedWhole = false;
 
-        MoveResult2D result = Travel(world, entity, translation, blocking, through, out Vector2 centerNormal);
+        MoveResult2D result = Travel(world, entity, translation, filter, through, out Vector2 centerNormal);
         _moveContactCount = result.ContactCount;
         Collider2D.Grow(ref _moveContacts, _moveContactCount);
         for (int index = 0; index < _moveContactCount; index++)
@@ -573,11 +578,15 @@ public sealed partial class KinematicBody2D : Component
             FloorNormal = centerNormal;
         }
 
+        // The entity moves last. A collider moving with it may crush a body, and the handler may remove a
+        // collider this move met or move this body again.
+        Displace(entity, result.Translation);
+
         return result;
     }
 
-    // Sweeps the body, settles one that rests on its center, and writes the entity. The contacts are left
-    // in _found. Returns the translation the entity moved and the center's floor normal, or zero.
+    // Sweeps the body and settles one that rests on its center. The contacts are left in _found. Returns the
+    // translation the caller moves the entity by and the center's floor normal, or zero.
     private MoveResult2D Travel(CollisionWorld2D world, Entity entity, Vector2 translation, CollisionFilter blocking, bool through, out Vector2 centerNormal)
     {
         Shape2D shape = world.ShapeOf(_collider.Handle);
@@ -618,11 +627,7 @@ public sealed partial class KinematicBody2D : Component
             _scene!.Physics.NoteSink(_sink);
         }
 
-        // A world translation equals a local one here, because nothing above a body is turned or scaled.
-        Vector2 moved = result.Translation + new Vector2(0f, _sink - sunk);
-        Displace(entity, moved);
-
-        return result with { Translation = moved };
+        return result with { Translation = result.Translation + new Vector2(0f, _sink - sunk) };
     }
 
     // A retry with more room can find a step or corner that adds still more contacts. Each
@@ -720,13 +725,13 @@ public sealed partial class KinematicBody2D : Component
         // A rise goes on from the lip it stepped onto and leaves that lip behind.
         if (steppedRising)
         {
-            LeaveFloors(across);
+            Leave(SurfaceKind.Floor, across);
         }
 
         // The farthest a walk can leave a floor it followed is the distance it covers across up times the
         // steepest floor's slope, over a crest or off a step. Twice that covers a crest into a descent.
         // Neither setting covers more than `length` across.
-        if (IsOnFloor && !rising && !through && !StoppedOnFloor(sweep))
+        if (IsOnFloor && !rising && !through && SupportIndex(sweep.Written) < 0)
         {
             float reach = (2f * length * _floorTan) + CollisionTolerance.ContactSkin;
             if (!sweep.Snap(-Up * reach, _floorCos) && _stepHeight > 0f)
@@ -808,7 +813,7 @@ public sealed partial class KinematicBody2D : Component
         int from = sweep.Written - wall.Written;
         float reach = sweep.Bottom - climb - CollisionTolerance.LinearSlop;
         if (IsCeiling(wall.Normal)
-            || (wall.Written > 0 && (sweep.IsBox ? HighestPoint(from, sweep.Written) : LowestPoint(from, sweep.Written)) < reach))
+            || (wall.Written > 0 && EndPoint(from, sweep.Written, highest: sweep.IsBox) < reach))
         {
             return false;
         }
@@ -885,7 +890,9 @@ public sealed partial class KinematicBody2D : Component
         MoveSweep stopped = sweep;
         if (!sweep.Pass(new Vector2(shift, 0f)).Blocked && !sweep.Pass(rest).Blocked)
         {
-            LeaveCeilings(from + ceiling.Written);
+            // A ceiling the walk across stopped on touched the body's top where the rise began, and the
+            // rise has cleared it too.
+            Leave(SurfaceKind.Ceiling, from + ceiling.Written);
             sweep.Correction.X += shift;
             return;
         }
@@ -893,14 +900,12 @@ public sealed partial class KinematicBody2D : Component
         sweep = stopped;
     }
 
-    // Leaves every ceiling among the contacts found before `to` as one that stopped nothing. A ceiling the
-    // walk across stopped on touched the body's top where the rise began, and a rise that cleared has
-    // risen past it.
-    private void LeaveCeilings(int to)
+    // Leaves every surface of `kind` among the contacts found before `to` as one that stopped nothing.
+    private void Leave(SurfaceKind kind, int to)
     {
         for (int index = 0; index < to; index++)
         {
-            if (IsCeiling(_found[index].Normal))
+            if (KindOf(_found[index].Normal) == kind)
             {
                 _stopped[index] = false;
             }
@@ -920,53 +925,17 @@ public sealed partial class KinematicBody2D : Component
         }
     }
 
-    // Leaves every floor among the contacts found before `to` as one that stopped nothing.
-    private void LeaveFloors(int to)
+    // The Y of the highest or lowest point among the contacts found from `from` up to `to`, of which there is
+    // at least one.
+    private float EndPoint(int from, int to, bool highest)
     {
-        for (int index = 0; index < to; index++)
+        float end = _found[from].Point.Y;
+        for (int index = from + 1; index < to; index++)
         {
-            if (IsFloor(_found[index].Normal))
-            {
-                _stopped[index] = false;
-            }
-        }
-    }
-
-    // The largest Y, the lowest point, among the contacts found from `from` up to `to`.
-    private float LowestPoint(int from, int to)
-    {
-        float lowest = float.NegativeInfinity;
-        for (int index = from; index < to; index++)
-        {
-            lowest = MathF.Max(lowest, _found[index].Point.Y);
+            end = highest ? MathF.Min(end, _found[index].Point.Y) : MathF.Max(end, _found[index].Point.Y);
         }
 
-        return lowest;
-    }
-
-    // The smallest Y, the highest point, among the contacts found from `from` up to `to`.
-    private float HighestPoint(int from, int to)
-    {
-        float highest = float.PositiveInfinity;
-        for (int index = from; index < to; index++)
-        {
-            highest = MathF.Min(highest, _found[index].Point.Y);
-        }
-
-        return highest;
-    }
-
-    private bool StoppedOnFloor(in MoveSweep sweep)
-    {
-        for (int index = 0; index < sweep.Written; index++)
-        {
-            if (_stopped[index] && IsFloor(_found[index].Normal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return end;
     }
 
     /// <summary>
@@ -1032,6 +1001,7 @@ public sealed partial class KinematicBody2D : Component
         scene.Physics.CountBody(MovedByFilter, _layerIndex, 1);
     }
 
+    // A world translation equals a local one here, because nothing above a body is turned or scaled.
     private void Displace(Entity entity, Vector2 translation)
     {
         if (translation == Vector2.Zero)
@@ -1053,13 +1023,13 @@ public sealed partial class KinematicBody2D : Component
     }
 
     // Masks are often set after the body joins its scene. The first move is the earliest honest check.
-    private void WarnIfBlockedByNothing()
+    private void WarnIfBlockedByNothing(Entity entity)
     {
         _hasMoved = true;
         if (_blockedBy.Names.IsEmpty && _movedBy.Names.IsEmpty)
         {
             Log.Warning(
-                $"The KinematicBody2D on a {Entity!.GetType().Name} has an empty BlockedBy, and nothing stops it. "
+                $"The KinematicBody2D on a {entity.GetType().Name} has an empty BlockedBy, and nothing stops it. "
                 + "Set BlockedBy to the layers that should");
         }
     }

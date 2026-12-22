@@ -43,13 +43,9 @@ internal static class MixBench
         {
             PcmAudio clip = clips[slot % clips.Length];
             float pitch = 0.5f + (1.5f * slot / (AudioMixer.MaxVoices - 1));
-            commands.TryWrite(new MixCommand(MixCommandKind.Play, slot, 1, 0.1f, pitch, (slot % 5 * 0.5f) - 1f)
-            {
-                Samples = clip,
-                Loop = true,
-                LoopStart = clip.Frames / 4,
-                LoopEnd = clip.Frames,
-            });
+            double seconds = clip.Frames / (double)ClipRate;
+            AudioClip looped = new("clip", ".wav", seconds, new AudioLoopRegion(seconds / 4, seconds));
+            commands.TryWrite(new MixCommand(new AudioCommand(AudioCommandKind.Play, Voice.Of(slot, 1), looped, Gain: 0.1f, Pitch: pitch, Pan: (slot % 5 * 0.5f) - 1f, Loop: true)) { Samples = clip });
         }
 
         float[] music = new float[2 * StreamRate * 4];
@@ -59,7 +55,7 @@ internal static class MixBench
         }
 
         AudioStream stream = streamer.Play(_ => new MemorySource(music), new AudioClip("music", ".ogg", 4.0), loop: true);
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, AudioMixer.MaxVoices - 1, 1, 0.5f) { Stream = stream });
+        commands.TryWrite(new MixCommand(new AudioCommand(AudioCommandKind.Play, Voice.Of(AudioMixer.MaxVoices - 1, 1), Gain: 0.5f, Pitch: 1f)) { Stream = stream });
 
         // Blocks run back to back here, far faster than they play. Before each one, untimed, the worker
         // is woken and given the time a run's pacing would give it, which keeps the stream on the
@@ -87,9 +83,13 @@ internal static class MixBench
             Console.WriteLine($"bench: {Name} starved its stream in {mixer.Starved - starved} blocks");
         }
 
-        Percentiles timing = Percentiles.Of(blockMs);
-
-        return new WorkloadRecord(Name, "mixer", "none", MeasuredBlocks, null, null, null, new StepTiming(timing.Median, timing.P95), null, bytes, null, null, null, GC.CollectionCount(0) - gen0, null);
+        return new WorkloadRecord(Name, "mixer", "none")
+        {
+            Steps = MeasuredBlocks,
+            StepMs = StepTiming.Of(blockMs),
+            StepBytes = bytes,
+            Gen0Collections = GC.CollectionCount(0) - gen0,
+        };
     }
 
     private static double Time(float[] block, VoiceMixer mixer, AudioStreamer streamer, Func<bool> decoded)

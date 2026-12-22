@@ -135,7 +135,7 @@ internal sealed class OverlayRig : IDisposable
         // As a host does each frame: the run owns the pace the scheduler applies.
         Scheduler.TimeScale = Host.Run.TimeScale;
         Scheduler.Advance(elapsedSeconds, stripped, Host);
-        Overlay.Update();
+        Overlay.Update(renderer: null);
         _ticks += Ticks(updateMs);
         Clock.EndUpdate(Scheduler.StepsThisFrame);
 
@@ -161,8 +161,8 @@ internal sealed class OverlayRig : IDisposable
         Host.Dispose();
     }
 
-    internal static FixedStepScheduler CreateScheduler(ActionBindings? bindings = null) =>
-        new(StepSeconds, 5, new InputState(bindings ?? new ActionBindings()));
+    internal static FixedStepScheduler CreateScheduler(InputConfiguration? bindings = null) =>
+        new(StepSeconds, 5, new InputState(bindings ?? new InputConfiguration()));
 
     // A scheduler recording every step of host.
     internal static FixedStepScheduler RecordingScheduler(SceneHost host)
@@ -170,7 +170,7 @@ internal sealed class OverlayRig : IDisposable
         Recorder recorder = new(new RecordingHeader { StepSeconds = StepSeconds });
         recorder.Attach(host);
 
-        return new FixedStepScheduler(StepSeconds, 5, new InputState(new ActionBindings()), scenes: host, recorder: recorder);
+        return new FixedStepScheduler(StepSeconds, 5, new InputState(new InputConfiguration()), scenes: host, recorder: recorder);
     }
 
     // A run of one RecordingScene reading actions.
@@ -178,7 +178,7 @@ internal sealed class OverlayRig : IDisposable
     {
         RecordingScene scene = new(actions);
 
-        return new SceneHost(SceneTransition.ToScene(typeof(RecordingScene), null), (in SceneTransition _) => scene, new Run());
+        return new SceneHost(SceneTransition.ToScene(typeof(RecordingScene), null), (in SceneTransition _) => scene, new Run(stepHertz: 10));
     }
 
     private static long Ticks(double ms) => (long)Math.Round(ms * Stopwatch.Frequency / 1000.0);

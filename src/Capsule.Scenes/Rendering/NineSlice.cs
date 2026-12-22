@@ -28,24 +28,14 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
     public Sprite Sprite
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-        }
+        set => Write(ref field, value);
     } = sprite;
 
     /// <summary>Where the cuts fall inside the frame's region, in texels of that region.</summary>
     public SliceInsets Insets
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-        }
+        set => Write(ref field, value);
     } = insets;
 
     /// <summary>
@@ -59,13 +49,7 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
     public Vector2 Size
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     } = size;
 
     /// <summary>
@@ -75,12 +59,7 @@ public sealed class NineSlice(Sprite sprite, SliceInsets insets, Vector2 size) :
     public Vector2 Offset
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-        }
+        set => Write(ref field, value);
     }
 
     /// <summary>A tint multiplied into every texel of every slice. White by default, which draws the frame unchanged.</summary>

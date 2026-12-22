@@ -23,7 +23,7 @@ public sealed class OverlayRunTests
     {
         using OverlayRig rig = new(
             RecordingHost(SharedAction, LetterAction, RightAction),
-            scheduler: CreateScheduler(new ActionBindings().Bind(LetterAction, Key.Z).Bind(RightAction, Key.Right)));
+            scheduler: CreateScheduler(new InputConfiguration().Bind(LetterAction, Key.Z).Bind(RightAction, Key.Right)));
         List<RecordedStep> recorded = rig.Recording.Recorded;
 
         rig.Open();
@@ -96,6 +96,24 @@ public sealed class OverlayRunTests
         Assert.Equal(["ReadoutScene", "tick 1", ""], rig.Overlay.Scene.Readout());
     }
 
+    // The end of the failed restart's step can fail as well, as a missing clip does. No scene change failed there, and
+    // the run ends with both.
+    [Fact]
+    public void AFailedRestart_WhoseStepCannotEnd_EndsTheRun()
+    {
+        int built = 0;
+        using OverlayRig rig = new(new SceneHost(
+            SceneTransition.ToScene(typeof(HookScene), null),
+            (in SceneTransition _) => new HookScene(start: built++ == 0 ? null : static _ => throw new InvalidOperationException("no start")),
+            new Run(stepHertz: 10)));
+        rig.Scheduler.StepCompleted = static () => throw new FileNotFoundException("no clip");
+        rig.Open();
+
+        AggregateException failure = Assert.Throws<AggregateException>(() => rig.Frame(DeviceSnapshot.Of(Key.R)));
+
+        Assert.Equal(["no start", "no clip"], failure.InnerExceptions.Select(static inner => inner.Message));
+    }
+
     [Fact]
     public void RestartWhileTheRunHasAlreadyRequestedExit_ShowsTheRefusalAndKeepsTheHold()
     {
@@ -103,7 +121,7 @@ public sealed class OverlayRunTests
         using OverlayRig rig = new(new SceneHost(
             SceneTransition.ToScene(typeof(HookScene), null),
             static (in SceneTransition _) => new HookScene(start: static scene => scene.Run.RequestExit()),
-            new Run()));
+            new Run(stepHertz: 10)));
 
         rig.Open();
         rig.Frame(DeviceSnapshot.Of(Key.R));
@@ -123,7 +141,7 @@ public sealed class OverlayRunTests
             static (in SceneTransition target) => target.SceneType == typeof(HookScene)
                 ? new HookScene(start: static scene => scene.Run.RequestScene<PlainScene>())
                 : new PlainScene(),
-            new Run()));
+            new Run(stepHertz: 10)));
         Scene before = rig.Host.Scene;
 
         rig.Open();
@@ -135,7 +153,7 @@ public sealed class OverlayRunTests
         Assert.Equal(0, rig.Scheduler.Tick);
     }
 
-    // The failure is shown on one line and the run stays on its scene.
+    // The failure is shown on one line and the run stays on its scene, whose step took the tick.
     [Fact]
     public void ALoadWhoseStartFails_ShowsTheFailureKeepsTheSceneAndStillSteps()
     {
@@ -156,12 +174,12 @@ public sealed class OverlayRunTests
         Assert.Same(before, rig.Host.Scene);
         Assert.False(before.Stopped);
         Assert.True(rig.Scheduler.Held);
-        Assert.Equal(0, rig.Scheduler.Tick);
+        Assert.Equal(["ReadoutScene", "tick 1", ""], rig.Overlay.Scene.Readout());
 
         rig.Frame();
         rig.Frame(DeviceSnapshot.Of(Key.Right));
 
-        Assert.Equal(1, rig.Scheduler.Tick);
+        Assert.Equal(2, rig.Scheduler.Tick);
         Assert.Equal(2, before.Steps);
         Assert.Equal(string.Empty, rig.Overlay.Scene.Status);
     }
@@ -208,7 +226,7 @@ public sealed class OverlayRunTests
         Assert.True(rig.Scheduler.Advance(StepSeconds, rig.Overlay.Intercept(DeviceSnapshot.Empty), rig.Host));
 
         // Nothing of the overlay is read once the run is gone.
-        rig.Overlay.Update();
+        rig.Overlay.Update(renderer: null);
         Assert.True(rig.Overlay.IsOpen);
     }
 
@@ -216,7 +234,7 @@ public sealed class OverlayRunTests
     public void AStepThatExhaustsTheDriver_EndsTheRunOnTheNextHeldAdvance()
     {
         SceneHost host = CreateHost();
-        using OverlayRig rig = new(host, scheduler: new FixedStepScheduler(StepSeconds, 5, new InputState(new ActionBindings()), new InputScript().Build(), host));
+        using OverlayRig rig = new(host, scheduler: new FixedStepScheduler(StepSeconds, 5, new InputState(new InputConfiguration()), new InputScript().Build(), host));
 
         rig.Open();
         rig.Frame(DeviceSnapshot.Of(Key.Right));

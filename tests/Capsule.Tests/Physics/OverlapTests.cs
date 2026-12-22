@@ -130,7 +130,7 @@ public sealed class OverlapTests
         world.Add(Shape2D.Box(Vector2.Zero, new Vector2(16f, 16f)), Vector2.Zero, other);
 
         Span<Contact2D> contacts = stackalloc Contact2D[8];
-        int count = world.OverlapPointAll(point, CollisionFilter.Of(world.Layer(CollisionFixtures.Solid), item), contacts);
+        int count = world.OverlapPointAll(point, new CollisionMask(CollisionFixtures.Solid, world.NameOf(item)), contacts);
 
         Assert.Equal(3, count);
         Assert.Equal(grid.Handle, contacts[0].Target.Collider);

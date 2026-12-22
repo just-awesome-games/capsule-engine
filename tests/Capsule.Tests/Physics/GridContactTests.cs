@@ -162,7 +162,7 @@ public sealed class GridContactTests
     {
         CollisionWorld2D world = new();
         CollisionFixtures.Paint(world, oneWay ? ["=", "-"] : ["=#.."]);
-        CollisionFilter filter = world.CreateFilter(oneWay ? CollisionFixtures.Platform : CollisionFixtures.Climb);
+        CollisionFilter filter = world.Intern(oneWay ? CollisionFixtures.Platform : CollisionFixtures.Climb);
         Vector2 face = oneWay ? new Vector2(8f, 16f) : new Vector2(16f, 8f);
         Vector2 normal = oneWay ? new Vector2(0f, -1f) : new Vector2(1f, 0f);
         Vector2 start = face + (24f * normal);

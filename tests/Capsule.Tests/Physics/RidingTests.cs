@@ -245,77 +245,78 @@ public sealed class RidingTests
         Assert.Equal(32f, body.Position.X, CollisionFixtures.Tolerance);
     }
 
-    // A shove judges each body as it reaches it in handle order, as it then stands. The crush of the
-    // first makes the second moved by the pusher, and the same move shoves it: where it stood on another
-    // layer, where the crush also put it on the first's layer, and where the crush brought it into the path.
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void AShove_PushesABodyThatAnEarlierCrushMadeMovedByThePusher(bool ontoTheFirstsLayer, bool intoThePath)
+    // The crush of the first body spawns one in the pusher's path and stops the pusher's layer moving another
+    // that the shove has yet to reach.
+    [Fact]
+    public void AShove_MovesTheBodiesThereAsItBegan_AndPassesOneNoLongerMovedWhenReached()
     {
         Scene scene = SceneFixtures.Terrain("#....", "#....", "#....").Started();
         Slab pusher = new(new Vector2(40f, 20f), Platform, new Vector2(8f, 16f));
-        Rider pinned = new(new Vector2(16f, 24f), Platform) { Collider = { Layer = Crate } };
-        Rider later = new(new Vector2(30f, intoThePath ? -200f : 24f));
+        Rider pinned = new(new Vector2(16f, 24f), Platform);
+        Rider released = new(new Vector2(30f, 28f), Platform);
+        Rider spawned = new(new Vector2(30f, 20f), Platform);
         pinned.Mover.Crushed += _ =>
         {
-            if (ontoTheFirstsLayer)
-            {
-                later.Collider.Layer = Crate;
-            }
-
-            later.Position = new Vector2(30f, 24f);
-            later.Mover.MovedBy = new(Platform);
+            released.Mover.MovedBy = new();
+            scene.Add(spawned);
         };
         scene.Add(pusher);
         scene.Add(pinned);
-        scene.Add(later);
+        scene.Add(released);
 
         pusher.Position = new Vector2(22f, 20f);
 
-        Assert.True(later.Position.X < 30f, $"the later body stayed at {later.Position.X}");
+        Assert.Equal(30f, released.Position.X);
+        Assert.Equal(30f, spawned.Position.X);
     }
 
-    // The crush of the first body puts the pusher on another layer, which moves the second, and the same
-    // move shoves it.
-    [Fact]
-    public void AShove_PushesABodyMovedByTheLayerAnEarlierCrushPutThePusherOn()
+    // The press comes down on a crate, crushing a body on the way. The handler takes the crate or the press
+    // out of the world, or tests a move of the press, and the press's own move still ends as it swept.
+    [Theory]
+    [InlineData("crate")]
+    [InlineData("press")]
+    [InlineData("test")]
+    public void ACrushHandler_ThatDisablesAColliderOrTestsAMove_LeavesThePushersMoveWhole(string handler)
     {
-        Scene scene = SceneFixtures.Terrain("#....", "#....", "#....").Started();
-        Slab pusher = new(new Vector2(40f, 20f), Platform, new Vector2(8f, 16f));
-        Rider pinned = new(new Vector2(16f, 24f), Platform) { Collider = { Layer = Crate } };
-        Rider later = new(new Vector2(30f, 24f), "gate");
-        pinned.Mover.Crushed += _ => pusher.Collider.Layer = "gate";
-        scene.Add(pusher);
+        Scene scene = SceneFixtures.Terrain("........", "........", "########").Started();
+        Slab crate = new(new Vector2(40f, 28f), Crate, new Vector2(18f, 8f));
+        Rider press = new(new Vector2(16f, 4f), new Vector2(40f, 8f), Crate) { Collider = { Layer = Platform } };
+        press.Mover.BlockedBy = new(CollisionFixtures.Solid);
+        Rider pinned = new(new Vector2(20f, 24f), Platform);
+        pinned.Mover.BlockedBy = new(CollisionFixtures.Solid);
+        int crushes = 0;
+        pinned.Mover.Crushed += _ =>
+        {
+            crushes++;
+            switch (handler)
+            {
+                case "crate":
+                    crate.Collider.Enabled = false;
+                    break;
+                case "press":
+                    press.Collider.Enabled = false;
+                    break;
+                default:
+                    Assert.False(press.Mover.TestMove(new Vector2(40f, 0f), out _));
+                    Assert.True(press.Mover.TestMove(new Vector2(0f, 40f), new Vector2(60f, 0f), out _));
+                    break;
+            }
+        };
+        scene.Add(crate);
+        scene.Add(press);
         scene.Add(pinned);
-        scene.Add(later);
 
-        pusher.Position = new Vector2(22f, 20f);
+        press.Mover.Move(new Vector2(0f, 40f));
 
-        Assert.True(later.Position.X < 30f, $"the later body stayed at {later.Position.X}");
-    }
+        Assert.Equal(1, crushes);
+        Assert.Equal(20f, press.Position.Y, CollisionFixtures.Tolerance);
+        Assert.True(press.Mover.IsOnFloor);
+        Assert.Same(crate, Assert.Single(press.Mover.MoveContacts.ToArray()).OtherEntity);
 
-    // A collider moved off its body's entity still names that body. A pusher driving into the collider
-    // on its new entity has no body to shove and crushes nothing.
-    [Fact]
-    public void AColliderMovedToAnotherEntity_NoLongerCrushesItsFormerBody()
-    {
-        Scene scene = new();
-        Slab pusher = new(new Vector2(60f, 20f), Platform, new Vector2(8f, 16f));
-        Rider former = new(new Vector2(200f, 24f), Platform);
-        SceneFixtures.Drifter holder = new(new Vector2(50f, 24f));
-        List<ColliderContact2D> crushes = [];
-        former.Mover.Crushed += crushes.Add;
-        scene.Add(pusher);
-        scene.Add(former);
-        scene.Add(holder);
-
-        former.Remove(former.Collider);
-        holder.Add(former.Collider);
-        pusher.Position += new Vector2(-20f, 0f);
-
-        Assert.Empty(crushes);
+        // Only a press still riding the crate goes with it.
+        float landed = press.Position.X;
+        crate.Position += new Vector2(2f, 0f);
+        Assert.Equal(handler == "test" ? landed + 2f : landed, press.Position.X, CollisionFixtures.Tolerance);
     }
 
     private static readonly Vector2 Gravity = new(0f, 1f);

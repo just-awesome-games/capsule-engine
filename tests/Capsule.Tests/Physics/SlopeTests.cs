@@ -112,7 +112,7 @@ public sealed class SlopeTests
             new Vector2(24f, 12f),
             -Vector2.UnitX,
             16f,
-            world.CreateFilter(CollisionFixtures.Solid),
+            world.Intern(CollisionFixtures.Solid),
             out RayHit2D hit));
         Assert.Equal((0, 0), (hit.Target.CellX, hit.Target.CellY));
         Assert.Equal(new Vector2(1f, 0f), hit.Normal);
@@ -231,7 +231,7 @@ public sealed class SlopeTests
         body.Collider.Offset = new Vector2(-8f, -32f);
         body.Mover.Mode = BodyMode.Grounded;
         scene.Add(body);
-        CollisionFilter solid = scene.Collision.CreateFilter("solid");
+        CollisionFilter solid = scene.Collision.Intern("solid");
         float fall = 0f;
 
         for (int step = 0; step < 60; step++)

@@ -202,14 +202,18 @@ internal static class Rays2D
             return true;
         }
 
-        float discriminant = (b * b) - (a * c);
-        if (discriminant < 0f)
+        // Measured from the ray's closest approach to the center. A long ray's own squares would swamp the
+        // radius.
+        float along = -b / a;
+        Vector2 miss = toStart + (direction * along);
+        float inside = (radius * radius) - Vector2.Dot(miss, miss);
+        if (inside < 0f)
         {
             t = 0f;
             return false;
         }
 
-        t = (-b - MathF.Sqrt(discriminant)) / a;
+        t = along - MathF.Sqrt(inside / a);
 
         return t >= 0f && t <= limit;
     }

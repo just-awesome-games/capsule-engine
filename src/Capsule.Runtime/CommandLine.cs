@@ -50,8 +50,6 @@ internal sealed class CommandLine
 
     private const string CaptureUsage = "--capture needs a directory and ticks: --capture frames 100..160.";
 
-    internal bool HelpRequested { get; private set; }
-
     internal string? DriverName { get; private set; }
 
     internal string? SceneName { get; private set; }
@@ -106,10 +104,6 @@ internal sealed class CommandLine
     // Whether --force lifts the trace's and the capture's ceilings.
     internal bool Force { get; private set; }
 
-    private CommandLine()
-    {
-    }
-
     // `development` is the process's Development.IsSupported. It is a parameter to let a test read the
     // usage a shipping build prints.
     internal static string UsageFor(string gameName, bool development) =>
@@ -118,7 +112,8 @@ internal sealed class CommandLine
     internal static CommandLine Parse(string[] args, string gameName) =>
         Parse(args, gameName, Development.IsSupported);
 
-    // Throws a CommandLineException naming the first defect, which carries this game's usage block.
+    // Throws a CommandLineException naming the first defect, or one asking for the usage block under --help. Either
+    // carries this game's usage block.
     internal static CommandLine Parse(string[] args, string gameName, bool development)
     {
         CommandLine parsed = new();
@@ -136,7 +131,6 @@ internal sealed class CommandLine
             switch (flag)
             {
                 case "--help":
-                    parsed.HelpRequested = true;
                     break;
 
                 case "--driver" when development:
@@ -274,14 +268,13 @@ internal sealed class CommandLine
             throw Refuse(gameName, development, "--force lifts the ceiling of --trace or --capture, and neither was given. Drop --force.");
         }
 
-        return parsed;
+        return given.Contains("--help")
+            ? throw new CommandLineException("The command line asked for the usage block.", UsageFor(gameName, development), helpRequested: true)
+            : parsed;
     }
 
     internal static CommandLineException Refuse(string gameName, string message) =>
         Refuse(gameName, Development.IsSupported, message);
-
-    internal static CommandLineException Help(string gameName) =>
-        new("The command line asked for the usage block.", UsageFor(gameName, Development.IsSupported), helpRequested: true);
 
     private static CommandLineException Refuse(string gameName, bool development, string message) =>
         new(message, UsageFor(gameName, development), helpRequested: false);

@@ -80,7 +80,6 @@ public sealed class VorbisDecodeTests
         played.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => played.Read(new float[2]));
-        Assert.Throws<ObjectDisposedException>(() => played.Read(new short[2]));
         Assert.Throws<ObjectDisposedException>(() => played.SeekTo(0));
 
         using VorbisDecoder first = clip.Open();

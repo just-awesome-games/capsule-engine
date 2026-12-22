@@ -31,7 +31,8 @@ internal sealed partial class PluralRules
     // relations that must all hold.
     private readonly (PluralCategory Category, Relation[][] Condition)[] _rules;
 
-    private readonly Dictionary<PluralCategory, string[]> _samples;
+    /// <summary>CLDR's integer samples of each category as written, a value such as <c>5</c> or a range such as <c>0~15</c>.</summary>
+    internal IReadOnlyDictionary<PluralCategory, string[]> Samples { get; }
 
     /// <summary>The CLDR locale these rules are for.</summary>
     internal string Locale { get; }
@@ -46,7 +47,7 @@ internal sealed partial class PluralRules
     {
         Locale = locale;
         _rules = rules;
-        _samples = samples;
+        Samples = samples;
     }
 
     /// <summary>Every CLDR locale's rules, keyed by its tag.</summary>
@@ -92,31 +93,7 @@ internal sealed partial class PluralRules
 
     /// <summary>Whether some integer selects <paramref name="category"/>, as CLDR's integer samples for it show.</summary>
     internal bool Produces(PluralCategory category) =>
-        category == PluralCategory.Other || (_samples.TryGetValue(category, out string[]? samples) && samples.Length > 0);
-
-    /// <summary>
-    /// CLDR's integer samples of <paramref name="category"/>: each listed value and each value of a listed
-    /// range. A sample in compact notation, as <c>1c6</c>, carries an exponent the integer model holds at
-    /// zero, and is left out.
-    /// </summary>
-    internal IEnumerable<ulong> Samples(PluralCategory category)
-    {
-        foreach (string sample in _samples.GetValueOrDefault(category, []))
-        {
-            if (sample.Contains('c', StringComparison.Ordinal) || sample.Contains('e', StringComparison.Ordinal) || !char.IsAsciiDigit(sample[0]))
-            {
-                continue;
-            }
-
-            string[] ends = sample.Split('~');
-            ulong low = ulong.Parse(ends[0], CultureInfo.InvariantCulture);
-            ulong high = ends.Length == 2 ? ulong.Parse(ends[1], CultureInfo.InvariantCulture) : low;
-            for (ulong value = low; value <= high; value++)
-            {
-                yield return value;
-            }
-        }
-    }
+        category == PluralCategory.Other || (Samples.TryGetValue(category, out string[]? samples) && samples.Length > 0);
 
     /// <summary>
     /// Appends C# statements that return the category of a <c>ulong</c> magnitude named

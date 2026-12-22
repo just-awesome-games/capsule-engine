@@ -24,6 +24,7 @@ public sealed class RendererRecallTests
     [InlineData("polygon light", "write")]
     [InlineData("polygon", "camera")]
     [InlineData("polygon", "write")]
+    [InlineData("flat polygon", "camera")]
     [InlineData("rect", "camera")]
     [InlineData("rect", "write")]
     [InlineData("nine-slice", "camera")]
@@ -133,6 +134,9 @@ public sealed class RendererRecallTests
             "point light" => new PointLight { Radius = 6f, Offset = new Vector2(6f) },
             "polygon light" => new PolygonLight(square),
             "polygon" => new ColorPolygon(square),
+
+            // Its reach has no width, and a view it stands in still meets it.
+            "flat polygon" => new ColorPolygon([new(6f, 0f), new(6f, 6f), new(6f, 12f)]),
             "rect" => new ColorRect(new Vector2(12f)),
             "nine-slice" => new NineSlice(SceneFixtures.Frame(12, 12), new SliceInsets(2), new Vector2(12f)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),

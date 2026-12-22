@@ -1,5 +1,4 @@
 {
-  "formatVersion": 1,
   "sheet": "Sprites/dancer.sheet.json",
   "parts": [
     { "name": "Body", "ease": "inOutSine" },

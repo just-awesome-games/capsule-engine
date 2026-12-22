@@ -23,7 +23,7 @@ public sealed class TileChunkAllocationTests
         using SceneSimulation simulation = new(scene, null, null, new ViewLender { RetainsDrawState = true });
         using TileChunks chunks = new(checks: false);
         TextureSlice page = TileChunkTests.Slice(0, 0);
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         long bytes = StepMeasurement.Bytes(
             step =>

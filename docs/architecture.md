@@ -112,8 +112,8 @@ renderer's `Draw`, which only writes the view it is handed. A `Draw` that change
 or draw order throws. Reading `View` during a step or from inside a `Draw` throws too.
 
 Every thread the engine runs is the host's, and each has one shape: a step emits an intent, the host queues
-it, a worker fulfils it, and only the hand-off touches a device or the file system. A headless run runs no
-worker.
+it, a worker fulfils it, and only the hand-off touches a device or the file system. A headless run plays no
+sound and starts no audio worker. It still reads a prefetched scene's document on one.
 
 State that outlives a scene belongs to `Run`: saves (`Run.Saves`), sound (`Run.Audio`), the simulated
 clock (`Run.Tick`, `Run.TotalSeconds`), and the game scene (`EngineBuilder.WithGame`), read anywhere as

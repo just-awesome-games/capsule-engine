@@ -15,7 +15,7 @@ internal static partial class ShaderCompiler
         string directory = Path.GetDirectoryName(basePath)!;
         string source = Path.GetFileName(basePath) + ".fx";
 
-        (byte[]? module, string messages) = Dxc.Compile(tools, directory, source, Encoding.UTF8.GetBytes(composed), "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint);
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, source, Encoding.UTF8.GetBytes(composed), missing: null, "-spirv", "-T", "ps_6_0", "-E", ShaderTemplate.EntryPoint);
         diagnostics.AddRange(Diagnostics(messages));
         if (module is null)
         {

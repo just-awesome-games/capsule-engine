@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace Capsule.Physics.Internal;
 
@@ -230,6 +232,11 @@ internal sealed class DynamicTree2D
             Build(mask & LooseLayers);
         }
 
+        // Aabb2D.Overlaps over a box's four floats at once, which takes one branch where a walk cannot predict four.
+        // The box's greatest corner, then its least negated, is compared with a node's least, then its greatest negated.
+        Vector128<float> flip = Vector128.Create(0f, 0f, -0f, -0f);
+        Vector128<float> probe = Vector128.Create(box.Max.X, box.Max.Y, -box.Min.X, -box.Min.Y);
+
         for (ulong layers = mask & _rooted; layers != 0; layers &= layers - 1)
         {
             int depth = 0;
@@ -239,7 +246,7 @@ internal sealed class DynamicTree2D
             {
                 int nodeId = _stack[--depth];
                 ref Node node = ref _nodes[nodeId];
-                if (!node.Box.Overlaps(box))
+                if (!Vector128.LessThanOrEqualAll(Unsafe.As<Aabb2D, Vector128<float>>(ref node.Box) ^ flip, probe))
                 {
                     continue;
                 }
@@ -260,8 +267,8 @@ internal sealed class DynamicTree2D
     }
 
     // Walks each masked layer's tree in turn. A fraction the visitor narrows to in one tree bounds the
-    // walk of the next.
-    internal void RayCast<TVisitor>(Vector2 origin, Vector2 direction, float maxFraction, ulong mask, ref TVisitor visitor)
+    // walk of the next. `half` is half the extent of the box the ray's origin carries, zero for a line.
+    internal void RayCast<TVisitor>(Vector2 origin, Vector2 half, Vector2 direction, float maxFraction, ulong mask, ref TVisitor visitor)
         where TVisitor : struct, IRayVisitor2D, allows ref struct
     {
         if ((mask & LooseLayers) != 0)
@@ -279,7 +286,7 @@ internal sealed class DynamicTree2D
                 int nodeId = _stack[--depth];
                 ref Node node = ref _nodes[nodeId];
 
-                if (!Rays2D.RayBox(node.Box, origin, direction, maxFraction, out _, out _))
+                if (!Rays2D.RayBox(new Aabb2D(node.Box.Min - half, node.Box.Max + half), origin, direction, maxFraction, out _, out _))
                 {
                     continue;
                 }

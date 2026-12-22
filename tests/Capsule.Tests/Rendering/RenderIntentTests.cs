@@ -195,7 +195,8 @@ public sealed class RenderIntentTests
         view.Add(thickEnough);
         view.Add(new LineIntent(new Vector2(float.NaN, 0), Vector2.One, ColorRgba.White));
         view.Add(new LineIntent(new Vector2(5, 5), new Vector2(5, 5), 3f, ColorRgba.White));
-        view.Add(screen, RenderSpace.Screen);
+        view.Space = RenderSpace.Screen;
+        view.Add(screen);
 
         Assert.Equal([kept, hairline, thickEnough], view.Lines.ToArray());
         Assert.Equal([screen], view.ScreenLines.ToArray());

@@ -34,7 +34,7 @@ internal sealed class FontBaker(int[] tableCodepoints) : IAssetImporter
     internal string Stamp { get; } = Convert.ToHexStringLower(SHA256.HashData(MemoryMarshal.AsBytes(tableCodepoints.AsSpan())));
 
     /// <summary>Every character the string tables at <paramref name="paths"/> use, ascending with no repeat.</summary>
-    /// <remarks>A table that is not valid JSON adds nothing, and the strings step reports it.</remarks>
+    /// <remarks>A malformed table adds nothing past its defect, and the strings step reports it.</remarks>
     internal static int[] TableCodepoints(IEnumerable<string> paths)
     {
         SortedSet<int> codepoints = [];
@@ -42,7 +42,7 @@ internal sealed class FontBaker(int[] tableCodepoints) : IAssetImporter
         {
             try
             {
-                using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
+                using JsonDocument document = JsonDocument.Parse(StrictJson.Unmarked(File.ReadAllBytes(path)));
                 if (document.RootElement.ValueKind == JsonValueKind.Object)
                 {
                     foreach (JsonProperty property in document.RootElement.EnumerateObject())
@@ -54,7 +54,7 @@ internal sealed class FontBaker(int[] tableCodepoints) : IAssetImporter
                     }
                 }
             }
-            catch (JsonException)
+            catch (Exception ex) when (StrictJson.IsMalformed(ex))
             {
             }
         }

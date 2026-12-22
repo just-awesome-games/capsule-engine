@@ -83,7 +83,7 @@ internal static class RecordingFixtures
             Recorder = builder.NewRecorder(in opening, seed, languages: null, language: null)!;
             Host = builder.CreateHost(in opening, medium, seed, preferredLanguages: null, language: null, Recorder);
             Replay? replay = replaying is null ? null : new Replay(replaying, Host, builder.Scenes, Recorder, holdsAtEnd: true);
-            Scheduler = new FixedStepScheduler(builder.StepSeconds, 8, Host.Run.InputState, scenes: Host, recorder: Recorder, replay: replay) { Output = FirstOutput };
+            Scheduler = new FixedStepScheduler(Host.Run.StepSeconds, 8, Host.Run.InputState, scenes: Host, recorder: Recorder, replay: replay) { Output = FirstOutput };
         }
 
         internal Vector2 WalkerPosition => ((Reading)Host.Scene).Walker.Position;
@@ -103,10 +103,10 @@ internal static class RecordingFixtures
         }
 
         // The run so far as a file would hold it.
-        internal Recording Saved()
+        internal Recording Saved(bool crashed = false)
         {
             using MemoryStream file = new();
-            Recorder.Write(file, crashed: false);
+            Recorder.Write(file, crashed);
 
             return Recording.Read(file.ToArray(), "test run");
         }

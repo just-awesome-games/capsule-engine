@@ -14,6 +14,8 @@ namespace Capsule.Runtime;
 
 public sealed partial class EngineBuilder
 {
+    private const string RunAndStopFailed = "Running the game and then stopping its scenes both failed.";
+
     /// <summary>
     /// Runs <typeparamref name="TScene"/> from <paramref name="driver"/> with no window, graphics
     /// device or textures, until the driver reports it is finished or the game requests exit.
@@ -107,8 +109,8 @@ public sealed partial class EngineBuilder
     /// <exception cref="SceneDocumentFormatException">The scene document file is malformed.</exception>
     /// <exception cref="SpawnException">A placement's type key is claimed by no entity.</exception>
     /// <exception cref="CommandLineException">
-    /// <c>--headless</c> was applied and no driver was set, <c>--trace</c> or <c>--capture</c> could not
-    /// write or draw, or one of them halted the run at its ceiling.
+    /// <c>--headless</c> was applied and no driver was set, <c>--frames</c>, <c>--trace</c> or
+    /// <c>--capture</c> could not write or draw, or one of the last two halted the run at its ceiling.
     /// </exception>
     public int RunScene<TScene>(IScenePayload? payload = null)
         where TScene : Scene
@@ -124,8 +126,8 @@ public sealed partial class EngineBuilder
     /// <exception cref="SceneDocumentFormatException">The scene document file is malformed.</exception>
     /// <exception cref="SpawnException">A placement's type key is claimed by no entity.</exception>
     /// <exception cref="CommandLineException">
-    /// <c>--headless</c> was applied and no driver was set, <c>--trace</c> or <c>--capture</c> could not
-    /// write or draw, or one of them halted the run at its ceiling.
+    /// <c>--headless</c> was applied and no driver was set, <c>--frames</c>, <c>--trace</c> or
+    /// <c>--capture</c> could not write or draw, or one of the last two halted the run at its ceiling.
     /// </exception>
     public int RunScene(SceneKey scene, IScenePayload? payload = null) =>
         RunWindowed(SceneTransition.ToName(scene.Required(nameof(scene)), payload));
@@ -142,7 +144,7 @@ public sealed partial class EngineBuilder
         }
 
         SceneTransition opening = Opening(in target);
-        if (_headless)
+        if (_commandLine.Headless)
         {
             // Checked here, not by WithCommandLine. A WithInputDriver call after it supplies the driver.
             if (Driver is not { } driver)
@@ -158,7 +160,7 @@ public sealed partial class EngineBuilder
             return 0;
         }
 
-        RunRecorded(in opening, replayed: null, RunHost);
+        RunHost(in opening, replayed: null);
 
         return 0;
     }
@@ -190,12 +192,21 @@ public sealed partial class EngineBuilder
 
             // Before the host is built, which runs the game's startup. A crash inside it still saves the
             // boot state, and the shell settings are read before the game scene's start can change them.
-            recorder = NewRecorder(in opening, seed, languages, language);
+            recorder = replayed is not null || RecordsPayload(in opening) ? NewRecorder(in opening, seed, languages, language) : null;
             using SceneHost host = CreateHost(in opening, storage, seed, languages, language, recorder);
             scenes = host;
-            replay = Development.IsSupported && replayed is not null ? new Replay(replayed, host, Scenes, recorder, holdsAtEnd: true) : null;
-            run(host, recorder, replay, End);
-            End();
+            try
+            {
+                replay = Development.IsSupported && replayed is not null ? new Replay(replayed, host, Scenes, recorder, holdsAtEnd: true) : null;
+                run(host, recorder, replay, End);
+                End();
+            }
+            catch (Exception failure)
+            {
+                // Disposed here, where a stop that throws too joins the failure that ended the run and never replaces it.
+                Failure.CleanUp(failure, host.Dispose, RunAndStopFailed);
+                throw;
+            }
 
             // The window host runs this before its window closes, after which the operating system may end the
             // process, and it runs again here, where it does nothing more. The recording is saved first: its final
@@ -231,16 +242,21 @@ public sealed partial class EngineBuilder
             : target.WithPayload(payload);
     }
 
-    // Builds the window host and runs the scenes until they request exit or the window closes.
-    private void RunHost(SceneHost scenes, Recorder? recorder, Replay? replay, Action end)
+    // Runs opening, or replays replayed from it, in a window until the scenes request exit or the window closes.
+    private void RunHost(in SceneTransition opening, Recording? replayed)
     {
-        // Declared first so the host is disposed before it, with its last frame already written.
+        InstallLogging();
+
+        // Opened outside the recorded run, which would report a path --frames cannot write as a crash. Declared
+        // first so the host is disposed before it, with its last frame already written.
         using FrameDiagnostics? diagnostics = OpenFrameDiagnostics();
+        RunRecorded(in opening, replayed, (scenes, recorder, replay, end) =>
+        {
+            WindowHost window = new(this, scenes, diagnostics, end, recorder, replay);
+            using TickStamp stamp = StampTicks(() => window.SimulationTick);
 
-        WindowHost window = new(this, scenes, diagnostics, end, recorder, replay);
-        using TickStamp stamp = StampTicks(() => window.SimulationTick);
-
-        window.Run();
+            window.Run();
+        });
     }
 
     // Builds the headless host and plays driver, or replays recording over its boot state, until the input
@@ -269,20 +285,29 @@ public sealed partial class EngineBuilder
         using SceneHost scenes = !Development.IsSupported || header is null
             ? CreateHost(opening, NamedSaveStorage(), RunSeed(played: false), preferredLanguages: null, _commandLineLanguage)
             : CreateHost(opening, new RecordedSaveStorage(header.Saves), header.Seed, header.PreferredLanguages, header.LanguageOverride);
-        diagnostics?.Mark(FrameDiagnostics.Stage.HostConstructed);
-        Replay? replay = header is null ? null : new Replay(recording!, scenes, Scenes, recorder: null, holdsAtEnd: false);
-        if (replay is not null && trace is not null)
+        try
         {
-            replay.Acted = (tick, subject, act) => trace.Act(tick + 1, subject, act);
+            diagnostics?.Mark(FrameDiagnostics.Stage.HostConstructed);
+            Replay? replay = header is null ? null : new Replay(recording!, scenes, Scenes, recorder: null, holdsAtEnd: false);
+            if (replay is not null && trace is not null)
+            {
+                replay.Acted = (tick, subject, act) => trace.Act(tick + 1, subject, act);
+            }
+
+            HeadlessHost host = new(this, scenes, driver, replay, diagnostics, watch, trace, capture);
+            using TickStamp stamp = StampTicks(() => host.SimulationTick);
+
+            HeadlessRunResult result = host.Run();
+            scenes.End();
+
+            return Finished(result, trace, capture);
         }
-
-        HeadlessHost host = new(this, scenes, driver, replay, diagnostics, watch, trace, capture);
-        using TickStamp stamp = StampTicks(() => host.SimulationTick);
-
-        HeadlessRunResult result = host.Run();
-        scenes.End();
-
-        return Finished(result, trace, capture);
+        catch (Exception failure)
+        {
+            // Disposed here as RunRecorded disposes its host.
+            Failure.CleanUp(failure, scenes.Dispose, RunAndStopFailed);
+            throw;
+        }
     }
 
     // The configured seed, else a fresh one for a run a person plays. A headless or driven run is a
@@ -320,7 +345,7 @@ public sealed partial class EngineBuilder
         SceneHost host = new(
             opening,
             composer.Resolve,
-            new Run(new RandomSource(seed)) { Canvas = Canvas, PixelPerfect = PixelPerfect, Input = Input, Display = Display, RenderResolution = RenderResolution, Strings = _strings },
+            new Run(new RandomSource(seed), StepHertz) { Canvas = Canvas, PixelPerfect = PixelPerfect, Input = Input, Display = Display, RenderResolution = RenderResolution, Strings = _strings },
             !Development.IsSupported || storage is null || recorder is null ? storage : new TeeSaveStorage(storage, recorder.Restored),
             RunStart(preferredLanguages, language),
             Scenes,
@@ -392,7 +417,14 @@ public sealed partial class EngineBuilder
             return null;
         }
 
-        return new FrameDiagnostics(_frameDiagnosticsPath, _builderEntered, _frameDiagnosticsExitAfterSeconds, Timestamp);
+        try
+        {
+            return new FrameDiagnostics(_frameDiagnosticsPath, _builderEntered, _frameDiagnosticsExitAfterSeconds, Timestamp);
+        }
+        catch (Exception failure) when (_frameDiagnosticsPath == _commandLine.FramesPath && failure is IOException or UnauthorizedAccessException)
+        {
+            throw CommandLine.Refuse(_gameName, $"--frames could not write '{_frameDiagnosticsPath}': {failure.Message}");
+        }
     }
 
     // Prefixes console lines with tick until the stamp is disposed. The host owns the clock only while

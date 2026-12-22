@@ -48,14 +48,13 @@ public sealed class AudioSourceTests
         Assert.True(source.IsPlaying);
     }
 
-    // The run's step length only reaches the mixer on the first step, after OnStart has played:
-    // 0.08 s is 9.6 steps at 120 Hz, never the 4.8 the default rate would make of it. The mixer re-arms
-    // a voice played before any step against the rate that step establishes.
+    // OnStart plays before any step has run, and the mixer already knows the run's rate: 0.08 s is 9.6 steps at
+    // 120 Hz, never the 4.8 the default rate would make of it.
     [Fact]
     public void AutoPlay_UnderANonDefaultRate_LastsTheClipsOwnDuration()
     {
         AudioSource source = new(Step) { AutoPlay = true };
-        using SimulationHost run = Run(source, stepHertz: 120);
+        using SimulationHost run = AudioPlaybackFixtures.Hosting(source, run: new Run(stepHertz: 120));
 
         run.Step(10);
         Assert.True(source.IsPlaying);
@@ -177,16 +176,18 @@ public sealed class AudioSourceTests
         Assert.True(source.IsPlaying);
     }
 
-    // A replay on a bus the mixer refuses throws before it stops the voice the source holds.
+    // A replay the mixer refuses, for its start or its bus, throws before it stops the voice the source holds.
     [Fact]
-    public void Play_OnARefusedBus_KeepsTheVoiceItHolds()
+    public void ARefusedPlay_KeepsTheVoiceItHolds()
     {
         AudioSource source = new(Step) { AutoPlay = true, Loop = true, Bus = Sfx };
         using SimulationHost run = Run(source);
         Voice first = FirstVoice(run.Scene);
 
-        source.Bus = new AudioBus("sfx", Music);
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.Play(Step.DurationSeconds));
+        Assert.True(run.Run.Audio.IsPlaying(first));
 
+        source.Bus = new AudioBus("sfx", Music);
         Assert.Throws<InvalidOperationException>(source.Play);
         Assert.True(run.Run.Audio.IsPlaying(first));
     }
@@ -283,6 +284,5 @@ public sealed class AudioSourceTests
         return Voice.None;
     }
 
-    private static SimulationHost Run(AudioSource source, int stepHertz = StepContext.DefaultStepHertz) =>
-        AudioPlaybackFixtures.Hosting(source, stepHertz: stepHertz);
+    private static SimulationHost Run(AudioSource source) => AudioPlaybackFixtures.Hosting(source);
 }

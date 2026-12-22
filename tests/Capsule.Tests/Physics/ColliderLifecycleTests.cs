@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Capsule.Physics;
 using Capsule.Scenes;
 using Capsule.Tests.Scenes;
@@ -10,6 +11,34 @@ namespace Capsule.Tests.Physics;
 
 public sealed class ColliderLifecycleTests
 {
+    // A contact that stands is rewritten in place on every step. What the reporter touched before it is let go.
+    [Fact]
+    public void AReporterThatGoesOnTouchingOneThing_LetsGoOfWhatItTouchedBefore()
+    {
+        Scene scene = new();
+        CircleCollider2D sensor = new(4f) { Detects = new(CollisionWorld2D.DefaultLayerName), ReportsContacts = true };
+        scene.Add(new SceneFixtures.Holder(Vector2.Zero, sensor));
+        using SimulationHost run = new(scene);
+
+        WeakReference gone = TouchThenReplace(run, scene);
+        run.Step(3);
+
+        Reachability.AssertReleased([gone]);
+        Assert.Single(sensor.Touching.ToArray());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference TouchThenReplace(SimulationHost run, Scene scene)
+        {
+            SceneFixtures.Holder first = new(Vector2.Zero, new CircleCollider2D(4f));
+            scene.Add(first);
+            run.Step(2);
+            scene.Remove(first);
+            scene.Add(new SceneFixtures.Holder(Vector2.Zero, new CircleCollider2D(4f)));
+
+            return new WeakReference(first);
+        }
+    }
+
     [Fact]
     public void ACollider_RegistersWhenItsEntityJoinsAndUnregistersWhenItLeaves()
     {
@@ -165,8 +194,6 @@ public sealed class ColliderLifecycleTests
 
         Assert.NotEqual(first.Collision.Layer("solid").Index, second.Collision.Layer("solid").Index);
         Assert.NotEqual(inFirst, body.Collider.Filter);
-        Assert.Throws<ArgumentException>(
-            () => second.Collision.OverlapBoxAll(body.Collider.Bounds, inFirst, default));
 
         simulation.Step(SceneFixtures.Step(0));
 

@@ -18,7 +18,7 @@ public sealed class SegmentCastTests
             "######");
         CollisionLayer wall = world.Layer("wall");
         world.Add(Shape2D.Box(new Vector2(70f, 4f), new Vector2(6f, 20f)), Vector2.Zero, wall);
-        CollisionFilter gridsOnly = CollisionFilter.Everything.Without(wall);
+        CollisionFilter gridsOnly = world.Intern(CollisionFixtures.Solid, CollisionFixtures.Platform, CollisionFixtures.Climb);
 
         Random random = new(11);
         int hits = 0;
@@ -26,6 +26,19 @@ public sealed class SegmentCastTests
         {
             Vector2 from = new(random.NextSingle() * 104f - 4f, random.NextSingle() * 72f - 4f);
             Vector2 to = from + new Vector2(random.NextSingle() * 24f - 12f, random.NextSingle() * 24f - 12f);
+
+            // Every eighth segment runs along a line between cells.
+            if ((index & 7) == 7)
+            {
+                from.X = MathF.Round(from.X / CollisionFixtures.TileSize) * CollisionFixtures.TileSize;
+                to.X = from.X;
+            }
+            else if ((index & 7) == 3)
+            {
+                from.Y = MathF.Round(from.Y / CollisionFixtures.TileSize) * CollisionFixtures.TileSize;
+                to.Y = from.Y;
+            }
+
             CollisionFilter filter = (index & 1) == 0 ? CollisionFilter.Everything : gridsOnly;
 
             bool segment = world.SegmentCast(from, to, filter, out RayHit2D segmentHit);

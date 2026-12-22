@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using Capsule.Scenes;
 using Capsule.Tests.Generators;
-using Microsoft.CodeAnalysis;
 
 namespace Capsule.Tests.Allocation;
 
@@ -16,7 +14,8 @@ public sealed class RestartAllocationTests(ITestOutputHelper output)
     [Fact]
     public void RecomposingATileMapDocument_AllocatesUnderTwoBytesACell()
     {
-        SceneRegistry registry = Registry();
+        // The probe measures the reader the generator writes for a game holding the document.
+        SceneRegistry registry = GeneratorHarness.Registry(GeneratorHarness.Compile("namespace Game;"));
         SceneDocument document = SceneDocument.Parse(TerrainDocument());
         Compose(registry, document);
 
@@ -50,20 +49,5 @@ public sealed class RestartAllocationTests(ITestOutputHelper output)
                 "tiles": [{{string.Join(',', tiles)}}], "transforms": [{{string.Join(',', transforms)}}], "collider": true}
             ]}
             """;
-    }
-
-    // The registry the generator writes for a game holding the document. The probe measures the generated reader.
-    private static SceneRegistry Registry()
-    {
-        (ImmutableArray<Diagnostic> diagnostics, Compilation compiled) = GeneratorHarness.CompileAgainstSources(
-            """
-            namespace Game;
-
-            public sealed class Terrain;
-            """,
-            logic: true);
-        Assert.Empty(GeneratorHarness.Errors(diagnostics));
-
-        return (SceneRegistry)GeneratorHarness.Loaded(compiled).GetType("Capsule.Generated.CapsuleScenes")!.GetProperty("Registry")!.GetValue(null)!;
     }
 }

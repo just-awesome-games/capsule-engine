@@ -28,38 +28,13 @@ internal static class ShippedSceneDocument
     // content is.
     internal static SceneDocument Read(Stream content)
     {
-        // A shipped document inflates to a few dozen times its size. The trailer's length is trusted up to
-        // this multiple before any data backs it. A document that inflates further grows to it as it does.
-        const long TrustedInflatedPerByte = 64;
-
         byte[] json;
         try
         {
             // Sized from the trailer, which spares an honest document a growing buffer and a copy out of it.
-            int recorded = InflatedLength(content);
-            json = new byte[(int)Math.Min(recorded, (content.Length - content.Position) * TrustedInflatedPerByte)];
+            json = new byte[InflatedLength(content)];
             using GZipStream inflated = new(content, CompressionMode.Decompress);
-            int length = 0;
-            while (true)
-            {
-                if (length == json.Length)
-                {
-                    if (length == recorded)
-                    {
-                        break;
-                    }
-
-                    Array.Resize(ref json, (int)Math.Min(recorded, (long)length * 2));
-                }
-
-                int read = inflated.Read(json, length, json.Length - length);
-                if (read == 0)
-                {
-                    throw new EndOfStreamException("The document inflates short of the length its trailer records.");
-                }
-
-                length += read;
-            }
+            inflated.ReadExactly(json);
 
             // Reading on to the end checks the trailer's length and checksum against what inflated.
             if (inflated.ReadByte() >= 0)

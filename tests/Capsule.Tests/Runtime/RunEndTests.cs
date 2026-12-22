@@ -54,6 +54,31 @@ public sealed class RunEndTests
         Assert.Equal(0, SavedLength(workspace.Root));
     }
 
+    // The step's failure is what ended the run, and the stop's joins it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARunWhoseStepAndStopBothThrow_ReportsTheStepsFailureFirst(bool headless)
+    {
+        EngineBuilder builder = Registered(() => new Ending([], throws: Failing.StepAndStop)).WithSaveStorage(new RecordedSaveStorage([])).WithoutRecording();
+
+        AggregateException failure = Assert.Throws<AggregateException>(() =>
+        {
+            if (headless)
+            {
+                builder.RunHeadless<Ending>(new InputScript().Wait(3).Build());
+            }
+            else
+            {
+                builder.RunRecorded(SceneTransition.ToScene(typeof(Ending), null), replayed: null, (host, recorder, _, _) => StepThree(builder, host, recorder));
+            }
+        });
+
+        Assert.Equal(
+            ["Ending was told to fail its step.", "Ending was told to fail its stop."],
+            failure.InnerExceptions.Select(static inner => inner.Message));
+    }
+
     // A game scene whose stop writes and then throws, in a run whose first scene failed, still has what it wrote persisted.
     [Fact]
     public void AGameSceneStopThatThrowsAfterAFailedStart_StillPersistsWhatItWrote()
@@ -127,10 +152,10 @@ public sealed class RunEndTests
     // Three steps of a windowed run, as its scheduler takes them.
     private static void StepThree(EngineBuilder builder, SceneHost host, Recorder? recorder)
     {
-        FixedStepScheduler scheduler = new(builder.StepSeconds, 8, host.Run.InputState, scenes: host, recorder: recorder);
+        FixedStepScheduler scheduler = new(host.Run.StepSeconds, 8, host.Run.InputState, scenes: host, recorder: recorder);
         for (int step = 0; step < 3; step++)
         {
-            scheduler.Advance(builder.StepSeconds, DeviceSnapshot.Empty, host);
+            scheduler.Advance(host.Run.StepSeconds, DeviceSnapshot.Empty, host);
         }
     }
 
@@ -175,9 +200,10 @@ public sealed class RunEndTests
         None,
         Start,
         Step,
+        StepAndStop,
     }
 
-    // Requests exit at exitAt, or throws from its start or first step, and reports its stop.
+    // Requests exit at exitAt, or throws where throws says, and reports its stop.
     private sealed class Ending(List<string> events, long? exitAt = null, Failing throws = Failing.None) : Scene
     {
         protected override void OnStart()
@@ -190,7 +216,7 @@ public sealed class RunEndTests
 
         protected override void OnStep(in StepContext context)
         {
-            if (throws == Failing.Step)
+            if (throws is Failing.Step or Failing.StepAndStop)
             {
                 throw new InvalidOperationException("Ending was told to fail its step.");
             }
@@ -201,6 +227,13 @@ public sealed class RunEndTests
             }
         }
 
-        protected override void OnStop() => events.Add("stop");
+        protected override void OnStop()
+        {
+            events.Add("stop");
+            if (throws == Failing.StepAndStop)
+            {
+                throw new InvalidOperationException("Ending was told to fail its stop.");
+            }
+        }
     }
 }

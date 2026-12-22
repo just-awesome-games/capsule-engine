@@ -44,8 +44,8 @@ internal static class OverlayActions
     ];
 
     // Shared by every overlay. The key is bound first because KeyName reads the first button.
-    internal static readonly ActionBindings Bindings =
-        new ActionBindings()
+    internal static readonly InputConfiguration Bindings =
+        new InputConfiguration()
             .Bind(MenuUp, Key.Up, PadButton.DPadUp)
             .Bind(MenuDown, Key.Down, PadButton.DPadDown)
             .Bind(Confirm, Key.Enter, PadButton.South)

@@ -64,9 +64,6 @@ public sealed class Animator : Component
     // Sized for the library's events, which a step reports each once.
     private AnimationReports _reports;
 
-    // The tick of the animator's last step, which made its readable reports.
-    private long _steppedTick = -1;
-
     // Whether a Finish owes the next step Finished.
     private bool _finishOwed;
 
@@ -227,10 +224,7 @@ public sealed class Animator : Component
     /// <remarks>Sprites at rest play on their own clocks. Events already reported stay readable until the next step.</remarks>
     public void Reset()
     {
-        Clip = null;
-        Tick = 0;
-        IsFinished = false;
-        _finishOwed = false;
+        DropClip();
         if (_targets.Length > 0)
         {
             WriteRest(bindingOnly: false);
@@ -416,7 +410,8 @@ public sealed class Animator : Component
         }
 
         _targets = [];
-        Clip = null;
+        DropClip();
+        _reports.Clear();
         Array.Fill(_written, float.NaN);
         Array.Clear(_renderers);
         Array.Clear(_sprites);
@@ -438,7 +433,6 @@ public sealed class Animator : Component
     protected internal override void OnRemovedFromScene()
     {
         Paused = false;
-        _steppedTick = -1;
         _finishOwed = false;
         _owed = true;
         _reports.Clear();
@@ -455,8 +449,7 @@ public sealed class Animator : Component
     /// <inheritdoc/>
     protected internal override void OnStep(in StepContext context)
     {
-        _reports.Roll();
-        _steppedTick = context.Tick;
+        _reports.Roll(context.Tick);
         if (Clip is { } clip)
         {
             bool advanced = _clock.TryAdvance(context.Tick, Paused, out float ticks);
@@ -536,6 +529,14 @@ public sealed class Animator : Component
         ReportEvents(tick - 1, tick, pending: true);
         Apply(clip, tick, 0);
         FollowSteps();
+    }
+
+    private void DropClip()
+    {
+        Clip = null;
+        Tick = 0;
+        IsFinished = false;
+        _finishOwed = false;
     }
 
     private static bool Keys(AnimationClip clip, int slot)
@@ -965,7 +966,7 @@ public sealed class Animator : Component
         ? $"The animator's {_targets[0].GetType().Name}"
         : $"The part \"{_library.Parts[target - 1]}\"";
 
-    private bool ReachedThisTick(string name) => _steppedTick == _waits.Tick && _reports.Readable(name);
+    private bool ReachedThisTick(string name) => _reports.MadeOn(_waits.Tick, name);
 
     /// <inheritdoc/>
     protected internal override void OnDebugPanel(DebugPanel panel)

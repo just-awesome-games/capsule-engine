@@ -3,8 +3,7 @@ using Capsule.Build.Caching;
 namespace Capsule.Build.Fonts;
 
 /// <summary>
-/// Reads every bitmap font and declares it as a <c>BitmapFont</c>, and sets
-/// <see cref="PipelinePass.FontPages"/>.
+/// Reads every bitmap font and declares it as a <c>BitmapFont</c>.
 /// </summary>
 /// <remarks>
 /// The textures a font names beside it are its pages. A misspelt font is a compile error and nothing
@@ -14,7 +13,8 @@ internal static class FontStep
 {
     private const string Step = "fonts";
 
-    internal static void Run(PipelinePass pass)
+    /// <returns>The key of every texture a font names as its page.</returns>
+    internal static IReadOnlySet<string> Run(PipelinePass pass)
     {
         HashSet<string> pages = new(StringComparer.Ordinal);
         foreach ((Source font, BmFontDescription description) in pass.Each(
@@ -40,7 +40,7 @@ internal static class FontStep
             pass.Declare(font, (description, fontPages), FontMembers.Write);
         }
 
-        pass.FontPages = pages;
+        return pages;
     }
 
     // The texture a page file names, resolved beside the font, below the root the font was read from: the

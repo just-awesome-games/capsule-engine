@@ -1,5 +1,4 @@
 using Capsule.Audio;
-using Capsule.Input;
 using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Audio;
@@ -20,9 +19,6 @@ internal static class AudioMixerFixtures
     internal static readonly AudioBus Music = new("music");
 
     internal static void Advance(AudioMixer mixer, long tick) => mixer.BeginStep(SceneFixtures.Step(tick));
-
-    internal static void Advance(AudioMixer mixer, long tick, int stepHertz) =>
-        mixer.BeginStep(new StepContext(1.0 / stepHertz, new InputState(new ActionBindings()), tick));
 
     // The bus index and gain of every SetBusGain the last step raised, in order. The master is 0, and
     // each bus takes the next index as it is first met.

@@ -74,9 +74,6 @@ internal readonly unsafe struct GpuCommandBuffer(GpuDevice device, nint handle)
 
     // Submits, and the device's WaitForFrame returns once the GPU has run this frame. Never waits.
     internal void SubmitWatched() => device.SubmitWatched(handle);
-
-    // Submits, then blocks until the GPU has run every command, after which a readback holds its texels.
-    internal void SubmitAndWait() => device.SubmitAndWait(handle);
 }
 
 // SDL_GPUCopyPass. Every upload and download a command buffer records sits in a copy pass outside

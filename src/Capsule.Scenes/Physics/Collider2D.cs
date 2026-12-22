@@ -14,8 +14,7 @@ namespace Capsule.Physics;
 /// Position is what a collider follows. A <see cref="BoxCollider2D"/> also follows an axis-aligned
 /// scale in the entity's ancestry. Every collider refuses a turn anywhere in that ancestry, and every
 /// other collider refuses a scale too. The subclass defines the shape, and <see cref="Offset"/> places
-/// it relative to the position. Every query throws while the collider is disabled or in no scene. A
-/// filter built from another collision world's layers throws too.
+/// it relative to the position. Every query throws while the collider is disabled or in no scene.
 /// <para>
 /// A contact handler may change its own collider's <see cref="Enabled"/>, <see cref="Offset"/> and
 /// shape, and the change applies at once. Disabling or detaching the collider removes it from the
@@ -46,7 +45,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     private bool _oneWay;
     private bool _solidSides;
     private Vector2 _surfaceVelocity;
-    private CollisionMask _detects = CollisionMask.Empty;
+    private CollisionMask _detects = CollisionMask.None;
 
     // Whether the warning for reporting contacts with an empty Detects has fired since this
     // registered collider entered that state.
@@ -64,9 +63,9 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     private const int StartingContacts = 4;
 
     // The contact buffers grow together and are kept at the largest size reached, which a pooled
-    // reporter carries into its next life. Swapping _touching and _wasTouching never resizes. They stay
-    // empty until the collider reports contacts, as most colliders never do. The gather they settle
-    // from is the scene's, which every reporter shares.
+    // reporter carries into its next life. _wasTouching is where a settle that finds a change diffs from, and
+    // then holds the exits it owes. They stay empty until the collider reports contacts, as most colliders
+    // never do. The gather they settle from is the scene's, which every reporter shares.
     private ColliderContact2D[] _touching = [];
     private ColliderContact2D[] _wasTouching = [];
     private int _touchingCount;
@@ -81,9 +80,9 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     // True while this collider's own enter and exit handlers are running.
     private bool _dispatching;
 
-    // Counts unregisters. A dispatch that sees it change stops announcing enters, even when a handler
+    // Counts unregisters. A walk that raises handlers stops when it sees this change, even when a handler
     // has registered the collider again.
-    private int _unregisters;
+    internal int Unregisters { get; private set; }
 
     // The interned index of Layer in the world this collider is registered with.
     private int _layerIndex;
@@ -103,6 +102,10 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// A handler may change the collider's <see cref="Enabled"/>, <see cref="Offset"/> and shape, and
     /// sees the change at once. A handler that disables or detaches it ends the dispatch, and the
     /// contacts the loop had not reached go unannounced.
+    /// <para>
+    /// A collider that changes its <see cref="Layer"/> while touched exits under the old layer on the next
+    /// step, and enters again under the new one when <see cref="Detects"/> matches it.
+    /// </para>
     /// </remarks>
     public event Action<ColliderContact2D>? ContactEntered;
 
@@ -114,6 +117,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// <remarks>
     /// Exits come in the order <see cref="Touching"/> held them before the change, and a step's exits
     /// come before its enters. Each enter is paired with one exit, provided the handlers return normally.
+    /// A touched collider that changes its <see cref="Layer"/> exits, as <see cref="ContactEntered"/> says.
     /// A handler may change the collider as a <see cref="ContactEntered"/> handler may.
     /// </remarks>
     public event Action<ColliderContact2D>? ContactExited;
@@ -431,33 +435,19 @@ public abstract partial class Collider2D : Component, ISettleListEntry
                 nameof(other));
         }
 
-        return world.OverlapPair(_handle, other._handle, CollisionFilter.Everything, out contact);
+        return world.OverlapPair(_handle, other._handle, out contact);
     }
 
     /// <summary>
     /// Casts a ray from the centre of this collider's <see cref="Bounds"/>, matching
     /// <see cref="Detects"/> and never hitting this collider. Reports the nearest hit and breaks ties
-    /// the way <see cref="CollisionWorld2D.Raycast(Vector2, Vector2, float, CollisionFilter, out RayHit2D, ColliderHandle)"/> does.
+    /// the way <see cref="CollisionWorld2D.Raycast(Vector2, Vector2, float, CollisionMask, out RayHit2D, ColliderHandle)"/> does.
     /// </summary>
     /// <param name="direction">Which way to look. Any non-zero length works.</param>
     /// <param name="distance">How far to look, in world units.</param>
     /// <param name="hit">The nearest hit, when there is one.</param>
     public bool Raycast(Vector2 direction, float distance, out RayHit2D hit) =>
-        Raycast(direction, distance, Filter, out hit);
-
-    /// <summary>
-    /// Casts a ray against <paramref name="filter"/> instead of <see cref="Detects"/>, for this call
-    /// only.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="CollisionFilter.None"/> hits nothing. All other rules of <see cref="Raycast(Vector2, float, out RayHit2D)"/> apply.
-    /// </remarks>
-    public bool Raycast(Vector2 direction, float distance, CollisionFilter filter, out RayHit2D hit)
-    {
-        RequireRayDistance(distance);
-
-        return RequireWorld().Raycast(Bounds.Center, direction, distance, filter, out hit, _handle);
-    }
+        RayWorld(distance).Raycast(Bounds.Center, direction, distance, Filter, out hit, _handle);
 
     /// <summary>
     /// Casts a ray against <paramref name="mask"/> instead of <see cref="Detects"/>, for this call
@@ -465,12 +455,8 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// </summary>
     /// <remarks>All other rules of <see cref="Raycast(Vector2, float, out RayHit2D)"/> apply.</remarks>
     /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
-    public bool Raycast(Vector2 direction, float distance, CollisionMask mask, out RayHit2D hit)
-    {
-        RequireRayDistance(distance);
-
-        return RequireWorld().Raycast(Bounds.Center, direction, distance, mask, out hit, _handle);
-    }
+    public bool Raycast(Vector2 direction, float distance, CollisionMask mask, out RayHit2D hit) =>
+        RayWorld(distance).Raycast(Bounds.Center, direction, distance, mask, out hit, _handle);
 
     /// <summary>
     /// Sweeps this collider's shape from its current place along <paramref name="translation"/> and
@@ -481,22 +467,13 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     /// <see cref="CollisionTolerance.ContactSkin"/> inside reports at fraction 0 whichever way the
     /// sweep moves, unless it is one-way. A surface the collider merely touches reports at fraction 0
     /// when the sweep drives into it, and is ignored when the sweep runs along it or away from it.
-    /// <see cref="CollisionWorld2D.ShapeCast(in Shape2D, Vector2, Vector2, CollisionFilter, out ShapeCastHit2D, ColliderHandle)"/>
+    /// <see cref="CollisionWorld2D.ShapeCast(in Shape2D, Vector2, Vector2, CollisionMask, out ShapeCastHit2D, ColliderHandle)"/>
     /// gives the point and normal of each.
     /// </remarks>
     /// <param name="translation">How far and which way to sweep, in world units.</param>
     /// <param name="hit">The nearest hit, when there is one.</param>
-    public bool Cast(Vector2 translation, out ShapeCastHit2D hit) => Cast(translation, Filter, out hit);
-
-    /// <summary>
-    /// Sweeps this collider's shape against <paramref name="filter"/> instead of
-    /// <see cref="Detects"/>, for this call only.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="CollisionFilter.None"/> hits nothing. All other rules of <see cref="Cast(Vector2, out ShapeCastHit2D)"/> apply.
-    /// </remarks>
-    public bool Cast(Vector2 translation, CollisionFilter filter, out ShapeCastHit2D hit) =>
-        RequireWorld().ShapeCast(_local, Entity!.WorldPosition, translation, filter, out hit, _handle);
+    public bool Cast(Vector2 translation, out ShapeCastHit2D hit) =>
+        RequireWorld().ShapeCast(_local, Entity!.WorldPosition, translation, Filter, out hit, _handle);
 
     /// <summary>
     /// Sweeps this collider's shape against <paramref name="mask"/> instead of
@@ -650,7 +627,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
             return;
         }
 
-        _unregisters++;
+        Unregisters++;
         _scene?.Physics.UntrackContacts(this);
         world.Remove(_handle);
         ReleaseRiders();
@@ -720,9 +697,22 @@ public abstract partial class Collider2D : Component, ISettleListEntry
             return;
         }
 
+        // Most steps find what the last one did, in the same order. Those contacts are described again in place.
+        int held = 0;
+        int shared = Math.Min(count, _touchingCount);
+        while (held < shared && _touching[held].Target == found[held].Target)
+        {
+            _touching[held].MoveTo(found[held]);
+            _announced[held++] = true;
+        }
+
+        if (held == count && held == _touchingCount)
+        {
+            return;
+        }
+
         ReserveContacts(count);
-        (_touching, _wasTouching) = (_wasTouching, _touching);
-        _pendingExits = Diff(world, found, _touchingCount);
+        _pendingExits = Diff(world, found, held);
         _touchingCount = count;
     }
 
@@ -740,7 +730,7 @@ public abstract partial class Collider2D : Component, ISettleListEntry
         ColliderContact2D[] left = _wasTouching;
         bool[] announced = _announced;
 
-        int unregisters = _unregisters;
+        int unregisters = Unregisters;
         _dispatching = true;
         try
         {
@@ -752,9 +742,11 @@ public abstract partial class Collider2D : Component, ISettleListEntry
                 ContactExited?.Invoke(left[index]);
             }
 
+            Array.Clear(left, 0, leftCount);
+
             // A handler that detaches this collider removes it from the world and raises the exits
             // it owes. Nothing is left to enter.
-            for (int index = 0; index < count && _unregisters == unregisters; index++)
+            for (int index = 0; index < count && Unregisters == unregisters; index++)
             {
                 if (announced[index])
                 {
@@ -773,16 +765,19 @@ public abstract partial class Collider2D : Component, ISettleListEntry
         }
     }
 
-    // Writes the gather into _touching and marks the contacts carried over from the previous step as
-    // announced. Both lists are in overlap-query order, and one merge finds them. A carried contact
+    // Writes the gather from `held` on into _touching and marks the contacts carried over from the previous
+    // step as announced. Both lists are in overlap-query order, and one merge finds them. A carried contact
     // names what its previous record named, since a target keeps its owner while it lives. The previous
     // contacts not found again move to the head of _wasTouching in their order, and the return value
     // says how many there are.
-    private int Diff(CollisionWorld2D world, ReadOnlySpan<Contact2D> gather, int wasCount)
+    private int Diff(CollisionWorld2D world, ReadOnlySpan<Contact2D> gather, int held)
     {
         int was = 0;
+        int wasCount = _touchingCount - held;
+        Array.Copy(_touching, held, _wasTouching, 0, wasCount);
+
         int leftCount = 0;
-        for (int index = 0; index < gather.Length; index++)
+        for (int index = held; index < gather.Length; index++)
         {
             ref readonly Contact2D found = ref gather[index];
             while (was < wasCount && CollisionWorld2D.OverlapOrder(_wasTouching[was].Target, found.Target) < 0)
@@ -791,14 +786,25 @@ public abstract partial class Collider2D : Component, ISettleListEntry
             }
 
             bool carried = was < wasCount && _wasTouching[was].Target == found.Target;
-            _touching[index] = carried ? _wasTouching[was++].MovedTo(found) : ColliderContact2D.Of(world, found);
             _announced[index] = carried;
+            if (carried)
+            {
+                _touching[index] = _wasTouching[was++];
+                _touching[index].MoveTo(found);
+            }
+            else
+            {
+                _touching[index] = ColliderContact2D.Of(world, found);
+            }
         }
 
         while (was < wasCount)
         {
             _wasTouching[leftCount++] = _wasTouching[was++];
         }
+
+        // A contact that has left is let go of once its exit is raised, however long the rest then stand.
+        Array.Clear(_wasTouching, leftCount, wasCount - leftCount);
 
         return leftCount;
     }
@@ -933,14 +939,16 @@ public abstract partial class Collider2D : Component, ISettleListEntry
     private void SyncContactFilter() =>
         _world!.SetContactFilter(_handle, _reportsContacts ? Filter : CollisionFilter.None);
 
-    // The world allows a zero distance, but a zero-length ray from a collider that ignores itself
-    // always returns false. Reject it as a caller mistake.
-    private static void RequireRayDistance(float distance)
+    // The world a ray of `distance` is cast in. The world allows a zero distance, but a zero-length ray from a
+    // collider that ignores itself always returns false. Reject it as a caller mistake.
+    private CollisionWorld2D RayWorld(float distance)
     {
         if (!float.IsFinite(distance) || distance <= 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(distance), distance, "A collider's ray must reach a finite, positive distance.");
         }
+
+        return RequireWorld();
     }
 
     private CollisionWorld2D RequireWorld() =>

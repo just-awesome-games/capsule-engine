@@ -114,9 +114,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         set
         {
-            _offset = value;
-            Wake();
-            ScreenEntity.Remeasure(Entity);
+            Write(ref _offset, value, fits: true);
             Place(frameChanged: false);
         }
     }
@@ -138,10 +136,8 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         set
         {
-            field = value;
-            Wake();
+            Write(ref field, value, fits: true);
             Settle();
-            ScreenEntity.Remeasure(Entity);
         }
     }
 
@@ -219,9 +215,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         set
         {
-            _flipX = value;
-            Wake();
-            ScreenEntity.Remeasure(Entity);
+            Write(ref _flipX, value, fits: true);
             Place(frameChanged: false);
         }
     }
@@ -233,9 +227,7 @@ public sealed class SpriteRenderer(Sprite sprite) : Renderer(restsWhenStill: tru
 
         set
         {
-            _flipY = value;
-            Wake();
-            ScreenEntity.Remeasure(Entity);
+            Write(ref _flipY, value, fits: true);
             Place(frameChanged: false);
         }
     }

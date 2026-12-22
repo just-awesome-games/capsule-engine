@@ -104,6 +104,25 @@ public sealed class FocusDepartureTests
         Assert.False(second.IsFocused);
     }
 
+    // The item still leads the list, and the step that lands it again must focus it and not only name it.
+    [Fact]
+    public void AddingBackAMenuWhoseFocusedItemIsDisabledUntilTheNextStep_FocusesItOnThatStep()
+    {
+        (ScreenHolder root, FocusNavigator navigator, Focusable first, _) = Rooted();
+        using SimulationHost run = Hosted(root);
+        Scene scene = run.Simulation.Scene;
+
+        scene.Remove(root);
+        run.Step();
+        first.Enabled = false;
+        scene.Add(root);
+        first.Enabled = true;
+        run.Step();
+
+        Assert.Same(first, navigator.Focused);
+        Assert.True(first.IsFocused);
+    }
+
     // A focus handler may close another gathered item's entity. The item drops out quietly where an Add,
     // Remove or Focus from the same handler would throw.
     [Fact]

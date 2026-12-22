@@ -38,9 +38,15 @@ internal static class AudioFiles
     {
         VorbisClip vorbis = LoadVorbis(platform, clip);
         short[] samples = new short[vorbis.Frames * vorbis.Channels];
-        using (VorbisDecoder decoder = vorbis.Open())
+        Span<float> decoded = stackalloc float[1024];
+        using VorbisDecoder decoder = vorbis.Open();
+        int at = 0;
+        for (int read; (read = decoder.Read(decoded)) > 0;)
         {
-            decoder.Read(samples);
+            foreach (float sample in decoded[..read])
+            {
+                samples[at++] = (short)Math.Clamp(MathF.Round(sample * 32768f), short.MinValue, short.MaxValue);
+            }
         }
 
         return new PcmAudio(samples, vorbis.Channels, vorbis.SampleRate);

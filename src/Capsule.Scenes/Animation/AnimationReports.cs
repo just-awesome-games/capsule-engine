@@ -13,6 +13,9 @@ internal struct AnimationReports
     private string[] _pending;
     private int _pendingCount;
 
+    // The tick of the animator's last step, which made the readable reports.
+    private long _steppedTick = -1;
+
     public AnimationReports()
         : this(Initial)
     {
@@ -37,10 +40,11 @@ internal struct AnimationReports
         }
     }
 
-    // Makes what was reported since the animator's last step readable, and forgets what that step reported. The buffers
-    // swap, which keeps a step allocation-free.
-    internal void Roll()
+    // Opens the animator's step on tick. What was reported since its last step turns readable, and what that step
+    // reported is forgotten. The buffers swap, which keeps a step allocation-free.
+    internal void Roll(long tick)
     {
+        _steppedTick = tick;
         (_readable, _pending) = (_pending, _readable);
         (_readableCount, _pendingCount) = (_pendingCount, _readableCount);
         Array.Clear(_pending, 0, _pendingCount);
@@ -49,6 +53,7 @@ internal struct AnimationReports
 
     internal void Clear()
     {
+        _steppedTick = -1;
         Array.Clear(_readable, 0, _readableCount);
         _readableCount = 0;
         Array.Clear(_pending, 0, _pendingCount);
@@ -82,6 +87,9 @@ internal struct AnimationReports
     }
 
     internal readonly bool Readable(string name) => Holds(_readable, _readableCount, name);
+
+    // Whether the step on tick made the report, for a wait, which one still readable from an earlier step does not end.
+    internal readonly bool MadeOn(long? tick, string name) => _steppedTick == tick && Readable(name);
 
     // Generated names are interned, and the ordinal comparison usually matches on reference first.
     private static bool Holds(string[] names, int count, string name)

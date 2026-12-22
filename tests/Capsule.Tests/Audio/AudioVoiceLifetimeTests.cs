@@ -92,6 +92,23 @@ public sealed class AudioVoiceLifetimeTests
             Raised(mixer));
     }
 
+    // Slots are reused in any order. The one-shot played first goes first, though the other sits in a lower slot.
+    [Fact]
+    public void OfTwoOneShotsPlayedOnOneStep_TheFirstPlayedIsStolen()
+    {
+        AudioMixer mixer = new();
+        Voice[] loops = [.. Enumerable.Range(0, AudioMixer.MaxVoices).Select(_ => mixer.Play(new AudioPlayback(Theme) { Loop = true }))];
+        mixer.Stop(loops[5]);
+        Voice first = mixer.Play(Theme);
+        mixer.Stop(loops[2]);
+        Voice second = mixer.Play(Theme);
+
+        mixer.Play(Theme);
+
+        Assert.False(mixer.IsLive(first));
+        Assert.True(mixer.IsLive(second));
+    }
+
     [Fact]
     public void WhereEveryLiveVoiceLoops_NothingIsStolenAndNothingIsRaised()
     {

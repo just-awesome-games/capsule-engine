@@ -87,31 +87,34 @@ public static class DebugDraw
     /// <summary>Draws the segment from <paramref name="a"/> to <paramref name="b"/>.</summary>
     [Conditional(Development.Symbol)]
     public static void Line(string channel, Vector2 a, Vector2 b, ColorRgba? color = null, int steps = 1) =>
-        Segment(channel, a, b, color, steps, default);
+        Line(channel, a, b, color, Vector2.Zero, steps);
 
-    // For one step, following something that moved by motion this step. The host draws the shape between
-    // its two ends of the step, where it draws that thing. Every verb below has a twin like this.
-    [Conditional(Development.Symbol)]
-    internal static void Line(string channel, Vector2 a, Vector2 b, ColorRgba? color, Vector2 motion) =>
-        Segment(channel, a, b, color, 1, motion);
+    // For something that moved by motion this step. The host draws the shape between its two ends of the
+    // step, where it draws that thing. Every verb below has a twin like this. None is conditional, because the
+    // symbol is undefined in this assembly and the public verb's own call would be compiled out.
+    internal static void Line(string channel, Vector2 a, Vector2 b, ColorRgba? color, Vector2 motion, int steps = 1)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+
+        Buffer?.Segment(channel, a, b, color, steps, motion);
+    }
 
     /// <summary>Draws the four edges of <paramref name="rect"/>.</summary>
     [Conditional(Development.Symbol)]
     public static void Rect(string channel, global::Capsule.Rendering.Rect rect, ColorRgba? color = null, int steps = 1) =>
-        RectEdges(channel, rect, color, steps, default);
+        Rect(channel, rect, color, Vector2.Zero, steps);
 
-    [Conditional(Development.Symbol)]
-    internal static void Rect(string channel, global::Capsule.Rendering.Rect rect, ColorRgba? color, Vector2 motion) =>
-        RectEdges(channel, rect, color, 1, motion);
+    // The four edges clockwise from the top-left corner.
+    internal static void Rect(string channel, global::Capsule.Rendering.Rect rect, ColorRgba? color, Vector2 motion, int steps = 1) =>
+        Polygon(channel, [new(rect.Left, rect.Top), new(rect.Right, rect.Top), new(rect.Right, rect.Bottom), new(rect.Left, rect.Bottom)], color, motion, steps);
 
     /// <summary>Draws the outline of the circle of <paramref name="radius"/> around <paramref name="center"/>, as twenty-four segments.</summary>
     [Conditional(Development.Symbol)]
     public static void Circle(string channel, Vector2 center, float radius, ColorRgba? color = null, int steps = 1) =>
-        Arc(channel, center, radius, 0f, MathF.Tau, CircleSegments, color, steps, default);
+        Circle(channel, center, radius, color, Vector2.Zero, steps);
 
-    [Conditional(Development.Symbol)]
-    internal static void Circle(string channel, Vector2 center, float radius, ColorRgba? color, Vector2 motion) =>
-        Arc(channel, center, radius, 0f, MathF.Tau, CircleSegments, color, 1, motion);
+    internal static void Circle(string channel, Vector2 center, float radius, ColorRgba? color, Vector2 motion, int steps = 1) =>
+        Arc(channel, center, radius, 0f, MathF.Tau, CircleSegments, color, steps, motion);
 
     /// <summary>
     /// Draws the outline of everything within <paramref name="radius"/> of the segment from
@@ -120,11 +123,35 @@ public static class DebugDraw
     /// </summary>
     [Conditional(Development.Symbol)]
     public static void Capsule(string channel, Vector2 start, Vector2 end, float radius, ColorRgba? color = null, int steps = 1) =>
-        CapsuleOutline(channel, start, end, radius, color, steps, default);
+        Capsule(channel, start, end, radius, color, Vector2.Zero, steps);
 
-    [Conditional(Development.Symbol)]
-    internal static void Capsule(string channel, Vector2 start, Vector2 end, float radius, ColorRgba? color, Vector2 motion) =>
-        CapsuleOutline(channel, start, end, radius, color, 1, motion);
+    // Two half arcs, one around each end facing away from the other, joined by two sides one radius from
+    // the axis. A capsule of no length draws as a circle.
+    internal static void Capsule(string channel, Vector2 start, Vector2 end, float radius, ColorRgba? color, Vector2 motion, int steps = 1)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+
+        if (Buffer is not { } buffer)
+        {
+            return;
+        }
+
+        Vector2 axis = end - start;
+        float length = axis.Length();
+        if (!(length > 0f))
+        {
+            Circle(channel, start, radius, color, motion, steps);
+            return;
+        }
+
+        float heading = MathF.Atan2(axis.Y, axis.X);
+        Vector2 normal = new Vector2(-axis.Y, axis.X) / length * radius;
+
+        Arc(channel, end, radius, heading - (MathF.PI / 2f), MathF.PI, CapSegments, color, steps, motion);
+        Arc(channel, start, radius, heading + (MathF.PI / 2f), MathF.PI, CapSegments, color, steps, motion);
+        buffer.Segment(channel, start + normal, end + normal, color, steps, motion);
+        buffer.Segment(channel, start - normal, end - normal, color, steps, motion);
+    }
 
     /// <summary>
     /// Draws the closed outline through <paramref name="points"/> in order, joining the last back to
@@ -132,11 +159,23 @@ public static class DebugDraw
     /// </summary>
     [Conditional(Development.Symbol)]
     public static void Polygon(string channel, ReadOnlySpan<Vector2> points, ColorRgba? color = null, int steps = 1) =>
-        ClosedOutline(channel, points, color, steps, default);
+        Polygon(channel, points, color, Vector2.Zero, steps);
 
-    [Conditional(Development.Symbol)]
-    internal static void Polygon(string channel, ReadOnlySpan<Vector2> points, ColorRgba? color, Vector2 motion) =>
-        ClosedOutline(channel, points, color, 1, motion);
+    // Joins each corner to the next and the last back to the first.
+    internal static void Polygon(string channel, ReadOnlySpan<Vector2> points, ColorRgba? color, Vector2 motion, int steps = 1)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+
+        if (Buffer is not { } buffer || points.Length < 2)
+        {
+            return;
+        }
+
+        for (int index = 0; index < points.Length; index++)
+        {
+            buffer.Segment(channel, points[index], points[(index + 1) % points.Length], color, steps, motion);
+        }
+    }
 
     /// <summary>
     /// Draws <paramref name="text"/> with its top-left corner on <paramref name="position"/>. Null
@@ -155,77 +194,6 @@ public static class DebugDraw
         {
             Buffer?.Label(channel, position, text, color, steps, default);
         }
-    }
-
-    private static void Segment(string channel, Vector2 a, Vector2 b, ColorRgba? color, int steps, Vector2 motion)
-    {
-        ArgumentNullException.ThrowIfNull(channel);
-
-        Buffer?.Segment(channel, a, b, color, steps, motion);
-    }
-
-    // Joins each corner to the next and the last back to the first.
-    private static void ClosedOutline(string channel, ReadOnlySpan<Vector2> points, ColorRgba? color, int steps, Vector2 motion)
-    {
-        ArgumentNullException.ThrowIfNull(channel);
-
-        if (Buffer is not { } buffer || points.Length < 2)
-        {
-            return;
-        }
-
-        for (int index = 0; index < points.Length; index++)
-        {
-            buffer.Segment(channel, points[index], points[(index + 1) % points.Length], color, steps, motion);
-        }
-    }
-
-    // The four edges clockwise from the top-left corner.
-    private static void RectEdges(string channel, global::Capsule.Rendering.Rect rect, ColorRgba? color, int steps, Vector2 motion)
-    {
-        ArgumentNullException.ThrowIfNull(channel);
-
-        if (Buffer is not { } buffer)
-        {
-            return;
-        }
-
-        Vector2 topLeft = new(rect.Left, rect.Top);
-        Vector2 topRight = new(rect.Right, rect.Top);
-        Vector2 bottomRight = new(rect.Right, rect.Bottom);
-        Vector2 bottomLeft = new(rect.Left, rect.Bottom);
-        buffer.Segment(channel, topLeft, topRight, color, steps, motion);
-        buffer.Segment(channel, topRight, bottomRight, color, steps, motion);
-        buffer.Segment(channel, bottomRight, bottomLeft, color, steps, motion);
-        buffer.Segment(channel, bottomLeft, topLeft, color, steps, motion);
-    }
-
-    // Two half arcs, one around each end facing away from the other, joined by two sides one radius from
-    // the axis. A capsule of no length draws as a circle.
-    private static void CapsuleOutline(string channel, Vector2 start, Vector2 end, float radius, ColorRgba? color, int steps, Vector2 motion)
-    {
-        ArgumentNullException.ThrowIfNull(channel);
-
-        if (Buffer is not { } buffer)
-        {
-            return;
-        }
-
-        Vector2 axis = end - start;
-        float length = axis.Length();
-        if (!(length > 0f))
-        {
-            Arc(channel, start, radius, 0f, MathF.Tau, CircleSegments, color, steps, motion);
-            return;
-        }
-
-        float heading = MathF.Atan2(axis.Y, axis.X);
-        Vector2 normal = new Vector2(-axis.Y, axis.X) / length * radius;
-
-        Arc(channel, end, radius, heading - (MathF.PI / 2f), MathF.PI, CapSegments, color, steps, motion);
-        Arc(channel, start, radius, heading + (MathF.PI / 2f), MathF.PI, CapSegments, color, steps, motion);
-        buffer.Segment(channel, start + normal, end + normal, color, steps, motion);
-        buffer.Segment(channel, start - normal, end - normal, color, steps, motion);
     }
 
     private static void Arc(string channel, Vector2 center, float radius, float from, float sweep, int segments, ColorRgba? color, int steps, Vector2 motion)

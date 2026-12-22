@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Capsule.Audio;
 using Capsule.Runtime.Audio;
 using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
@@ -12,7 +13,7 @@ public sealed class VoiceMixerGoldenTests
 {
     private const int ChunkFrames = 700;
     private const int Chunks = 30;
-    private const string Expected = "76CCB5854F413D4DE0D78EE1F56C9033DB12248EE0352E01EA131207F7BB90EC";
+    private const string Expected = "3CDD0ED23E0A23D3FB65AE81316AFA85B4E80FBC402490E13F061E7BB4AAD583";
 
     [Fact]
     public void AFixedSetOfVoices_MixesToTheKnownSamples()
@@ -25,14 +26,14 @@ public sealed class VoiceMixerGoldenTests
         PcmAudio loop16 = new(Noise(2 * 6000, seed: 21), 2, 32_000);
         commands.TryWrite(Play(new PcmAudio(Noise(2 * 5000, seed: 20), 2, VoiceMixer.SampleRate), slot: 0));
         commands.TryWrite(Play(new PcmAudio(Noise(3000, seed: 22), 1, VoiceMixer.SampleRate), loop: true, loopStart: 700, loopEnd: 2900, slot: 1, gain: 0.8f));
-        commands.TryWrite(Play(new PcmAudio(Floats(2 * 4000, seed: 23), 2, 32_000), pitch: 1.37f, loop: true, loopStart: 1000, slot: 2) with { Pan = 0.4f });
-        commands.TryWrite(Play(new PcmAudio(Floats(30000, seed: 24), 1, 44_100), pitch: 0.61f, startFrame: 100, slot: 3) with { Pan = -0.7f });
+        commands.TryWrite(Play(new PcmAudio(Floats(2 * 4000, seed: 23), 2, 32_000), pitch: 1.37f, loop: true, loopStart: 1000, slot: 2, pan: 0.4f));
+        commands.TryWrite(Play(new PcmAudio(Floats(30000, seed: 24), 1, 44_100), pitch: 0.61f, startFrame: 100, slot: 3, pan: -0.7f));
         commands.TryWrite(Play(loop16, pitch: 1.9f, loop: true, loopStart: loop16.Frames / 4, slot: 4, gain: 0.3f));
         commands.TryWrite(Play(new PcmAudio(Noise(40000, seed: 25), 1, VoiceMixer.SampleRate), pitch: 7.3f, slot: 5));
         commands.TryWrite(Play(new PcmAudio(Floats(2 * 30000, seed: 26), 2, VoiceMixer.SampleRate), slot: 6, gain: 0.5f));
         commands.TryWrite(Play(new PcmAudio(Noise(2 * 30000, seed: 27), 2, VoiceMixer.SampleRate), pitch: 0.9f, slot: 7));
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, 8, 1, 0.7f, Pan: 0.2f) { Stream = stereo });
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, 9, 1, 0.6f) { Stream = mono });
+        commands.TryWrite(Play(stereo, slot: 8, gain: 0.7f, pan: 0.2f));
+        commands.TryWrite(Play(mono, slot: 9, gain: 0.6f));
 
         float[] output = new float[Chunks * ChunkFrames * VoiceMixer.Channels];
         for (int chunk = 0; chunk < Chunks; chunk++)
@@ -47,7 +48,7 @@ public sealed class VoiceMixerGoldenTests
         List<int> ends = [];
         while (ended.TryRead(out VoiceEnded report))
         {
-            ends.Add(report.Slot);
+            ends.Add(report.Voice.Slot);
         }
 
         Assert.Equal([0, 5, 7, 9, 8], ends);
@@ -60,20 +61,20 @@ public sealed class VoiceMixerGoldenTests
         switch (chunk)
         {
             case 3:
-                commands.TryWrite(new MixCommand(MixCommandKind.SetPitch, 1, 1, Pitch: 1.25f));
-                commands.TryWrite(new MixCommand(MixCommandKind.Pause, 6, 1));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetPitch, Slot(1, 1), pitch: 1.25f)));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.Pause, Slot(6, 1))));
                 break;
             case 5:
-                commands.TryWrite(new MixCommand(MixCommandKind.SetGain, 2, 1, Gain: 0f));
-                commands.TryWrite(new MixCommand(MixCommandKind.SetPan, 3, 1, Pan: 0.9f));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetGain, Slot(2, 1), gain: 0f)));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetPan, Slot(3, 1), pan: 0.9f)));
                 break;
             case 8:
-                commands.TryWrite(new MixCommand(MixCommandKind.SetGain, 2, 1, Gain: 0.9f));
-                commands.TryWrite(new MixCommand(MixCommandKind.Resume, 6, 1));
-                commands.TryWrite(new MixCommand(MixCommandKind.Stop, 7, 1));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetGain, Slot(2, 1), gain: 0.9f)));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.Resume, Slot(6, 1))));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.Stop, Slot(7, 1))));
                 break;
             case 11:
-                commands.TryWrite(new MixCommand(MixCommandKind.SetPitch, 1, 1, Pitch: 1f));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetPitch, Slot(1, 1), pitch: 1f)));
                 break;
         }
     }

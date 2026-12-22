@@ -20,7 +20,7 @@ internal static class AtlasPacker
     private const int WidthsTried = 32;
 
     /// <param name="items">The cells to place, each a key and its extent in texels.</param>
-    /// <param name="maxSize">The largest extent a page may reach on either axis.</param>
+    /// <param name="maxSize">The largest extent a page may reach on either axis, a multiple of <see cref="ExtentGranularity"/>.</param>
     /// <param name="spacing">Texels kept clear between one cell and the next on either axis.</param>
     /// <returns>Every placement in sorted order, and each page's extent in page order.</returns>
     /// <exception cref="ArgumentException">A cell is empty or larger than a page on either axis.</exception>

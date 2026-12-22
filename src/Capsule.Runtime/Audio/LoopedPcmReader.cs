@@ -27,8 +27,7 @@ internal sealed class LoopedPcmReader
     private long _frame;
 
     // Points the reader at source from startFrame, discarding wherever the previous play left it. A
-    // fresh source is already at frame 0, and only an offset start seeks. Each region bound in seconds
-    // is a whole sample count over the source's rate, which rounding recovers.
+    // fresh source is already at frame 0, and only an offset start seeks.
     internal void Arm(IPcmSource source, in AudioLoopRegion region, bool loop, long startFrame)
     {
         _source = source;
@@ -41,20 +40,11 @@ internal sealed class LoopedPcmReader
             source.SeekTo(startFrame);
         }
 
-        if (loop && region.HasRegion)
-        {
-            _start = (long)Math.Round(region.StartSeconds * source.SampleRate);
-            _end = (long)Math.Round(region.EndSeconds * source.SampleRate);
-        }
-        else
-        {
-            _start = 0;
-            _end = NoRegion;
-        }
+        (_start, _end) = loop && region.HasRegion ? region.FramesAt(source.SampleRate) : (0, NoRegion);
     }
 
-    // Lets go of the source this reader was armed over. A voice back in the pool holds neither a
-    // file handle nor an ended clip's samples. Reads nothing until it is armed again.
+    // Lets go of the source this reader was armed over. A voice back in the pool holds no ended clip's
+    // samples. Reads nothing until it is armed again.
     internal void Clear() => _source = null;
 
     // Interleaved samples written, always a whole number of frames. Zero once the source is spent with

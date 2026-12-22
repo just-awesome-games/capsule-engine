@@ -353,12 +353,7 @@ internal sealed class CollisionGrid2D
                     continue;
                 }
 
-                // With validates the layer, which a crowd of cells on one layer then pays once.
-                CollisionLayer layer = _profiles[profile].Layer.GetValueOrDefault();
-                if (!Layers.Admits(layer))
-                {
-                    Layers = Layers.With(layer);
-                }
+                Layers |= CollisionFilter.Of(_profiles[profile].Layer.GetValueOrDefault());
             }
 
             (above, at, below) = (at, below, above);
@@ -392,7 +387,7 @@ internal sealed class CollisionGrid2D
 
         if (state != CellState2D.None)
         {
-            Layers = Layers.With(_profiles[profile].Layer.GetValueOrDefault());
+            Layers |= CollisionFilter.Of(_profiles[profile].Layer.GetValueOrDefault());
         }
     }
 

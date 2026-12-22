@@ -58,6 +58,71 @@ public sealed class ColliderContactReportTests
         Assert.Contains(sensor.Collider.Touching.ToArray(), contact => contact.OtherCollider == post.Collider);
     }
 
+    // The same where every collider reports the others and moves on every step. A pair both of whose sides
+    // left their fat bounds is found once, and shapes whose bounds alone meet are no contact.
+    [Fact]
+    public void Touching_MatchesTheOverlapQueryAcrossACrowdThatDetectsItself()
+    {
+        Random random = new(7);
+        Scene scene = new();
+        Collider2D[] crowd = new Collider2D[24];
+        for (int index = 0; index < crowd.Length; index++)
+        {
+            Collider2D collider = crowd[index] = (index % 3) switch
+            {
+                0 => new CircleCollider2D(9f),
+                1 => new BoxCollider2D(new Vector2(14f, 10f)),
+                _ => new PolygonCollider2D([new Vector2(-10f, 6f), new Vector2(0f, -10f), new Vector2(10f, 6f)]),
+            };
+            collider.Detects = new(CollisionWorld2D.DefaultLayerName);
+            collider.ReportsContacts = true;
+            scene.Add(new SceneFixtures.Holder(Vector2.Zero, collider));
+        }
+
+        using SimulationHost run = new(scene);
+        Contact2D[] expected = new Contact2D[crowd.Length];
+        int touching = 0;
+        for (int step = 0; step < 60; step++)
+        {
+            foreach (Collider2D collider in crowd)
+            {
+                // Mostly a crawl inside the fat bounds, and a leap out of them now and then.
+                Entity member = collider.Entity!;
+                Vector2 at = new(random.NextSingle() * 80f, random.NextSingle() * 80f);
+                member.Position = random.Next(8) == 0 || step == 0 ? at : member.Position + ((at - member.Position) * 0.01f);
+            }
+
+            run.Step();
+            foreach (Collider2D collider in crowd)
+            {
+                int count = collider.OverlapAll(expected);
+                Assert.Equal(
+                    expected.Take(count).Select(static contact => (contact.Target, contact.Point, contact.Normal, contact.Depth)),
+                    collider.Touching.ToArray().Select(static contact => (contact.Target, contact.Point, contact.Normal, contact.Depth)));
+                touching += count;
+            }
+        }
+
+        Assert.True(touching > 1000, $"only {touching} contacts held.");
+    }
+
+    // A million units out a coordinate steps by an eighth, and bounds round further than the skin reaches. The
+    // circles here touch while their bounds read a gap.
+    [Fact]
+    public void Touching_FindsAContactWhoseBoundsRoundApart()
+    {
+        Scene scene = new();
+        CircleCollider2D sensor = new(0.06f) { Detects = new(CollisionWorld2D.DefaultLayerName), ReportsContacts = true };
+        CircleCollider2D other = new(0.06f);
+        scene.Add(new SceneFixtures.Holder(new Vector2(1048576.125f, 0f), sensor));
+        scene.Add(new SceneFixtures.Holder(new Vector2(1048576.25f, 0f), other));
+
+        using SimulationHost run = new(scene);
+        run.Step();
+
+        Assert.Equal(other, Assert.Single(sensor.Touching.ToArray()).OtherCollider);
+    }
+
     // A collider removed and replaced in its own slot, at the same place, within one step. The
     // reporter exits the removed one and enters its replacement, whose handle differs only by
     // generation.

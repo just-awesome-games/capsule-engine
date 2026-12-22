@@ -12,8 +12,6 @@ namespace Capsule.Tests.UI;
 // root they are world units under the camera.
 public sealed class ScreenSpaceTests
 {
-    private static readonly Vector2 Canvas = new(100f, 50f);
-
     [Fact]
     public void TheCanvas_IsInstalledBeforeAnythingStarts()
     {
@@ -29,7 +27,7 @@ public sealed class ScreenSpaceTests
     [Fact]
     public void AWorldEntity_DrawsOnTheWorldList()
     {
-        using SimulationHost run = Run(new SceneFixtures.Holder(new Vector2(4f, 5f), Square()));
+        using SimulationHost run = Hosted(new SceneFixtures.Holder(new Vector2(4f, 5f), Square()));
         run.Step();
 
         FrameView view = run.Simulation.View;
@@ -47,7 +45,7 @@ public sealed class ScreenSpaceTests
         ScreenHolder holder = new(Anchor.BottomRight, new Vector2(-10f, -20f), Square());
         holder.Add(rect);
 
-        using SimulationHost run = Run(holder);
+        using SimulationHost run = Hosted(holder);
         run.Step();
 
         FrameView view = run.Simulation.View;
@@ -55,20 +53,20 @@ public sealed class ScreenSpaceTests
         // The square sizes its entity, whose far corner sits (-10, -20) from the canvas's. The rect then draws
         // its offset from the entity's top-left corner.
         Assert.Empty(view.Sprites.ToArray());
-        Assert.Equal([new Vector2(82f, 22f), new Vector2(72f, 22f)], view.ScreenSprites.ToArray().Select(static drawn => drawn.Position));
-        Assert.Equal(Rect.FromEdges(72f, 22f, 76f, 26f), rect.Bounds);
+        Assert.Equal([new Vector2(182f, 92f), new Vector2(172f, 92f)], view.ScreenSprites.ToArray().Select(static drawn => drawn.Position));
+        Assert.Equal(Rect.FromEdges(172f, 92f, 176f, 96f), rect.Bounds);
     }
 
     [Theory]
     [InlineData(0f, 0f, 10f, 10f)]
-    [InlineData(0.5f, 0.5f, 56f, 31f)]
-    [InlineData(1f, 1f, 72f, 22f)]
+    [InlineData(0.5f, 0.5f, 106f, 66f)]
+    [InlineData(1f, 1f, 172f, 92f)]
     public void EveryAnchor_IsThatFractionOfTheCanvas(float x, float y, float left, float top)
     {
         // Measured from the anchor. A far-edge anchor is reached by a negative offset.
         Vector2 offset = x + y > 1f ? new Vector2(-20f, -20f) : new Vector2(10f, 10f);
 
-        using SimulationHost run = Run(new ScreenHolder(new Anchor(x, y), offset, Square()));
+        using SimulationHost run = Hosted(new ScreenHolder(new Anchor(x, y), offset, Square()));
         run.Step();
 
         Assert.Equal(new Vector2(left, top), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
@@ -79,14 +77,14 @@ public sealed class ScreenSpaceTests
     [Fact]
     public void ACanvasSetDuringTheRun_IsWhatAScreenEntityAnchorsAgainstOnTheNextStep()
     {
-        using SimulationHost run = Run(new ScreenHolder(Anchor.BottomRight, new Vector2(-10f, -20f), Square()));
+        using SimulationHost run = Hosted(new ScreenHolder(Anchor.BottomRight, new Vector2(-10f, -20f), Square()));
         run.Step();
+        Assert.Equal(new Vector2(182f, 92f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
+
+        run.Simulation.Run.Canvas = new Vector2(100f, 50f);
+        run.Step();
+
         Assert.Equal(new Vector2(82f, 22f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
-
-        run.Simulation.Run.Canvas = new Vector2(200f, 100f);
-        run.Step();
-
-        Assert.Equal(new Vector2(182f, 72f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
     }
 
     // Anchors resolve on every read. A nested element follows a new canvas and a resized parent.
@@ -96,22 +94,22 @@ public sealed class ScreenSpaceTests
         ScreenEntity panel = new(Anchor.Center, Vector2.Zero) { Size = new Vector2(40f, 20f) };
         _ = new ScreenHolder(Anchor.BottomRight, new Vector2(-2f, -3f), Square()) { Parent = panel, Size = new Vector2(4f, 4f) };
 
-        using SimulationHost run = Run(panel);
+        using SimulationHost run = Hosted(panel);
         run.Step();
 
-        // The child's bottom-right corner sits (-2, -3) from the panel's, which spans (30, 15) to (70, 35). The
+        // The child's bottom-right corner sits (-2, -3) from the panel's, which spans (80, 50) to (120, 70). The
         // square outgrows the child's Size.
-        Assert.Equal(new Vector2(60f, 24f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
+        Assert.Equal(new Vector2(110f, 59f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
 
-        run.Simulation.Run.Canvas = new Vector2(200f, 100f);
+        run.Simulation.Run.Canvas = new Vector2(100f, 50f);
         run.Step();
 
-        Assert.Equal(new Vector2(110f, 49f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
+        Assert.Equal(new Vector2(60f, 24f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
 
         panel.Size = new Vector2(60f, 30f);
         run.Step();
 
-        Assert.Equal(new Vector2(120f, 54f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
+        Assert.Equal(new Vector2(70f, 29f), Assert.Single(run.Simulation.View.ScreenSprites.ToArray()).Position);
     }
 
     [Fact]
@@ -122,16 +120,16 @@ public sealed class ScreenSpaceTests
         ColorRect rect = new();
         bar.Add(rect);
 
-        using SimulationHost run = Run(root);
+        using SimulationHost run = Hosted(root);
         run.Step();
 
-        // The inside is (10, 5) to (80, 35). X spans its right half and ignores the size, and Y is a point on its bottom edge.
-        Assert.Equal(Rect.FromEdges(46f, 29f, 81f, 33f), rect.Bounds);
+        // The inside is (10, 5) to (180, 105). X spans its right half and ignores the size, and Y is a point on its bottom edge.
+        Assert.Equal(Rect.FromEdges(96f, 99f, 181f, 103f), rect.Bounds);
     }
 
     // Nested, the parent's uneven scale stretches the anchor point but never shears the turned rect.
     [Theory]
-    [InlineData(false, 50f, 25f)]
+    [InlineData(false, 100f, 60f)]
     [InlineData(true, 100f, 25f)]
     public void ATurnedPointAnchoredEntity_TurnsItsRectAboutTheAnchoredPoint(bool nested, float x, float y)
     {
@@ -144,7 +142,7 @@ public sealed class ScreenSpaceTests
             turned.Parent = root;
         }
 
-        using SimulationHost run = Run(root);
+        using SimulationHost run = Hosted(root);
         run.Step();
 
         SpriteIntent drawn = Assert.Single(run.Simulation.View.ScreenSprites.ToArray());
@@ -223,8 +221,6 @@ public sealed class ScreenSpaceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Anchor(0f, 0f, 1f, float.PositiveInfinity));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Anchor(1f, 0f, 0f, 1f));
     }
-
-    private static SimulationHost Run(Entity holder) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, holder);
 
     // Pivoted at its top-left corner, the square sizes its entity's rect to 8 by 8.
     private static SpriteRenderer Square() => new(SceneFixtures.Frame(8, 8));

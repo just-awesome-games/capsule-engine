@@ -37,12 +37,10 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public BitmapFont Font
     {
         get;
-
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            field = value;
-            ScreenEntity.Remeasure(Entity);
+            Write(ref field, value, fits: true);
         }
     } = font ?? throw new ArgumentNullException(nameof(font));
 
@@ -256,12 +254,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public Vector2 Size
     {
         get;
-
-        set
-        {
-            field = value;
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     }
 
     /// <summary>
@@ -271,12 +264,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public TextWrap Wrap
     {
         get;
-
-        set
-        {
-            field = value;
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     }
 
     /// <summary>
@@ -304,12 +292,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public TextCase Case
     {
         get;
-
-        set
-        {
-            field = value;
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     }
 
     /// <summary>
@@ -319,12 +302,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public VerticalAlignment VerticalAlignment
     {
         get;
-
-        set
-        {
-            field = value;
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     }
 
     /// <summary>
@@ -363,8 +341,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            field = value;
-            ScreenEntity.Remeasure(Entity);
+            Write(ref field, value, fits: true);
         }
     }
 
@@ -379,8 +356,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
                 ArgumentOutOfRangeException.ThrowIfNegativeOrZero(max, nameof(value));
             }
 
-            field = value;
-            ScreenEntity.Remeasure(Entity);
+            Write(ref field, value, fits: true);
         }
     }
 
@@ -395,8 +371,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            field = value;
-            ScreenEntity.Remeasure(Entity);
+            Write(ref field, value, fits: true);
         }
     }
 
@@ -436,8 +411,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
                 Shape2D.RequireBuilt(shape, nameof(value));
             }
 
-            field = value;
-            ScreenEntity.Remeasure(Entity);
+            Write(ref field, value, fits: true);
         }
     } = [];
 
@@ -449,7 +423,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     /// It counts up to the last line that draws a glyph. A trailing blank line is not counted. Reading it
     /// lays the run out under the entity's current scale and box, and at unit scale on no entity.
     /// </remarks>
-    public int LineCount => Laid(LayoutScale, out _, out _).LineCount(_memory.Span);
+    public int LineCount => Laid(LayoutScale, out _).LineCount(_memory.Span);
 
     /// <summary>
     /// Where <paramref name="line"/> starts, as a count of <see cref="VisibleCharacters"/> that draws every
@@ -465,7 +439,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     {
         ArgumentOutOfRangeException.ThrowIfNegative(line);
 
-        return Laid(LayoutScale, out _, out _).LineStart(_memory.Span, line);
+        return Laid(LayoutScale, out _).LineStart(_memory.Span, line);
     }
 
     /// <summary>
@@ -496,7 +470,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        return Laid(LayoutScale, out _, out _).CueAt(_memory.Span, name);
+        return Laid(LayoutScale, out _).CueAt(_memory.Span, name);
     }
 
     /// <summary>Whether <see cref="Text"/> is read as markup, defaulting to false to draw every character of it.</summary>
@@ -517,12 +491,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     public bool RichText
     {
         get;
-
-        set
-        {
-            field = value;
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     }
 
     /// <summary>A tint multiplied into every texel. White by default, which draws the font pages unchanged.</summary>
@@ -619,7 +588,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
                 return default;
             }
 
-            LabelLayout layout = Laid(Vector2.Abs(RenderTransform.Scale), out _, out _);
+            LabelLayout layout = Laid(Vector2.Abs(RenderTransform.Scale), out _);
 
             return layout.IsEmpty ? default : new Vector2(layout.Width, layout.Height);
         }
@@ -672,7 +641,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         }
 
         Rect reach = TextBox.Reach(previous, position, size, Vector2.Abs(scale), Font.Overhang, placed);
-        if (view.Rejects(reach, view.Space))
+        if (view.Rejects(reach))
         {
             return;
         }
@@ -714,15 +683,11 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         }
     }
 
-    // Brings the layout up to date for the scale it will draw at. box is what the entity gives the label in
-    // its own units, and size the same in the drawn space's.
-    private LabelLayout Laid(Vector2 scale, out Vector2 box, out Vector2 size)
-    {
-        box = ScreenEntity.Fill(Entity, Size);
+    // Brings the layout up to date for the scale it will draw at. size is the box the entity gives the label, in the
+    // drawn space's units.
+    private LabelLayout Laid(Vector2 scale, out Vector2 size) => Laid(scale, ScreenEntity.Fill(Entity, Size), out size);
 
-        return Laid(scale, box, out size);
-    }
-
+    // box is in the entity's own units.
     private LabelLayout Laid(Vector2 scale, Vector2 box, out Vector2 size)
     {
         Resolve();
@@ -832,8 +797,8 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
     private LabelLayout Placed(Vector2 scale, Vector2 position, out Rect placed, out Vector2 origin, out Vector2 size)
     {
         Vector2 magnitude = Vector2.Abs(scale);
-        LabelLayout layout = Laid(magnitude, out Vector2 box, out size);
-        Rect upright = Place(layout, position, magnitude, box, size, out Vector2 pen);
+        LabelLayout layout = Laid(magnitude, out size);
+        Rect upright = Place(layout, position, magnitude, size, out Vector2 pen);
 
         Vector2 sign = new(scale.X < 0f ? -1f : 1f, scale.Y < 0f ? -1f : 1f);
         Vector2 near = position + ((upright.Position - position) * sign);
@@ -844,7 +809,7 @@ public sealed class Label(BitmapFont font, string text = "") : Renderer
         return layout;
     }
 
-    private Rect Place(LabelLayout layout, Vector2 position, Vector2 scale, Vector2 box, Vector2 size, out Vector2 origin)
+    private Rect Place(LabelLayout layout, Vector2 position, Vector2 scale, Vector2 size, out Vector2 origin)
     {
         Vector2 measured = new Vector2(layout.Width, layout.Height) * scale;
 

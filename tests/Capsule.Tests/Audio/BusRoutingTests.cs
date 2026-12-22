@@ -87,9 +87,9 @@ public sealed class BusRoutingTests
     public void AChild_AddsIntoItsParent_WhichScalesTheSum()
     {
         (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = AudioPlaybackFixtures.Mixer();
-        commands.TryWrite(new MixCommand(MixCommandKind.Buses, 0, 0) { Buses = [new MixBus(), new MixBus(parent: 1)] });
-        commands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 0.5f) { Bus = 1 });
-        commands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 0.5f) { Bus = 2 });
+        commands.TryWrite(new MixCommand(AudioPlaybackFixtures.Command(AudioCommandKind.RegisterBus, Voice.None, bus: 2)) { Buses = [new MixBus(), new MixBus(parent: 1)] });
+        commands.TryWrite(new MixCommand(AudioPlaybackFixtures.Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0.5f, bus: 1)));
+        commands.TryWrite(new MixCommand(AudioPlaybackFixtures.Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0.5f, bus: 2)));
 
         // The first block ramps the gains down, and the second plays at them.
         float[] block = new float[VoiceMixer.BlockFrames * 2];

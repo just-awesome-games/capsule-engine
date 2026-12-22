@@ -1,5 +1,3 @@
-using Capsule.Rendering;
-
 namespace Capsule;
 
 // A game, as the engine sees it. It owns all game state, advances it one fixed step at a time, and does
@@ -8,11 +6,6 @@ internal interface ISimulation
 {
     // Set by the simulation to ask the runtime to shut down. The runtime does not clear it.
     bool ExitRequested { get; }
-
-    // What to draw for the current state. It is read on every draw frame. An implementation returns a
-    // held instance it rebuilds at most once per step, on the first read after it, not one built per
-    // call.
-    FrameView View { get; }
 
     void Step(in StepContext context);
 

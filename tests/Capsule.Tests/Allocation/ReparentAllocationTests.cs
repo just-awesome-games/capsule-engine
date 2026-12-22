@@ -36,6 +36,40 @@ public sealed class ReparentAllocationTests
         Assert.Equal(0, RunBurst());
     }
 
+    // Each start moves a peer and gives the ones still waiting new places, which orders the wait again.
+    [Fact]
+    public void AStartThatMovesAPeer_AllocatesNothing()
+    {
+        _ = RunStarts();
+
+        Assert.Equal(0, RunStarts());
+    }
+
+    private static long RunStarts()
+    {
+        EntityPool<Mover> movers = new(static () => new Mover(), capacity: 8);
+        SceneFixtures.HookScene scene = new(start: SceneFixtures.Opens(Vector2.Zero, new Vector2(1000f, 1000f)));
+        scene.Add(new SceneFixtures.PoolForwarder<Mover>(movers));
+        int steps = 0;
+        scene.Add(new SceneFixtures.Watcher(_ =>
+        {
+            if (++steps <= WarmupSteps)
+            {
+                return;
+            }
+
+            // Half the pool leaves room for the places the moved peers left.
+            Mover? last = null;
+            while (movers.Active < 4)
+            {
+                last = scene.Add(movers.Take().After(last));
+            }
+        }));
+        using SimulationHost host = new(scene);
+
+        return Measure(host, Period);
+    }
+
     private static long RunBurst()
     {
         Entity parent = new EntityHierarchyFixtures.Node(Vector2.Zero);
@@ -72,6 +106,26 @@ public sealed class ReparentAllocationTests
 
     // The bytes of every step after the warm-up, each with the frame built after it.
     private static long Measure(SimulationHost host, int steps) => StepMeasurement.Bytes(host, WarmupSteps, steps - WarmupSteps);
+
+    // Starts once, and takes the peer added before it as a child.
+    private sealed class Mover() : Entity(Vector2.Zero)
+    {
+        private Mover? _peer;
+
+        internal Mover After(Mover? peer)
+        {
+            _peer = peer;
+            return this;
+        }
+
+        protected internal override void OnStart()
+        {
+            if (_peer is not null)
+            {
+                _peer.Parent = this;
+            }
+        }
+    }
 
     private sealed class Shot : Entity
     {

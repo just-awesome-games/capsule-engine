@@ -13,10 +13,10 @@ namespace Capsule.Persistence;
 /// </summary>
 /// <remarks>
 /// A step never waits for the medium. Changes the medium has not caught up with are coalesced: only the latest
-/// version of a document lands. When the run ends, the host writes every change at once and waits a few seconds for
-/// it. A run with no storage behind it persists and stamps nothing. A document that no longer reads as its key's type,
-/// whatever edited it, is set aside with a warning at its first read, and its backup read in its place, else it is
-/// absent.
+/// version of a document lands. When the run ends, the host writes every change at once, trying again what the medium
+/// refuses, for up to a few seconds. A run with no storage behind it persists and stamps nothing. A document that no
+/// longer reads as its key's type, as <see cref="SaveKey{T}"/> states, is set aside with a warning at its first read,
+/// and its backup read in its place, else it is absent.
 /// </remarks>
 public sealed class SaveStore
 {
@@ -24,12 +24,9 @@ public sealed class SaveStore
 
     private readonly Dictionary<string, Entry> _documents = new(StringComparer.Ordinal);
     private readonly List<string> _names = [];
-    private readonly HashSet<string> _dirty = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _setAside = new(StringComparer.Ordinal);
 
-    // Names deleted since the last hand-off. A write after the delete starts a new document, which keeps
-    // nothing the medium held beside the old one.
-    private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
+    // What changed since the last hand-off, stamped by it.
+    private readonly Dictionary<string, SaveChange> _pending = new(StringComparer.Ordinal);
 
     // Created on the first write. A run that never saves holds no serializer state.
     private ArrayBufferWriter<byte>? _buffer;
@@ -81,22 +78,18 @@ public sealed class SaveStore
         }
 
         // The persisted document stays on the medium, out of reach of the writes that follow.
-        _setAside.Add(key.Name);
         if (entry.Backup is { } backup && TryDeserialize(backup, key, out value, out _))
         {
             entry.Document = backup;
             entry.Unread = false;
             entry.Backup = null;
-            _dirty.Add(key.Name);
+            SaveChange.Merge(_pending, key.Name, new SaveChange(backup, SetAside: true));
             Log.Warning($"save '{key.Name}' no longer reads as {typeof(T).Name} and is set aside, and its backup is read in its place: {failure}");
             return true;
         }
 
         // Deleted once set aside. The medium keeps no backup that does not read either.
-        _documents.Remove(key.Name);
-        _names.RemoveAt(_names.BinarySearch(key.Name, StringComparer.Ordinal));
-        _deleted.Add(key.Name);
-        _dirty.Add(key.Name);
+        Remove(key.Name, setAside: true);
         Log.Warning($"save '{key.Name}' no longer reads as {typeof(T).Name} and is set aside, and reads as absent: {failure}");
         value = default!;
         return false;
@@ -125,7 +118,7 @@ public sealed class SaveStore
         ref Entry entry = ref Put(key.Name, document);
         entry.Unread = false;
         entry.Backup = null;
-        _dirty.Add(key.Name);
+        SaveChange.Merge(_pending, key.Name, new SaveChange(document));
     }
 
     /// <summary>Whether the document is present.</summary>
@@ -138,20 +131,15 @@ public sealed class SaveStore
     }
 
     /// <summary>Removes the document. Accepted after <c>Run.RequestExit</c>.</summary>
+    /// <remarks>
+    /// A document deleted and written again in one step can be lost, old and new, on a disk that fails between the two.
+    /// </remarks>
     /// <returns>Whether it was present.</returns>
     public bool Delete(SaveKey key)
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        if (!_documents.Remove(key.Name))
-        {
-            return false;
-        }
-
-        _names.RemoveAt(_names.BinarySearch(key.Name, StringComparer.Ordinal));
-        _deleted.Add(key.Name);
-        _dirty.Add(key.Name);
-        return true;
+        return Remove(key.Name, setAside: false);
     }
 
     /// <summary>
@@ -171,33 +159,30 @@ public sealed class SaveStore
     }
 
     // Whether a document was written or deleted since the last flush.
-    internal bool IsDirty => _dirty.Count > 0;
+    internal bool IsDirty => _pending.Count > 0;
 
     // The host seam. A storage failure to restore propagates, because a run booted over saves it cannot
     // read would otherwise persist fresh documents over the player's.
     internal void Restore(ISaveStorage storage) => storage.Restore(Restore);
 
-    // Hands every document written and every one deleted since the last hand-off to submit, stamped with `now` from
-    // the host's clock. A change carries the set-aside a read found it needs, and whether it starts a new document.
-    internal void Flush(Action<string, SaveChange> submit, DateTimeOffset now)
+    // Merges what changed since the last hand-off into the host's own pending changes, each write stamped with `now`
+    // from the host's clock.
+    internal void Flush(Dictionary<string, SaveChange> pending, DateTimeOffset now)
     {
-        foreach (string name in _dirty)
+        foreach ((string name, SaveChange change) in _pending)
         {
-            bool setAside = _setAside.Contains(name);
-            ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_documents, name);
-            if (Unsafe.IsNullRef(ref entry))
+            SaveMetadata stamp = default;
+            if (change.Document is not null)
             {
-                submit(name, new SaveChange(null, default, setAside, Fresh: false));
-                continue;
+                ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_documents, name);
+                stamp = new SaveMetadata(entry.Metadata?.CreatedAt ?? now, now);
+                entry.Metadata = stamp;
             }
 
-            entry.Metadata = new SaveMetadata(entry.Metadata?.CreatedAt ?? now, now);
-            submit(name, new SaveChange(entry.Document, entry.Metadata.Value, setAside, _deleted.Contains(name)));
+            SaveChange.Merge(pending, name, change with { Metadata = stamp });
         }
 
-        _dirty.Clear();
-        _setAside.Clear();
-        _deleted.Clear();
+        _pending.Clear();
     }
 
     private void Restore(RestoredSave save)
@@ -209,6 +194,8 @@ public sealed class SaveStore
     }
 
     // A document a hand or a newer build left as JSON this type cannot hold, null included, is a failure and not a throw.
+    // The serializer lets through whatever a setter or a constructor throws. It throws NotSupportedException itself for a
+    // type it cannot build, which is the game's defect and not the document's.
     private static bool TryDeserialize<T>(string json, SaveKey<T> key, out T value, out string? failure)
     {
         try
@@ -216,13 +203,25 @@ public sealed class SaveStore
             value = JsonSerializer.Deserialize(json, key.TypeInfo)!;
             failure = value is null ? "the document is null" : null;
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is not NotSupportedException)
         {
             value = default!;
             failure = exception.Message;
         }
 
         return failure is null;
+    }
+
+    private bool Remove(string name, bool setAside)
+    {
+        if (!_documents.Remove(name))
+        {
+            return false;
+        }
+
+        _names.RemoveAt(_names.BinarySearch(name, StringComparer.Ordinal));
+        SaveChange.Merge(_pending, name, new SaveChange(null, SetAside: setAside));
+        return true;
     }
 
     // Sets the document under name, adding the name in order when it is new.

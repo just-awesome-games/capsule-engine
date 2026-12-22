@@ -126,6 +126,37 @@ public sealed class FontBakeTests
         Assert.Contains(Baked, workspace.Built);
     }
 
+    // A build project sets an importer's options in code. Its change imports again through every importer, the font
+    // baker standing here for one from a package, whose own assembly is unchanged.
+    [Fact]
+    public void AChangedBuildProject_ImportsAgain()
+    {
+        using ToolWorkspace workspace = Workspace("""{ "face": "mono.ttf", "size": 12 }""", "b");
+        string project = "first";
+        workspace.Configure = build =>
+        {
+            build.IdentifyTool = assembly => assembly == Assembly.GetEntryAssembly() ? project : "package";
+
+            return build;
+        };
+        workspace.Succeed();
+
+        project = "second";
+        workspace.Succeed();
+
+        Assert.Equal(["import: Assets/Fonts/body.font.json"], workspace.Built);
+    }
+
+    // The strings step reports the table, and the font bakes without it.
+    [Fact]
+    public void ATableThatIsNoUnicode_IsReported()
+    {
+        using ToolWorkspace workspace = Workspace("""{ "face": "mono.ttf", "size": 12 }""", "b");
+        workspace.Write("Assets/Text/en.strings.json", Encoding.Latin1.GetBytes(Table("é")));
+
+        Assert.StartsWith("Assets/Text/en.strings.json: holds text that is no Unicode.", workspace.Fail(), StringComparison.Ordinal);
+    }
+
     // A table's schema key is no text.
     [Fact]
     public void NoFont_BakesASchemaKey()

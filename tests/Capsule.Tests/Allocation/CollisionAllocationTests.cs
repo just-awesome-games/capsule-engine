@@ -19,7 +19,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
     public void AMoverOnARoomScaleTilemap_AllocatesNothing()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
         Aabb2D box = CollisionWorkload.Mover;
         Contact2D[] contacts = new Contact2D[16];
         float direction = 1f;
@@ -42,7 +42,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
     public void ABatchOfRaysAndOverlaps_AllocatesNothing()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
         Contact2D[] contacts = new Contact2D[32];
         RayHit2D[] hits = new RayHit2D[16];
 
@@ -99,7 +99,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
     public void ABatchOfMapLengthDiagonalCasts_AllocatesNothing()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
         Shape2D shape = Shape2D.Box(Vector2.Zero, new Vector2(12f, 24f));
 
         const float across = CollisionWorkload.TilesWide * CollisionWorkload.TileSize;
@@ -140,6 +140,24 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
             contacts[40..80].Select(contact => contact.Target.Collider.Index));
     }
 
+    // The forty crates outnumber the colliders a world starts with room for, and the overlap is a fresh
+    // world's first.
+    [Fact]
+    public void AFirstOverlapOfACrowd_AllocatesNothing()
+    {
+        Contact2D[] contacts = new Contact2D[128];
+        Aabb2D box = Aabb2D.FromCorner(Vector2.Zero, new Vector2(80f * CollisionFixtures.TileSize, 24f));
+        _ = LandingWorld(out _).OverlapBoxAll(box, CollisionFilter.Everything, contacts);
+
+        CollisionWorld2D world = LandingWorld(out _);
+        long before = StepMeasurement.Start();
+        int count = world.OverlapBoxAll(box, CollisionFilter.Everything, contacts);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, bytes);
+        Assert.Equal(80, count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -159,7 +177,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
         using SceneSimulation simulation = new(scene, run: StageWorkload.Defaults);
 
         // One input state for the run. Building one a step is the harness allocating, not the step.
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         // A roof cell far from the walk is repainted every step, turning the other way each time.
         long bytes = StepMeasurement.Bytes(step =>
@@ -188,7 +206,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
         scene.Add(crate);
 
         using SceneSimulation simulation = new(scene, run: StageWorkload.Defaults);
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         float seat = 0f;
 
         long bytes = StepMeasurement.Bytes(step =>
@@ -224,7 +242,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
         scene.Add(rider);
 
         using SceneSimulation simulation = new(scene, run: StageWorkload.Defaults);
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         long bytes = StepMeasurement.Bytes(step => simulation.Step(new StepContext(StepMeasurement.StepSeconds, input, step)));
 
@@ -248,7 +266,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
         beam.Collider.ContactExited += _ => exited++;
 
         using SceneSimulation simulation = new(scene, run: StageWorkload.Defaults);
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         int enteredWarm = 0;
 
         long bytes = StepMeasurement.Bytes(step =>
@@ -273,7 +291,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
     public void ASensorWhoseContactsRiseOneAStep_GrowsItsBuffersGeometrically()
     {
         const int cells = 64;
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         using (SceneSimulation warm = RampScene(cells, out TileMap warmTerrain, out _))
         {
             Ramp(warm, warmTerrain, input, cells);

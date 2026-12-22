@@ -39,11 +39,11 @@ public sealed class AssetKeyTests
     public void AFile_ShipsAtItsPathAndIsNamedForItsFileAndType()
     {
         using ToolWorkspace workspace = new();
-        workspace.Write("Assets/Textures/Enemies/Bat.png", string.Empty);
-        workspace.Write("Assets/Player/player.png", string.Empty);
+        workspace.WritePng("Assets/Textures/Enemies/Bat.png", 1, 1);
+        workspace.WritePng("Assets/Player/player.png", 1, 1);
         workspace.Write(
             "Assets/Player/player.sheet.json",
-            """{ "formatVersion": 1, "texture": "player/player.png", "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 } ] }""");
+            """{ "texture": "player/player.png", "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 } ] }""");
         workspace.Write("Assets/Player/Step_Soft.wav", AudioProbeFixtures.Wav(1, 16, 22050, 441));
         workspace.Write("Assets/Player/notes.txt", "a file of no type the build reads");
 
@@ -60,7 +60,7 @@ public sealed class AssetKeyTests
     public void TheKeyPass_NamesTheSourceAndTheSegmentItCannotName()
     {
         using ToolWorkspace workspace = new();
-        workspace.Write("Assets/Textures/01-intro/Hero.png", string.Empty);
+        workspace.WritePng("Assets/Textures/01-intro/Hero.png", 1, 1);
 
         string errors = workspace.Fail();
 

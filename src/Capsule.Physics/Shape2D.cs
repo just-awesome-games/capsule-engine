@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Capsule.Physics.Internal;
@@ -335,17 +336,13 @@ public readonly struct Shape2D : IEquatable<Shape2D>
     // inputs walk the same simplex.
     internal int SupportIndex(Vector2 direction)
     {
-        if (_hull != 0)
-        {
-            return HullSupportIndex(direction);
-        }
-
+        ReadOnlySpan<Vector2> points = Corners(out Vector2 offset);
         int best = 0;
-        float bestDot = Vector2.Dot(_points[0], direction);
+        float bestDot = Vector2.Dot(points[0] + offset, direction);
 
         for (int index = 1; index < _count; index++)
         {
-            float dot = Vector2.Dot(_points[index], direction);
+            float dot = Vector2.Dot(points[index] + offset, direction);
             if (dot > bestDot)
             {
                 bestDot = dot;
@@ -354,6 +351,28 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         }
 
         return best;
+    }
+
+    // How far the points reach along an axis, least and most, radius excluded.
+    internal (float Least, float Most) Project(Vector2 axis)
+    {
+        ReadOnlySpan<Vector2> points = Corners(out Vector2 offset);
+        float least = Vector2.Dot(points[0] + offset, axis);
+        float most = least;
+        for (int index = 1; index < _count; index++)
+        {
+            float dot = Vector2.Dot(points[index] + offset, axis);
+            if (dot < least)
+            {
+                least = dot;
+            }
+            else if (dot > most)
+            {
+                most = dot;
+            }
+        }
+
+        return (least, most);
     }
 
     internal Vector2 PointAt(int index) => _hull == 0 ? _points[index] : HullStore2D.Get(_hull)[index] + _points[0];
@@ -366,24 +385,18 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         return Vector2.Normalize(new Vector2(edge.Y, -edge.X));
     }
 
-    private int HullSupportIndex(Vector2 direction)
+    // The corners as they are stored, and how far the shape has been moved from them.
+    [UnscopedRef]
+    private ReadOnlySpan<Vector2> Corners(out Vector2 offset)
     {
-        Vector2[] hull = HullStore2D.Get(_hull);
-        Vector2 offset = _points[0];
-        int best = 0;
-        float bestDot = Vector2.Dot(hull[0] + offset, direction);
-
-        for (int index = 1; index < hull.Length; index++)
+        if (_hull == 0)
         {
-            float dot = Vector2.Dot(hull[index] + offset, direction);
-            if (dot > bestDot)
-            {
-                bestDot = dot;
-                best = index;
-            }
+            offset = Vector2.Zero;
+            return _points;
         }
 
-        return best;
+        offset = _points[0];
+        return HullStore2D.Get(_hull);
     }
 
     // A box's four corners, in the winding every polygon is normalised to.

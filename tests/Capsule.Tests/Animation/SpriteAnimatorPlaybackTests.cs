@@ -251,6 +251,27 @@ public sealed class SpriteAnimatorPlaybackTests
         Assert.Same(Walk, effect.Animator.Clip);
     }
 
+    // An animator's clip drove the sprite to its last tick. The finish takes it back and still owes the removal.
+    [Fact]
+    public void FinishingADrivenClipThatHasFinished_RemovesAnEntityThatRemovesItselfWhenFinished()
+    {
+        AnimationLibrary library = AnimationFixtures.Library(
+            [AnimationFixtures.Clip("Only", 30, loop: false, [AnimationFixtures.Track(1, AnimationProperty.Sprite, (0, [-1f], AnimationFixtures.Step))])],
+            parts: ["Effect"],
+            spriteClips: [Land]);
+        SceneFixtures.Drifter rig = new();
+        Animated effect = new() { Name = "Effect", Parent = rig, Animator = { RemovesEntityWhenFinished = true } };
+        rig.Add(new Animator(library)).Play(library.Clips[0]);
+        using SimulationHost run = SceneFixtures.Simulate(rig);
+        run.Step(6);
+        Assert.True(effect.Animator is { IsFinished: true, IsDriven: true });
+
+        effect.Animator.Finish();
+        run.Step(2);
+
+        Assert.Null(effect.SceneOrNull);
+    }
+
     // Plays Blink on an entity out of the scene and adds it, on its own first step.
     private sealed class Spawner(Animated spawned) : Entity(System.Numerics.Vector2.Zero)
     {

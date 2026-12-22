@@ -20,7 +20,7 @@ internal static partial class ShaderIncludes
     /// <param name="project">The full path of the project directory, which <paramref name="path"/> is relative to.</param>
     /// <param name="path">The shader as the walk spells it.</param>
     /// <param name="text">The shader's own text.</param>
-    /// <param name="reads">Records a file the shader includes, by its path as the walk spells it.</param>
+    /// <param name="reads">Records each file the shader includes, and each its includes looked for and did not find, where a file added later would be read instead.</param>
     /// <param name="failures">Gains why the source could not be read, at the file and line of each cause.</param>
     /// <returns>The source, or null when <paramref name="failures"/> gained a failure.</returns>
     internal static string? Preprocess(ShaderTools tools, string project, string path, string text, BuildRequests requests, Action<string> reads, List<ShaderDiagnostic> failures)
@@ -31,7 +31,7 @@ internal static partial class ShaderIncludes
         }
 
         string directory = Path.GetDirectoryName(Path.GetFullPath(path, project))!;
-        (byte[]? preprocessed, string messages) = Dxc.Compile(tools, directory, Path.GetFileName(path), "-P");
+        (byte[]? preprocessed, string messages) = Dxc.Compile(tools, directory, Path.GetFileName(path), text: null, missing: reads, "-P");
         failures.AddRange(ShaderCompiler.Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(diagnostic => diagnostic with { File = Walked(project, directory, diagnostic.File) }));
         if (failures.Count > 0 || preprocessed is null)
         {

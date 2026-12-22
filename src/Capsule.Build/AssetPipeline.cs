@@ -124,14 +124,16 @@ internal static class AssetPipeline
                 // Each cached step reuses what the last run derived where its stamp still matches. A step
                 // reads only what Keys and the steps before it in its own lane set.
                 string? strings = null;
+                TextureMapBuilder? map = null;
                 pass.Overlap(
                     () =>
                     {
-                        FontStep.Run(pass);             // .fnt sources -> font descriptions, FontPages, font members
-                        AtlasDeclarationStep.Run(pass); // .atlas.json files -> Atlases
-                        TextureSettingsStep.Run(pass);  // .config.json files, FontPages, Atlases -> TextureSettings
-                        AtlasStep.Run(pass);            // TextureSettings, Atlases -> atlas pages, TextureMap
-                        TextureStep.Run(pass);          // .png sources, TextureSettings -> unpacked textures, TextureMap facts, texture members
+                        // .fnt, .atlas.json and .config.json sources, then .png sources -> font members, atlas pages, unpacked textures, texture members
+                        IReadOnlySet<string> fontPages = FontStep.Run(pass);
+                        IReadOnlyDictionary<string, DeclaredAtlas> atlases = AtlasDeclarationStep.Run(pass);
+                        IReadOnlyDictionary<string, ResolvedTexture> settings = TextureSettingsStep.Run(pass, fontPages, atlases);
+                        map = AtlasStep.Run(pass, atlases, settings);
+                        TextureStep.Run(pass, settings, map);
                     },
                     () => AudioStep.Run(pass),          // .ogg and .wav sources -> .flac encodings or copies, sound members
                     () => AnimStep.Run(pass, SheetStep.Run(pass)), // .sheet.json sources, the keyed textures -> sheet members; .anim.json sources, the sheets -> library members
@@ -141,7 +143,7 @@ internal static class AssetPipeline
                     () => strings = StringsStep.Run(pass)); // .strings.json sources -> CapsuleStrings
 
                 // Shipped whatever failed, as every file the steps shipped already is.
-                pass.TextureMap.Ship(pass.Shipped);
+                map!.Ship(pass.Shipped);
 
                 // Rendered whatever failed. A name C# would refuse is reported beside every other defect.
                 string? generated = pass.Assets.Render(pass);

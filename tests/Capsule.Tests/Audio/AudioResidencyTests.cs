@@ -64,8 +64,8 @@ public sealed class AudioResidencyTests
         fixture.Player.Apply(host.Run.Audio.Commands);
 
         MixCommand sounding = Assert.Single(fixture.Posted);
-        Assert.Equal(MixCommandKind.Play, sounding.Kind);
-        Assert.True(sounding.Loop);
+        Assert.Equal(AudioCommandKind.Play, sounding.Command.Kind);
+        Assert.True(sounding.Command.Loop);
         Assert.Equal([Step], fixture.Loaded);
 
         // Nothing carries it past here, which is what makes the boot delivery the only chance at it.

@@ -44,7 +44,7 @@ public abstract class Component
     /// <summary>The run of this component's entity's <see cref="Capsule.Scenes.Entity.Scene"/>.</summary>
     /// <exception cref="InvalidOperationException">
     /// This component is on no entity, is on an entity in no scene outside the entity's removal hooks, or
-    /// its scene has not started. Read the run from <see cref="OnStart"/> onwards.
+    /// its scene has not started. Read the run from <see cref="OnAddedToScene"/> onwards.
     /// </exception>
     public Run Run => (Entity?.SceneOrNull ?? Entity?.LeavingScene) is { } scene
         ? scene.Run
@@ -119,8 +119,8 @@ public abstract class Component
     }
 
     /// <summary>
-    /// Runs once, before this component's first step and after everything added alongside it. Its
-    /// entity has started and is in a scene by then.
+    /// Runs once, before this component's first step and after everything added alongside it has joined.
+    /// Its entity has started and is in a scene by then.
     /// </summary>
     /// <remarks>
     /// Search the scene from here. Attaching to an entity that has already started and is in a
@@ -149,7 +149,11 @@ public abstract class Component
     /// Runs once the component's entity is no longer in a scene, or once the component is detached from an
     /// entity that was. Release anything registered in <see cref="OnAddedToScene"/> here.
     /// </summary>
-    /// <remarks><see cref="Run"/> and the entity's <see cref="Entity.Scene"/> reach the scene it is leaving.</remarks>
+    /// <remarks>
+    /// As the entity leaves, <see cref="Run"/> and its <see cref="Entity.Scene"/> reach the scene it is leaving. On a
+    /// detach, <see cref="Entity"/> is already null and <see cref="Run"/> throws. <see cref="OnDetached"/> follows and
+    /// is handed the entity.
+    /// </remarks>
     protected internal virtual void OnRemovedFromScene()
     {
     }
@@ -255,6 +259,9 @@ public abstract class Component
         _started = true;
         OnStart();
     }
+
+    // Has OnStart run again as the component next starts, for an engine component whose start is per life.
+    private protected void StartAgain() => _started = false;
 
     // A component that has not started does not step. A component attached to an entity that could not
     // start it, such as one queued to leave the scene, is skipped until a later add starts it.

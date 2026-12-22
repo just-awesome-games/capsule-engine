@@ -49,7 +49,11 @@ public partial class Camera
     /// A frame drawn before this camera's first step reads the centre unconfined, and the renderer confines that
     /// frame to <see cref="Bounds"/>.
     /// </remarks>
-    public Vector2 Center { get; set; }
+    public Vector2 Center
+    {
+        get;
+        set => field = Guard.Finite(value, nameof(value));
+    }
 
     // Center at the previous fixed step, in world units. The engine saves it.
     internal Vector2 PreviousCenter { get; set; }
@@ -58,7 +62,11 @@ public partial class Camera
     /// How many world units the viewport spans. Zero until the scene or its camera sets it, and a
     /// non-positive span draws nothing.
     /// </summary>
-    public Vector2 ViewportSize { get; set; }
+    public Vector2 ViewportSize
+    {
+        get;
+        set => field = Guard.Finite(value, nameof(value));
+    }
 
     /// <summary>
     /// How <see cref="ViewportSize"/> adapts to an output whose aspect ratio differs from it, defaulting to

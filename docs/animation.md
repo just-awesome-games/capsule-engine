@@ -43,7 +43,6 @@ names. A misspelt frame or socket is a build error, and no sheet ships.
 
 ```json
 {
-  "formatVersion": 1,
   "texture": "textures/door.png",
   "events": [ { "name": "opened" } ],
   "frames": [
@@ -131,7 +130,6 @@ clip, channel or event is a build error, and no library ships.
 
 ```json
 {
-  "formatVersion": 1,
   "sheet": "Sprites/door.sheet.json",
   "parts": [ { "name": "Panel", "position": [0, 0], "ease": "inOutSine" } ],
   "channels": [ { "name": "Glow" } ],
@@ -251,7 +249,7 @@ A routine can await another: `await Walk(north);` runs `Walk` to its end before 
 else. A `Task` would resume outside the step, and `CAP103` refuses it.
 
 A routine has no `StepContext`. A beat that moves its entity steps it each tick by `Scene.StepSeconds`, the length of
-the step running now.
+every step of the run.
 
 An optimized build pools routine calls by method. A method's pool grows only when more of its calls are live than
 ever before, and a call goes back when its routine ends or its sequence stops. A pooled entity then starts its behaviour as a routine on every spawn and allocates nothing. A

@@ -56,7 +56,15 @@ internal static class SceneComposition
 
         // The scene's own members land once every entry is built, before a subclass constructor body runs.
         AuthoredMembers members = new(content.Document, placed, assets);
-        content.Apply?.Invoke(scene, members);
+        try
+        {
+            content.Apply?.Invoke(scene, members);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw members.Refused(ex);
+        }
+
         members.Finish();
         return assets;
     }

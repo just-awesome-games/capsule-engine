@@ -136,6 +136,10 @@ internal sealed class Replay
         return read;
     }
 
+    // Whether the recorded run went on from the step that brought it to tick. A crashed run's last step has no
+    // checksum after it.
+    internal bool Outlived(long tick) => tick < _recording.End.FinalTick || _recording.End.Checksum is not null;
+
     // After the step that brought the run to tick. A run that exits before the recording's end, or whose
     // exit at its end disagrees with the recording's, has diverged there.
     internal void Stepped(long tick)

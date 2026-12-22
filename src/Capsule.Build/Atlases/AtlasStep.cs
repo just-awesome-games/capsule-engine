@@ -8,9 +8,7 @@ using Capsule.Rendering;
 namespace Capsule.Build.Atlases;
 
 /// <summary>
-/// Packs every texture whose <c>atlas</c> setting names a declared atlas onto that atlas's pages, and
-/// sets <see cref="PipelinePass.TextureMap"/> holding every packed texture's page and offset and every
-/// page's non-default facts.
+/// Packs every texture whose <c>atlas</c> setting names a declared atlas onto that atlas's pages.
 /// </summary>
 internal static class AtlasStep
 {
@@ -26,16 +24,18 @@ internal static class AtlasStep
     // ships at a page's path.
     private const string PageDirectory = "atlases/";
 
-    internal static void Run(PipelinePass pass)
+    /// <param name="declaredAtlases">Every declared atlas by its name.</param>
+    /// <param name="settings">Every texture's resolved settings by its key.</param>
+    /// <returns>The map the game ships, holding every packed texture's page and offset and every page's non-default facts.</returns>
+    internal static TextureMapBuilder Run(PipelinePass pass, IReadOnlyDictionary<string, DeclaredAtlas> declaredAtlases, IReadOnlyDictionary<string, ResolvedTexture> settings)
     {
         TextureMapBuilder map = new();
-        pass.TextureMap = map;
 
         // A defective atlas file already failed the build.
         List<Packing> atlases = [];
-        foreach ((string atlas, DeclaredAtlas declared) in pass.Atlases.OrderBy(static atlas => atlas.Key, StringComparer.Ordinal))
+        foreach ((string atlas, DeclaredAtlas declared) in declaredAtlases.OrderBy(static atlas => atlas.Key, StringComparer.Ordinal))
         {
-            List<string> members = [.. pass.TextureSettings.Where(texture => texture.Value.Atlas == atlas).Select(static texture => texture.Key).Order(StringComparer.Ordinal)];
+            List<string> members = [.. settings.Where(texture => texture.Value.Atlas == atlas).Select(static texture => texture.Key).Order(StringComparer.Ordinal)];
             if (declared.Config is { } config && members.Count > 0)
             {
                 atlases.Add(new Packing(atlas, config.MaxSize ?? AtlasConfigJson.DefaultMaxSize, declared.Path, members));
@@ -50,9 +50,9 @@ internal static class AtlasStep
             atlas => new Derivation(
                 atlas.Path,
                 [.. atlas.Members.Select(key => pass.Textures[key].Path)],
-                Settings(atlas, pass.TextureSettings),
+                Settings(atlas, settings),
                 typeof(AtlasStep).Assembly),
-            (atlas, files) => Repack(pass, atlas, files),
+            (atlas, files) => Repack(pass, settings, atlas, files),
             TextureMapJsonContext.Default.TextureMapJson))
         {
             foreach ((string key, TextureEntryJson entry) in packed.Textures!)
@@ -65,6 +65,8 @@ internal static class AtlasStep
                 map.AddPage(page, facts);
             }
         }
+
+        return map;
     }
 
     private static string PageName(string atlas, int page) =>
@@ -79,10 +81,9 @@ internal static class AtlasStep
     // Decodes, packs and writes every page of one atlas, one run of pages per format, sampling and
     // compression with the defaults first. A compressed page is a DDS file, and any other a PNG. Reports
     // every member that cannot be packed, which fails the atlas.
-    private static TextureMapJson Repack(PipelinePass pass, Packing packing, DerivedFiles files)
+    private static TextureMapJson Repack(PipelinePass pass, IReadOnlyDictionary<string, ResolvedTexture> settings, Packing packing, DerivedFiles files)
     {
         (string atlas, int maxSize, string atlasPath, List<string> members) = packing;
-        IReadOnlyDictionary<string, ResolvedTexture> settings = pass.TextureSettings;
         int failures = pass.Failures;
         Dictionary<string, Texels> images = pass.Each(
             members.Select(key => pass.Textures[key]),

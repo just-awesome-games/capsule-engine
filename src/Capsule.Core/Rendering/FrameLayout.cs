@@ -75,7 +75,7 @@ internal static class FrameLayout
 
         if (renderResolution is not { } resolution)
         {
-            ScreenPlacement windowed = WindowPlacement(canvas, outputWidth, outputHeight);
+            ScreenPlacement windowed = Placement(canvas, outputWidth, outputHeight);
 
             return new ScreenLayout(
                 span,
@@ -91,7 +91,7 @@ internal static class FrameLayout
         float pixelsPerUnit = PixelsPerUnit(resolution, camera);
         span = QuantisedSpan(camera, resolution, span, pixelsPerUnit, surface, outputWidth, outputHeight);
         Letterbox world = WorldFit(camera, span, pixelsPerUnit, surface);
-        ScreenPlacement presented = TargetPlacement(surface.Width, surface.Height, outputWidth, outputHeight);
+        ScreenPlacement presented = Placement(new Vector2(surface.Width, surface.Height), outputWidth, outputHeight);
 
         // A canvas declared apart from the resolution is not in the surface's pixels. Drawn on the
         // surface it would be cropped or left unscaled. It takes its own centred fit of the window
@@ -99,7 +99,7 @@ internal static class FrameLayout
         // root sorted with the world draws, at the surface's resolution.
         if (canvas != new Vector2(resolution.Width, resolution.Height))
         {
-            ScreenPlacement windowed = WindowPlacement(canvas, outputWidth, outputHeight);
+            ScreenPlacement windowed = Placement(canvas, outputWidth, outputHeight);
             ScreenPlacement onSurface = presented.Scale > 0f && windowed.Scale > 0f
                 ? new ScreenPlacement((windowed.Origin - presented.Origin) / presented.Scale, windowed.Scale / presented.Scale)
                 : default;
@@ -138,7 +138,7 @@ internal static class FrameLayout
             return span;
         }
 
-        (int? grownX, int? grownY) = GrownPixels(camera, canvas, span, pixelsPerUnit, outputWidth, outputHeight);
+        (int? grownX, int? grownY) = GrownPixels(camera, canvas, span, outputWidth, outputHeight);
 
         return new Vector2(
             grownX is { } x ? Math.Min(x, surface.Width) / pixelsPerUnit : camera.Size.X,
@@ -154,7 +154,6 @@ internal static class FrameLayout
         in CameraView camera,
         (int Width, int Height) canvas,
         Vector2 span,
-        float pixelsPerUnit,
         int outputWidth,
         int outputHeight)
     {
@@ -239,34 +238,20 @@ internal static class FrameLayout
         MathF.Max(MathF.Floor((surfaceWidth - canvas.X) / 2f), 0f),
         MathF.Max(MathF.Floor((surfaceHeight - canvas.Y) / 2f), 0f));
 
-    // Where the canvas lands straight in the window, with no render surface between them. Its
-    // own centred fit keeps the layer's aspect and place whatever the camera's fit did with the world
-    // behind it. A scale of 0 means a canvas or a window with no area.
-    internal static ScreenPlacement WindowPlacement(Vector2 canvas, int outputWidth, int outputHeight)
+    // Where the canvas or the render surface lands in the output, whatever the camera's fit did with the world. It
+    // fills the output on its binding axis at the scale that keeps its aspect, with bars on the other axis. A scale of
+    // 0 is an extent or an output with no area.
+    internal static ScreenPlacement Placement(Vector2 extent, int outputWidth, int outputHeight)
     {
-        Letterbox fit = Letterbox.Fit(canvas.X, canvas.Y, outputWidth, outputHeight);
-
-        return fit.IsEmpty ? default : new ScreenPlacement(new Vector2(fit.X, fit.Y), fit.Scale);
-    }
-
-    // Where the render surface's own top-left corner lands in the output it is laid out on. The surface
-    // fills that output on its binding axis at the scale that keeps its aspect, with bars on the
-    // other axis. A scale of 0 is a surface or an output with no area.
-    internal static ScreenPlacement TargetPlacement(int targetWidth, int targetHeight, int containerWidth, int containerHeight)
-    {
-        Letterbox fit = Letterbox.Fit(targetWidth, targetHeight, containerWidth, containerHeight);
-        if (fit.IsEmpty)
-        {
-            return default;
-        }
-
         // The fit's whole-pixel corner, not the exact centre. A bar of an odd number of pixels
         // centres on a half pixel, which puts every texel boundary of a point-sampled blit on a pixel
         // centre and leaves the fill rule to break a tie per row.
         //
         // The scale travels as one scalar. A destination rectangle would round its two extents
         // independently and skew the blit.
-        return new ScreenPlacement(new Vector2(fit.X, fit.Y), fit.Scale);
+        Letterbox fit = Letterbox.Fit(extent.X, extent.Y, outputWidth, outputHeight);
+
+        return fit.IsEmpty ? default : new ScreenPlacement(new Vector2(fit.X, fit.Y), fit.Scale);
     }
 
     // The surface a declared canvas draws on for a resolved world rect. Pixels per world unit come
@@ -288,7 +273,7 @@ internal static class FrameLayout
             return canvas;
         }
 
-        (int? grownX, int? grownY) = GrownPixels(camera, canvas, resolvedSpan, pixelsPerUnit, outputWidth, outputHeight);
+        (int? grownX, int? grownY) = GrownPixels(camera, canvas, resolvedSpan, outputWidth, outputHeight);
 
         return (
             Extent(grownX ?? (int)MathF.Floor(resolvedSpan.X * pixelsPerUnit), canvas.Width, outputWidth),

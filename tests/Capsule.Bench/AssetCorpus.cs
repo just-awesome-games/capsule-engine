@@ -13,7 +13,7 @@ internal sealed class AssetCorpus
 {
     // Bump it whenever what the generator writes changes. The next run deletes the corpus and writes it
     // again, and records name it. A new corpus reads as one and not as a jump in the history.
-    internal const int Version = 3;
+    internal const int Version = 4;
 
     private const string VersionFile = "corpus.version";
 
@@ -156,7 +156,7 @@ internal sealed class AssetCorpus
         string name = SpriteName(index);
 
         StringBuilder sheet = new();
-        sheet.Append(CultureInfo.InvariantCulture, $"{{\n  \"formatVersion\": 1,\n  \"texture\": \"sprites/{Atlases[atlas]}/{name}.png\",\n  \"frames\": [\n");
+        sheet.Append(CultureInfo.InvariantCulture, $"{{\n  \"texture\": \"sprites/{Atlases[atlas]}/{name}.png\",\n  \"frames\": [\n");
         for (int frame = 0; frame < 4; frame++)
         {
             string separator = frame < 3 ? "," : string.Empty;

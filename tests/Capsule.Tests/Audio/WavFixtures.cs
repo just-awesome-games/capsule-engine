@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Capsule.Runtime.Audio;
 
 namespace Capsule.Tests.Audio;
 
@@ -88,5 +89,24 @@ internal static class WavFixtures
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), bytes.Length - 8);
 
         return bytes;
+    }
+
+    // What the host holds for a clip whose 'data' chunk is samples, integers at bits. 8- and 16-bit ones are held as
+    // 16-bit integers and wider ones as floats.
+    internal static PcmAudio Held(byte[] samples, int rate, int bits, int channels)
+    {
+        int width = bits / 8;
+        int[] values = [.. samples.Chunk(width).Select(sample => width switch
+        {
+            1 => (sample[0] - 128) << 8,
+            2 => BinaryPrimitives.ReadInt16LittleEndian(sample),
+            3 => sample[0] | (sample[1] << 8) | ((sbyte)sample[2] << 16),
+            _ => BinaryPrimitives.ReadInt32LittleEndian(sample),
+        })];
+        float scale = 1f / (1L << (bits - 1));
+
+        return width <= 2
+            ? new PcmAudio([.. values.Select(static value => (short)value)], channels, rate)
+            : new PcmAudio([.. values.Select(value => value * scale)], channels, rate);
     }
 }

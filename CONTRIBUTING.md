@@ -16,12 +16,12 @@ A NativeAOT publish on Windows needs the native toolchain [`docs/build-and-publi
 
 ## The gate
 
-[`.githooks/pre-commit`](.githooks/pre-commit) gates every commit: the whitespace check, a locked restore, the build, and the tests. The whitespace check reads no project and skips code under a defined `#if`. The build holds style through `.editorconfig`, except for qualification, predefined types and using order. CI adds the whole `dotnet format` pass, which sees both, and pack, then on Windows, Linux and macOS NativeAOT publishes of the sample shell from those packages, which it plays. The smoke, `tests/Capsule.AotSmoke`, asserts both directions of the `CapsuleShipping` axis. CI runs it once from an ordinary build and once published on Linux. Releases follow [`RELEASING.md`](RELEASING.md).
+[`.githooks/pre-commit`](.githooks/pre-commit) gates every commit: the whitespace check, a locked restore, the build, and the tests. The whitespace check reads no project and skips code under a defined `#if`. The build holds style through `.editorconfig`, except for qualification and predefined types, and the tests hold using order. CI adds the whole `dotnet format` pass, which sees all of it, and pack, then on Windows, Linux and macOS NativeAOT publishes of the sample shell from those packages, which it plays. The smoke, `tests/Capsule.AotSmoke`, asserts both directions of the `CapsuleShipping` axis. CI runs it once from an ordinary build and once published on Linux. Releases follow [`RELEASING.md`](RELEASING.md).
 
 The runtime embeds its sprite shader precompiled in every GPU format, as the files under `src/Capsule.Runtime/Rendering/Shaders/`. A test fails when the shader template, compiler or tools change them. Running the tests with `CAPSULE_UPDATE_ENGINE_SHADER=1` regenerates the files. Review them and commit them.
 
 `Capsule.Runtime` refuses an implicit location or a native binding at compile time through its banned-API list, [`src/Capsule.Runtime/BannedSymbols.txt`](src/Capsule.Runtime/BannedSymbols.txt). Its `Platform/` folder alone is exempt, and holds the SDL3 binding and the operating-system calls the default platform makes.
 
-Wall-clock performance is measured by hand with [`tests/Capsule.Bench`](tests/Capsule.Bench/README.md), whose records are committed.
+Wall-clock performance is measured by hand with [`tests/Capsule.Bench`](tests/Capsule.Bench/README.md), which keeps the last full record of each lane.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

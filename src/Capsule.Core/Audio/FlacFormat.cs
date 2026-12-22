@@ -1,8 +1,8 @@
 namespace Capsule.Audio;
 
 // What the build's FLAC encoder and the host's decoder share of RFC 9639: the stream marker, the
-// header codes and the checksums a frame carries. The build writes only what the host reads, and
-// both stay standard FLAC, which any stock decoder opens.
+// header codes and the checksums a frame carries. The host reads only the forms the build writes, which are
+// standard FLAC.
 internal static class FlacFormat
 {
     // The STREAMINFO block's length in bytes, after its 4-byte block header.
@@ -22,11 +22,12 @@ internal static class FlacFormat
     // The four bytes a FLAC stream opens with.
     internal static ReadOnlySpan<byte> Marker => "fLaC"u8;
 
-    // The sample rates a frame header's codes 1 to 11 name. Code 0 defers to STREAMINFO.
-    internal static ReadOnlySpan<int> Rates => [0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
+    // A frame header's third byte: a 16-bit block size follows the frame number, and STREAMINFO holds the rate.
+    internal const byte SizeAndRateCodes = 0x70;
 
-    // The bit depths a frame header's codes 0 to 7 name. 0 defers to STREAMINFO, and -1 is reserved.
-    internal static ReadOnlySpan<int> Depths => [0, 8, 12, -1, 16, 20, 24, 32];
+    // The channel assignment that codes a stereo pair as its mid and side. One below 2 codes that many
+    // channels, less one, each on its own.
+    internal const int MidSide = 10;
 
     // CRC-8 with polynomial x^8 + x^2 + x + 1 and initial value zero, over a frame header.
     internal static byte Crc8(ReadOnlySpan<byte> bytes)

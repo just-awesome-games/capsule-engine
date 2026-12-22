@@ -30,7 +30,7 @@ public sealed class CastTraversalTests
     public void ShapeCast_AcrossTheMapDiagonal_TestsTheBandItSweepsAndNotItsBoundingRectangle()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
 
         world.ResetDiagnostics();
         world.ShapeCast(
@@ -48,7 +48,7 @@ public sealed class CastTraversalTests
     public void ShapeCast_AcrossTheFullWidth_TestsOnlyTheRowsItsShapeCovers()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
 
         world.ResetDiagnostics();
         world.ShapeCast(
@@ -61,13 +61,54 @@ public sealed class CastTraversalTests
         AssertBand(world.GridCellsTested, BandCells(MoverWidth, MoverHeight, 0f), "a map-length flat cast");
     }
 
+    // A long diagonal sweep walks the colliders along its band and a short one those in its box. Swept whole or a
+    // piece at a time, a path meets the same thing first.
+    [Fact]
+    public void ShapeCast_MeetsTheSameColliderSweptWholeOrInPieces()
+    {
+        const int Pieces = 64;
+        Random random = new(11);
+        CollisionWorld2D world = new();
+        CollisionLayer layer = world.Layer(CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Actor);
+        for (int index = 0; index < 120; index++)
+        {
+            Shape2D shape = index % 2 == 0 ? Shape2D.Circle(Vector2.Zero, 5f) : Shape2D.Box(Vector2.Zero, new Vector2(9f, 6f));
+            world.Add(shape, new Vector2(random.NextSingle(), random.NextSingle()) * 1000f, layer);
+        }
+
+        int hits = 0;
+        for (int cast = 0; cast < 200; cast++)
+        {
+            Shape2D moving = cast % 2 == 0 ? Shape2D.Circle(Vector2.Zero, 4f) : Shape2D.Box(Vector2.Zero, new Vector2(6f, 8f));
+            Vector2 from = new Vector2(random.NextSingle(), random.NextSingle()) * 1000f;
+            Vector2 travel = (new Vector2(random.NextSingle(), random.NextSingle()) * 1000f) - from;
+
+            bool whole = world.ShapeCast(moving, from, travel, filter, out ShapeCastHit2D hit);
+            bool pieced = false;
+            ShapeCastHit2D piece = default;
+            int at = 0;
+            for (; at < Pieces && !pieced; at++)
+            {
+                pieced = world.ShapeCast(moving, from + (travel * at / Pieces), travel / Pieces, filter, out piece);
+            }
+
+            Assert.Equal(pieced, whole);
+            Assert.Equal(piece.Target, hit.Target);
+            Assert.Equal(whole ? (at - 1 + piece.Fraction) / Pieces : 0f, hit.Fraction, 1e-3f);
+            hits += whole ? 1 : 0;
+        }
+
+        Assert.InRange(hits, 50, 190);
+    }
+
     [Theory]
     [InlineData(1f)]
     [InlineData(-1f)]
     public void ShapeCast_VerticallyAcrossASeam_VisitsBothColumnsToTheGridEdge(float direction)
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid);
         Vector2 origin = new(TileSize - (MoverWidth / 2f), direction > 0f ? -MoverHeight : Down);
 
         world.ResetDiagnostics();
@@ -88,7 +129,7 @@ public sealed class CastTraversalTests
 
         // Only the platform layer, and the ray climbs. Nothing stops it, and the walk runs the length
         // of the grid rather than ending at a first hit that would measure nothing.
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Platform);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Platform);
 
         world.ResetDiagnostics();
         Assert.False(world.Raycast(
@@ -108,7 +149,7 @@ public sealed class CastTraversalTests
     public void ASaturatedRaycastAll_StopsWhereItsSpanFillsRatherThanWalkingOnToTheGridsEdge()
     {
         CollisionWorld2D world = CollisionWorkload.World();
-        CollisionFilter filter = world.CreateFilter(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
+        CollisionFilter filter = world.Intern(CollisionWorkload.Solid, CollisionWorkload.Platform, CollisionWorkload.Actor);
         RayHit2D[] one = new RayHit2D[1];
 
         // Along the floor, where every cell of the row is solid and the first one fills the span.

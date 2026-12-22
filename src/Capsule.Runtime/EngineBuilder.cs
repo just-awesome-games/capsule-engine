@@ -32,8 +32,6 @@ public sealed partial class EngineBuilder
     private string _localFolderName;
     private bool _writesCrashLog = true;
     private bool _records = true;
-    // Null for Recordings in the local folder, unless --recordings named one.
-    private string? _recordingsDirectory;
     private string? _saveDirectory;
     private ISaveStorage? _saveStorage;
     private ILogSink? _logSink;
@@ -47,18 +45,17 @@ public sealed partial class EngineBuilder
     // The shipped tag --language matched, applied after the game scene starts. Null without the flag.
     private string? _commandLineLanguage;
 
-    // What the command line asked for: the scene class to boot in place of the RunScene call's, the
-    // document to compose it from (or the only thing named, for a document no class claims), the
-    // payload to boot it with, and whether to run with no window.
+    // What the command line asked for, nothing until WithCommandLine applies one, and what its names resolved to:
+    // the scene class to boot in place of the RunScene call's, the document to compose it from (or the only
+    // thing named, for a document no class claims), the payload to boot it with, the recording a run replays in
+    // place of its opening, and the ticks to trace and to capture.
+    private CommandLine _commandLine = new();
     private Type? _commandLineScene;
     private string? _commandLineDocument;
     private IScenePayload? _commandLinePayload;
-    private bool _headless;
-    // The recording --replay loaded, which a windowed run replays in place of its opening.
     private Recording? _commandLineReplay;
-    // What --trace and --capture write, each null without its flag.
-    private (string Path, TickSelection Ticks, string[] Names)? _commandLineTrace;
-    private (string Directory, TickSelection Ticks)? _commandLineCapture;
+    private TickSelection? _traceTicks;
+    private TickSelection? _captureTicks;
 
     internal string GameName => _gameName;
 
@@ -81,11 +78,11 @@ public sealed partial class EngineBuilder
 
     // Set only by the development flag --uncapped. The host then presents without vertical sync or a
     // frame cap, whatever the run asks for, and a headless run's diagnostic frames run back to back.
-    internal bool Uncapped { get; private set; }
+    internal bool Uncapped => _commandLine.Uncapped;
 
     // Set only by the development flag --fast-forward. A windowed replay then plays silently and undrawn
     // to its hold instead of at the run's pace.
-    internal bool FastForward { get; private set; }
+    internal bool FastForward => _commandLine.FastForward;
 
     // Where the development plane writes each press's input-to-present latency, or null for none.
     // Only the bench sets it.
@@ -93,7 +90,7 @@ public sealed partial class EngineBuilder
 
     internal (int Width, int Height)? RenderResolution { get; private set; }
 
-    internal double StepSeconds { get; private set; } = 1.0 / StepContext.DefaultStepHertz;
+    internal int StepHertz { get; private set; } = StepContext.DefaultStepHertz;
 
     internal int MaxStepsPerFrame { get; private set; } = DefaultMaxStepsPerFrame;
 
@@ -104,7 +101,7 @@ public sealed partial class EngineBuilder
     internal int AudioLeadFrames { get; private set; } = MixThread.DefaultLeadFrames;
 
     // The GPU driver --gpu-driver named, or null to let SDL choose.
-    internal string? GpuDriver { get; private set; }
+    internal string? GpuDriver => _commandLine.GpuDriver;
 
     // Null unless the run is driven in code instead of from the devices.
     internal IInputDriver? Driver { get; private set; }
@@ -289,7 +286,7 @@ public sealed partial class EngineBuilder
     public EngineBuilder WithFixedStep(int hertz)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hertz);
-        StepSeconds = 1.0 / hertz;
+        StepHertz = hertz;
         return this;
     }
 
@@ -490,12 +487,13 @@ public sealed partial class EngineBuilder
     /// from its start to the next frame's, the update, the view's build and the frame's recording in
     /// milliseconds, the fixed steps run, the gen-0 collections so far, the bytes the frame's thread
     /// allocated over the interval, the bytes every thread allocated over it to within each thread's
-    /// allocation quantum, the managed heap's size once the frame's work is done, and the bytes of sprite
-    /// instances the frame's recording uploaded to the device, which a headless run writes as 0. A frame that draws
-    /// nothing, minimized or exiting, times no view or recording. Its directory is created and an
-    /// existing file is overwritten. A headless run paces its frames to the fixed step's rate and submits
-    /// nothing, and its trace has no device or media stages. Under <c>--uncapped</c> its frames run back
-    /// to back, one step each and two at a scene change, and the interval times the step and the view's build alone.
+    /// allocation quantum, the managed heap's size once the frame's work is done, the bytes of sprite
+    /// instances the frame's recording uploaded to the device, and the bytes of device memory every texture
+    /// holds. A headless run writes both as 0. A frame that draws nothing, minimized or exiting, times no view
+    /// or recording. Its directory is created and an existing file is overwritten. A headless run paces its
+    /// frames to the fixed step's rate and submits nothing, and its trace has no device or media stages. Under
+    /// <c>--uncapped</c> its frames run back to back, one step each and two at a scene change, and the interval
+    /// times the step and the view's build alone.
     /// </remarks>
     /// <param name="path">The CSV to write.</param>
     /// <param name="exitAfterSeconds">
@@ -547,11 +545,7 @@ public sealed partial class EngineBuilder
         ArgumentNullException.ThrowIfNull(args);
 
         CommandLine parsed = CommandLine.Parse(args, _gameName);
-
-        if (parsed.HelpRequested)
-        {
-            throw CommandLine.Help(_gameName);
-        }
+        _commandLine = parsed;
 
         if (parsed.FramesPath is { } frames)
         {
@@ -611,28 +605,20 @@ public sealed partial class EngineBuilder
             }
         }
 
-        if (Development.IsSupported && parsed.TracePath is { } trace)
+        if (Development.IsSupported && parsed.TraceTicks is { } traced)
         {
-            TickSelection ticks = Selected("--trace", parsed.TraceTicks!, RunTrace.Ceiling, parsed.Force);
-            _commandLineTrace = (trace, ticks, parsed.TraceNames!);
+            _traceTicks = Selected("--trace", traced, RunTrace.Ceiling);
         }
 
-        if (Development.IsSupported && parsed.CapturePath is { } capture)
+        if (Development.IsSupported && parsed.CaptureTicks is { } captured)
         {
-            _commandLineCapture = (capture, Selected("--capture", parsed.CaptureTicks!, RunCapture.Ceiling, parsed.Force));
+            _captureTicks = Selected("--capture", captured, RunCapture.Ceiling);
         }
 
-        _recordingsDirectory = parsed.RecordingsPath ?? _recordingsDirectory;
-        Uncapped = parsed.Uncapped;
         if (parsed.LowLatency)
         {
             Display.LowLatency = true;
         }
-
-        FastForward = parsed.FastForward;
-        GpuDriver = parsed.GpuDriver;
-
-        _headless = parsed.Headless;
 
         return this;
     }

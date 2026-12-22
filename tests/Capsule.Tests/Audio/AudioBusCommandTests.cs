@@ -1,6 +1,5 @@
 using Capsule.Audio;
 using Capsule.Runtime.Audio;
-using Capsule.Tests.Scenes;
 using static Capsule.Tests.Audio.AudioPlaybackFixtures;
 
 namespace Capsule.Tests.Audio;
@@ -29,26 +28,9 @@ public sealed class AudioBusCommandTests
 
         fixture.Player.Apply(mixer.Commands);
 
-        Assert.Equal(MixCommandKind.Buses, fixture.Posted[0].Kind);
+        Assert.Equal(AudioCommandKind.RegisterBus, fixture.Posted[0].Command.Kind);
         Assert.Single(fixture.Posted[0].Buses!);
-        Assert.Equal(1, fixture.Posted[1].Bus);
-    }
-
-    // A step the host never took, as when a scene start throws, still hands its registrations over first.
-    [Fact]
-    public void ARegistrationClearedUntaken_LeadsTheNextTake()
-    {
-        using Fixture fixture = new();
-        AudioMixer mixer = new();
-        mixer.SetVolume(Fx, 0.5f);
-        mixer.BeginStep(SceneFixtures.Step(1));
-        mixer.SetEffects(Fx, new AudioEffects { Echo = new AudioEcho(0.01f) });
-
-        fixture.Player.Apply(mixer.TakeCommands());
-
-        Assert.Equal(MixCommandKind.Buses, fixture.Posted[0].Kind);
-        Assert.Single(fixture.Posted[0].Buses!);
-        Assert.Equal((MixCommandKind.SetBusEffects, 1), (fixture.Posted[1].Kind, fixture.Posted[1].Bus));
+        Assert.Equal(1, fixture.Posted[1].Command.Bus);
     }
 
     // The line is the echo's delay at the output's rate, and is handed over whenever the delay changes,
@@ -70,7 +52,6 @@ public sealed class AudioBusCommandTests
         Assert.Equal(
             [480 * 2, 0, 480 * 2, 960 * 2, 0],
             fixture.Posted.Select(static command => command.Line?.Length ?? 0));
-        Assert.All(fixture.Posted, static command => Assert.Equal((MixCommandKind.SetBusEffects, 0), (command.Kind, command.Bus)));
     }
 
     // A bus's gain and effects are state, not a hold: they reach the mix while the host is suspended,
@@ -81,12 +62,13 @@ public sealed class AudioBusCommandTests
         using Fixture fixture = new();
         fixture.Player.Suspend();
         fixture.Posted.Clear();
-        fixture.Apply(
+        AudioCommand[] raised =
+        [
             BusCommand(AudioCommandKind.SetBusGain, 0, 0.25f, default),
-            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, EffectLevels.None with { LowPassHertz = 900f }));
+            BusCommand(AudioCommandKind.SetBusEffects, 0, 0f, EffectLevels.None with { LowPassHertz = 900f }),
+        ];
+        fixture.Apply(raised);
 
-        Assert.Equal(
-            [(MixCommandKind.SetBusGain, 0.25f, 20_000f), (MixCommandKind.SetBusEffects, 0f, 900f)],
-            fixture.Posted.Select(static command => (command.Kind, command.Gain, command.Kind == MixCommandKind.SetBusEffects ? command.Effects.LowPassHertz : 20_000f)));
+        Assert.Equal(raised, fixture.Posted.Select(static posted => posted.Command));
     }
 }

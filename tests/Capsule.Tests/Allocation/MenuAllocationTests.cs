@@ -50,7 +50,7 @@ public sealed class MenuAllocationTests
         focus.FocusChanged += _ => moves++;
         scene.Add(new FocusFixtures.ScreenHolder(Vector2.Zero, focus));
 
-        InputState input = new(FocusFixtures.Bound(new ActionBindings()));
+        InputState input = new(FocusFixtures.Bound(new InputConfiguration()));
 
         // Starting the run starts the navigator, which is where its first item takes the focus. The
         // steps are then driven straight into the component, and what is measured is its own work.
@@ -64,7 +64,7 @@ public sealed class MenuAllocationTests
         DeviceSnapshot released = DeviceSnapshot.Empty.WithPointer(new Vector2(10f, 147f));
         DeviceSnapshot[] cycle = [clicked, dragging, released];
 
-        long bytes = StepMeasurement.Bytes(i => Step(focus, input, cycle[i % cycle.Length], run.StepSeconds, i), Warmup, Measured);
+        long bytes = StepMeasurement.Bytes(i => Step(focus, input, cycle[i % cycle.Length], run.Run.StepSeconds, i), Warmup, Measured);
 
         Assert.Equal(0, bytes);
         Assert.Same(items[^1], focus.Focused);
@@ -127,7 +127,7 @@ public sealed class MenuAllocationTests
         scene.Remove(items[2].Entity!);
         scene.Remove(items[3].Entity!);
 
-        InputState input = new(FocusFixtures.Bound(new ActionBindings()));
+        InputState input = new(FocusFixtures.Bound(new InputConfiguration()));
 
         using SimulationHost run = new(scene, run: new Run { Canvas = new Vector2(320f, 180f) });
 
@@ -138,7 +138,7 @@ public sealed class MenuAllocationTests
         // without it, and the cycle of four presses is eight steps long.
         DeviceSnapshot[] cycle = [down, DeviceSnapshot.Empty, down, DeviceSnapshot.Empty, down, DeviceSnapshot.Empty, up, DeviceSnapshot.Empty];
 
-        long bytes = StepMeasurement.Bytes(i => Step(focus, input, cycle[i % cycle.Length], run.StepSeconds, i), Warmup, Measured);
+        long bytes = StepMeasurement.Bytes(i => Step(focus, input, cycle[i % cycle.Length], run.Run.StepSeconds, i), Warmup, Measured);
 
         Assert.Equal(0, bytes);
 

@@ -108,10 +108,10 @@ public sealed class CameraShakeTests
     [InlineData(144, 0.5f, 72)]
     public void AHeldShake_DrawsEachStepStartingInsideItsSeconds_AndThenEndsExactlyUnshaken(int hertz, float seconds, int samples)
     {
-        (SceneSimulation simulation, Camera camera) = SceneFixtures.Pinned();
+        (SceneSimulation simulation, Camera camera) = SceneFixtures.Pinned(run: new Run(stepHertz: hertz));
         camera.Shake(new CameraShake(new Vector2(0f, 4f), seconds) { Wave = ShakeWave.Sine, Frequency = 0f, Sustain = 1f });
 
-        Rect[] regions = Steps(simulation, camera, samples + 1, 1.0 / hertz);
+        Rect[] regions = Steps(simulation, camera, samples + 1);
 
         for (int step = 0; step < samples; step++)
         {
@@ -289,12 +289,12 @@ public sealed class CameraShakeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => simulation.Run.Display.ShakeStrength = strength);
     }
 
-    private static Rect[] Steps(SceneSimulation simulation, Camera camera, int count, double stepSeconds = StepMeasurement.StepSeconds)
+    private static Rect[] Steps(SceneSimulation simulation, Camera camera, int count)
     {
         Rect[] regions = new Rect[count];
         for (int step = 0; step < count; step++)
         {
-            simulation.Step(SceneFixtures.Step(step, seconds: stepSeconds));
+            simulation.Step(SceneFixtures.Step(step, seconds: simulation.Run.StepSeconds));
             regions[step] = camera.VisibleRegion;
         }
 

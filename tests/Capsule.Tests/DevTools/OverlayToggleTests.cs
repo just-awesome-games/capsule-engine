@@ -256,5 +256,5 @@ public sealed class OverlayToggleTests
 
     // A game binding SharedAction to key, recording what each step read of it.
     private static OverlayRig Recorded(Key key) =>
-        new(RecordingHost(SharedAction), scheduler: CreateScheduler(new ActionBindings().Bind(SharedAction, key)));
+        new(RecordingHost(SharedAction), scheduler: CreateScheduler(new InputConfiguration().Bind(SharedAction, key)));
 }

@@ -33,6 +33,11 @@ public sealed class InputConfiguration
     // XInput's trigger threshold, 30 of 255.
     public const float DefaultTriggerDeadzone = 0.12f;
 
+    // Written at configuration time and on a rebind, and read every step. Indexed by the action's own index. A read
+    // hashes nothing. A null row is an unbound action, and index 0 is the unnamed action that binding refuses.
+    private InputButton[]?[] _buttons = [];
+    private AxisSource[]?[] _sources = [];
+
     /// <summary>Stick radius below which the stick reads as centred, <see cref="DefaultStickDeadzone"/> until <see cref="GamepadDeadzones"/> sets it.</summary>
     public float StickDeadzone { get; private set; } = DefaultStickDeadzone;
 
@@ -49,9 +54,8 @@ public sealed class InputConfiguration
     /// </remarks>
     public InputButton DebugOverlayButton { get; private set; } = Key.Grave;
 
-    // The table the binding members write and every step reads. The run's input state holds this
-    // instance, which is why a rebind reaches the next step.
-    internal ActionBindings Bindings { get; } = new();
+    // Counts every write to an action's buttons, which a label naming an action's button follows.
+    internal int BindingVersion { get; private set; }
 
     // Set when the run's first scene starts. The overlay reads DebugOverlayButton once at construction,
     // and a write after that would silently do nothing.
@@ -63,7 +67,9 @@ public sealed class InputConfiguration
     /// </summary>
     public InputConfiguration Bind(InputAction action, params ReadOnlySpan<InputButton> buttons)
     {
-        Bindings.Bind(action, buttons);
+        Require(action, buttons);
+        Union(ref Row(ref _buttons, action.Index), buttons);
+        BindingVersion++;
 
         return this;
     }
@@ -74,9 +80,14 @@ public sealed class InputConfiguration
     /// </summary>
     public InputConfiguration Bind(AxisAction action, PadAxis axis)
     {
-        Bindings.Bind(action, axis);
+        RequireName(action.Index, nameof(action));
 
-        return this;
+        if (axis == PadAxis.None)
+        {
+            throw new ArgumentException($"'{action.Name}' cannot be bound to {nameof(PadAxis)}.{nameof(PadAxis.None)}.", nameof(axis));
+        }
+
+        return Accumulate(action, new AxisSource(axis, null, InputButton.None, InputButton.None));
     }
 
     /// <summary>
@@ -85,9 +96,14 @@ public sealed class InputConfiguration
     /// </summary>
     public InputConfiguration Bind(AxisAction action, MouseAxis axis)
     {
-        Bindings.Bind(action, axis);
+        RequireName(action.Index, nameof(action));
 
-        return this;
+        if (axis is not (MouseAxis.ScrollX or MouseAxis.ScrollY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, $"{nameof(MouseAxis)} has no such axis.");
+        }
+
+        return Accumulate(action, new AxisSource(PadAxis.None, axis, InputButton.None, InputButton.None));
     }
 
     /// <summary>
@@ -96,9 +112,11 @@ public sealed class InputConfiguration
     /// </summary>
     public InputConfiguration Bind(AxisAction action, InputButton negative, InputButton positive)
     {
-        Bindings.Bind(action, negative, positive);
+        RequireName(action.Index, nameof(action));
+        RequireButton(negative, action.Name, nameof(negative));
+        RequireButton(positive, action.Name, nameof(positive));
 
-        return this;
+        return Accumulate(action, new AxisSource(PadAxis.None, null, negative, positive));
     }
 
     /// <summary>
@@ -107,9 +125,10 @@ public sealed class InputConfiguration
     /// </summary>
     public InputConfiguration Rebind(InputAction action, params ReadOnlySpan<InputButton> buttons)
     {
-        Bindings.Rebind(action, buttons);
+        Require(action, buttons);
+        Row(ref _buttons, action.Index) = null;
 
-        return this;
+        return Bind(action, buttons);
     }
 
     /// <summary>
@@ -135,7 +154,40 @@ public sealed class InputConfiguration
     /// </exception>
     public InputConfiguration Replace(InputAction action, InputButton from, InputButton to)
     {
-        Bindings.Replace(action, from, to);
+        RequireName(action.Index, nameof(action));
+        RequireButton(to, action.Name, nameof(to));
+
+        ReadOnlySpan<InputButton> bound = Bound(_buttons, action.Index);
+        int slot = bound.IndexOf(from);
+        if (slot < 0)
+        {
+            throw new ArgumentException(
+                $"'{action.Name}' has no {from} bound to replace. Pass one of the buttons ButtonsFor returns, or bind {to} with Bind.",
+                nameof(from));
+        }
+
+        if (from == to)
+        {
+            return this;
+        }
+
+        // A new row rather than an edit, as Union writes. A span ButtonsFor handed out keeps the set it was read from.
+        InputButton[] row = new InputButton[bound.Contains(to) ? bound.Length - 1 : bound.Length];
+        int written = 0;
+        for (int i = 0; i < bound.Length; i++)
+        {
+            if (i == slot)
+            {
+                row[written++] = to;
+            }
+            else if (bound[i] != to)
+            {
+                row[written++] = bound[i];
+            }
+        }
+
+        _buttons[action.Index] = row;
+        BindingVersion++;
 
         return this;
     }
@@ -143,7 +195,9 @@ public sealed class InputConfiguration
     /// <summary>Removes every button bound to <paramref name="action"/>, which then reads as unbound.</summary>
     public InputConfiguration Unbind(InputAction action)
     {
-        Bindings.Unbind(action);
+        RequireName(action.Index, nameof(action));
+        Row(ref _buttons, action.Index) = null;
+        BindingVersion++;
 
         return this;
     }
@@ -151,13 +205,14 @@ public sealed class InputConfiguration
     /// <summary>Removes every source bound to <paramref name="action"/>, which then reads as unbound.</summary>
     public InputConfiguration Unbind(AxisAction action)
     {
-        Bindings.Unbind(action);
+        RequireName(action.Index, nameof(action));
+        Row(ref _sources, action.Index) = null;
 
         return this;
     }
 
     /// <summary>Buttons bound to <paramref name="action"/>. Empty when the action is unbound.</summary>
-    public ReadOnlySpan<InputButton> ButtonsFor(InputAction action) => Bindings.ButtonsFor(action);
+    public ReadOnlySpan<InputButton> ButtonsFor(InputAction action) => Bound(_buttons, action.Index);
 
     /// <summary>
     /// A stick reading inside <paramref name="stick"/> radially reads centred, and a trigger pull
@@ -197,10 +252,142 @@ public sealed class InputConfiguration
         return this;
     }
 
+    // Whether any button bound to action is held in snapshot, or any of only its mouse buttons or only the rest.
+    internal bool IsAnyDown(InputAction action, in DeviceSnapshot snapshot, bool? mouse = null)
+    {
+        ReadOnlySpan<InputButton> buttons = Bound(_buttons, action.Index);
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if ((mouse is not { } only || buttons[i].IsMouseButton == only) && buttons[i].IsDown(snapshot))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // What action reads in snapshot. Buttons and pad axes are summed and clamped to [-1, 1]. Wheel
+    // notches are a count and add on after the clamp. An unbound action reads 0.
+    internal float AxisValue(AxisAction action, in DeviceSnapshot snapshot)
+    {
+        ReadOnlySpan<AxisSource> sources = Bound(_sources, action.Index);
+
+        float bounded = 0f;
+        float notches = 0f;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            if (sources[i].Wheel is null)
+            {
+                bounded += sources[i].Read(snapshot);
+            }
+            else
+            {
+                notches += sources[i].Read(snapshot);
+            }
+        }
+
+        return Math.Clamp(bounded, -1f, 1f) + notches;
+    }
+
     private static void RequireDeadzone(float value, string parameterName)
     {
         Guard.Finite(value, parameterName);
         ArgumentOutOfRangeException.ThrowIfNegative(value, parameterName);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, 1f, parameterName);
+    }
+
+    private static ReadOnlySpan<T> Bound<T>(T[]?[] rows, int index) =>
+        (uint)index < (uint)rows.Length && rows[index] is { } bound ? bound : [];
+
+    // The row for an action, growing the table to reach it. Actions are interned in declaration order.
+    // A game's table is as long as the actions it declares.
+    private static ref T[]? Row<T>(ref T[]?[] rows, int index)
+    {
+        if (index >= rows.Length)
+        {
+            Array.Resize(ref rows, index + 1);
+        }
+
+        return ref rows[index];
+    }
+
+    // The checks Bind and Rebind share: a named action and at least one representable button.
+    private static void Require(InputAction action, ReadOnlySpan<InputButton> buttons)
+    {
+        RequireName(action.Index, nameof(action));
+
+        if (buttons.IsEmpty)
+        {
+            throw new ArgumentException("An action must be bound to at least one button.", nameof(buttons));
+        }
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            RequireButton(buttons[i], action.Name, nameof(buttons));
+        }
+    }
+
+    private static void RequireName(int index, string parameterName)
+    {
+        if (index == 0)
+        {
+            throw new ArgumentException("An action must be named.", parameterName);
+        }
+    }
+
+    private static void RequireButton(InputButton button, string actionName, string parameterName)
+    {
+        if (button.IsNone)
+        {
+            throw new ArgumentException(
+                $"'{actionName}' cannot be bound to {nameof(InputButton)}.{nameof(InputButton.None)}.",
+                parameterName);
+        }
+
+        // Checked once here so reading a snapshot never has to. A snapshot cannot hold a key or button
+        // outside its device's capacity. Binding one would silently never fire.
+        if (!button.IsRepresentable)
+        {
+            throw new ArgumentException(
+                $"'{actionName}' cannot be bound to {button}, which is outside its device's capacity.",
+                parameterName);
+        }
+    }
+
+    private static void Union<T>(ref T[]? row, ReadOnlySpan<T> items)
+    {
+        List<T> merged = row is { } existing ? [.. existing] : [];
+        foreach (T item in items)
+        {
+            if (!merged.Contains(item))
+            {
+                merged.Add(item);
+            }
+        }
+
+        row = [.. merged];
+    }
+
+    private InputConfiguration Accumulate(AxisAction action, AxisSource source)
+    {
+        Union(ref Row(ref _sources, action.Index), [source]);
+
+        return this;
+    }
+
+    // One contribution to an axis action: a pad axis, a wheel axis, or a digital pair. A wheel source
+    // reads a count of notches, not a bounded position. AxisValue keeps it out of the clamp.
+    private readonly record struct AxisSource(PadAxis Analog, MouseAxis? Wheel, InputButton Negative, InputButton Positive)
+    {
+        internal float Read(in DeviceSnapshot snapshot) => Wheel switch
+        {
+            MouseAxis.ScrollX => snapshot.Scroll.X,
+            MouseAxis.ScrollY => snapshot.Scroll.Y,
+            _ => Analog != PadAxis.None
+                ? snapshot.Axis(Analog)
+                : (Positive.IsDown(snapshot) ? 1f : 0f) - (Negative.IsDown(snapshot) ? 1f : 0f),
+        };
     }
 }

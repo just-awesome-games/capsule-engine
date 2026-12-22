@@ -20,7 +20,7 @@ internal static class OverlayFixtures
     // A run of one scene whose frame the scheduler places on Output.
     internal static OverlayRig Framing(Scene scene, SceneRegistry? registry = null)
     {
-        OverlayRig rig = new(new SceneHost(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run()), registry);
+        OverlayRig rig = new(new SceneHost(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run(stepHertz: 10)), registry);
         rig.Scheduler.Output = Output;
 
         return rig;
@@ -52,7 +52,7 @@ internal static class OverlayFixtures
                     _ => throw new InvalidOperationException($"Unexpected transition {target.Kind}."),
                 };
             },
-            run ?? new Run());
+            run ?? new Run(stepHertz: 10));
 
     internal static SceneRegistry CreateRegistry() =>
         new(

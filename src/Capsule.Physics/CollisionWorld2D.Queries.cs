@@ -11,6 +11,13 @@ public sealed partial class CollisionWorld2D
     // meets several faces at once, and all of them stopped it.
     private const float FractionBand = 1e-4f;
 
+    // World units added to tight bounds before they rule a pair out. They hold the skin and the rounding of the
+    // bounds' own coordinates, out to a million units.
+    private const float BoundsSlack = 0.25f;
+
+    // A sweep whose box covers this many times its band's area beyond the band is walked along the band.
+    private const float LongSweep = 4f;
+
     // How far a translation must lean into a surface, as a share of its length, to be driven into it.
     // A slide projected along a surface keeps a rounding residue far below this. The surface it slides
     // along then never stops it again.
@@ -42,19 +49,6 @@ public sealed partial class CollisionWorld2D
 
         contacts[position] = contact;
         written++;
-    }
-
-    // Slots are unique within a query. The unstable sort then yields one order. Sorting the slots as keys
-    // compares ints, where a comparison of contacts would copy two of them each call.
-    private void SortByHandle(Span<Contact2D> contacts)
-    {
-        Span<int> slots = _sortKeys.AsSpan(0, contacts.Length);
-        for (int index = 0; index < contacts.Length; index++)
-        {
-            slots[index] = contacts[index].Target.Collider.Index;
-        }
-
-        slots.Sort(contacts);
     }
 
     // Nearest first, with a tie-break that does not read the tree's current arrangement.
@@ -284,7 +278,7 @@ public sealed partial class CollisionWorld2D
             WalkGrid(grid, origin, unit, enter, exit, filter, admitsEvery, ref visitor);
         }
 
-        _tree.RayCast(origin, unit, visitor.Limit, filter.Bits, ref visitor);
+        _tree.RayCast(origin, Vector2.Zero, unit, visitor.Limit, filter.Bits, ref visitor);
 
         return visitor.Count;
     }
@@ -316,9 +310,18 @@ public sealed partial class CollisionWorld2D
         float strideX = stepX == 0 ? float.PositiveInfinity : size / MathF.Abs(unit.X);
         float strideY = stepY == 0 ? float.PositiveInfinity : size / MathF.Abs(unit.Y);
 
+        // A ray running exactly along a line between cells touches the cells on both sides of it, and the
+        // walk visits those on the right or below.
+        int besideX = stepX == 0 && x > 0 && start.X == x * size ? 1 : 0;
+        int besideY = stepY == 0 && y > 0 && start.Y == y * size ? 1 : 0;
+
         while (true)
         {
             TestCell(grid, x, y, origin, unit, filter, admitsEvery, ref visitor);
+            if (besideX + besideY > 0)
+            {
+                TestCell(grid, x - besideX, y - besideY, origin, unit, filter, admitsEvery, ref visitor);
+            }
 
             // Re-read every step. The limit tightens as hits are taken, and a filled span puts everything
             // beyond its farthest entry out of reach. A cell entered right at the limit is still tested,
@@ -505,11 +508,28 @@ public sealed partial class CollisionWorld2D
         Span<Contact2D> contacts)
     {
         int written = FindGridContacts(world, filter, tolerance, ignore, contacts, out _);
-        TouchVisitor visitor = new(this, world, filter, tolerance, ignore, contacts, written);
-        _tree.Query(world.Bounds.Expanded(tolerance), filter.Bits, ref visitor);
-        visitor.Order();
+        if (written == contacts.Length)
+        {
+            return written;
+        }
 
-        return visitor.Written;
+        foreach (int index in SlotsNear(world.Bounds.Expanded(tolerance), filter.Bits, ignore))
+        {
+            ref ColliderSlot slot = ref _slots[index];
+            float separation = Narrowphase2D.Separation(world, slot.World, out Vector2 normal, out Vector2 point);
+            if (separation > tolerance)
+            {
+                continue;
+            }
+
+            contacts[written++] = new Contact2D(CollisionTarget.ForCollider(HandleAt(index), slot.Layer), point, normal, Narrowphase2D.DepthOf(separation));
+            if (written == contacts.Length)
+            {
+                break;
+            }
+        }
+
+        return written;
     }
 
     // Writes the grid cells within tolerance of a shape, and returns how many were written. found is
@@ -729,7 +749,21 @@ public sealed partial class CollisionWorld2D
         }
 
         CastVisitor visitor = new(this, moving, translation, filter, ignore, throughOneWay, contacts, accumulator);
-        _tree.Query(swept, filter.Bits, ref visitor);
+
+        // A sweep fills most of its box until it runs diagonally well past its own size. Only then is the
+        // dearer walk along its band the shorter one.
+        Vector2 extent = start.Size;
+        Vector2 travel = Vector2.Abs(translation);
+        if (travel.X * travel.Y > LongSweep * ((extent.X * extent.Y) + (extent.X * travel.Y) + (extent.Y * travel.X)))
+        {
+            Vector2 half = (extent * 0.5f) + new Vector2(BoundsSlack);
+            _tree.RayCast(start.Center, half, translation, visitor.Limit, filter.Bits, ref visitor);
+        }
+        else
+        {
+            _tree.Query(swept, filter.Bits, ref visitor);
+        }
+
         accumulator = visitor.Accumulator;
     }
 
@@ -926,24 +960,8 @@ public sealed partial class CollisionWorld2D
             return default;
         }
 
-        Shape2D moving = shape.Translated(at);
-
-        if (moving.Kind == ShapeKind2D.Box && (translation.X == 0f || translation.Y == 0f))
-        {
-            // Shrunk on the axis it is not moving along. A face flush with its side then does not read
-            // as an obstacle, and a slide along a flat run cannot catch on a seam. A rounded shape needs
-            // no inset, since its advance already stops short of a tangent surface.
-            bool horizontal = translation.Y == 0f;
-            Aabb2D bounds = moving.Bounds;
-            Vector2 size = bounds.Size;
-            float across = horizontal ? size.Y : size.X;
-            float inset = MathF.Max(0f, MathF.Min(CollisionTolerance.LinearSlop, (across - (2f * Shape2D.PointTolerance)) * 0.5f));
-            Vector2 shrink = horizontal ? new Vector2(0f, inset) : new Vector2(inset, 0f);
-            moving = Shape2D.Box(new Aabb2D(bounds.Min + shrink, bounds.Max - shrink));
-        }
-
         CastAccumulator accumulator = default;
-        Cast(moving, translation, filter, ignore, contacts, throughOneWay, ref accumulator);
+        Cast(Inset(shape.Translated(at), translation), translation, filter, ignore, contacts, throughOneWay, ref accumulator);
 
         if (!accumulator.Hit || accumulator.Fraction >= 1f)
         {
@@ -959,6 +977,37 @@ public sealed partial class CollisionWorld2D
         Vector2 moved = travel > 0f ? translation * (travel / length) : Vector2.Zero;
 
         return new MovePass(moved, true, accumulator.Normal, accumulator.Written, accumulator.Found);
+    }
+
+    // What stops the first pass of a move, or false when nothing does. The first pass decides whether a move is
+    // stopped at all, since a slide only follows a stop.
+    internal bool FirstStop(in Shape2D shape, Vector2 at, Vector2 translation, CollisionFilter filter, ColliderHandle ignore, out Contact2D stop)
+    {
+        Shape2D moving = Inset(shape.Translated(at), translation);
+        bool stopped = Probe(moving, translation, filter, out ShapeCastHit2D hit, ignore) && hit.Fraction < 1f;
+        stop = stopped ? new Contact2D(hit.Target, hit.Point, hit.Normal, 0f) : default;
+
+        return stopped;
+    }
+
+    // A box moving along one axis, shrunk on the other. A face flush with its side then does not read as an
+    // obstacle, and a slide along a flat run cannot catch on a seam. A rounded shape needs no inset, since its
+    // advance already stops short of a tangent surface.
+    private static Shape2D Inset(in Shape2D moving, Vector2 translation)
+    {
+        if (moving.Kind != ShapeKind2D.Box || (translation.X != 0f && translation.Y != 0f))
+        {
+            return moving;
+        }
+
+        bool horizontal = translation.Y == 0f;
+        Aabb2D bounds = moving.Bounds;
+        Vector2 size = bounds.Size;
+        float across = horizontal ? size.Y : size.X;
+        float inset = MathF.Max(0f, MathF.Min(CollisionTolerance.LinearSlop, (across - (2f * Shape2D.PointTolerance)) * 0.5f));
+        Vector2 shrink = horizontal ? new Vector2(0f, inset) : new Vector2(inset, 0f);
+
+        return Shape2D.Box(new Aabb2D(bounds.Min + shrink, bounds.Max - shrink));
     }
 
     // The span across X of the flat face a target turns down, the underside a rising shape meets. False
@@ -1087,6 +1136,20 @@ public sealed partial class CollisionWorld2D
     // in then does not depend on the tree's arrangement.
     internal int CollidersNear(in Aabb2D box, ulong layers, ColliderHandle ignore, Span<ColliderHandle> found)
     {
+        Span<int> near = SlotsNear(box, layers, ignore);
+        int written = Math.Min(near.Length, found.Length);
+        for (int index = 0; index < written; index++)
+        {
+            found[index] = HandleAt(near[index]);
+        }
+
+        return near.Length;
+    }
+
+    // The slots of the shape colliders on `layers` whose broadphase boxes meet `box`, sorted, good until the
+    // next call.
+    private Span<int> SlotsNear(in Aabb2D box, ulong layers, ColliderHandle ignore)
+    {
         _near.Clear();
         NearVisitor visitor = new(this, ignore);
         _tree.Query(box, layers, ref visitor);
@@ -1095,13 +1158,8 @@ public sealed partial class CollisionWorld2D
         // a crowd. A sort given no comparison allocates on every call in a NativeAOT build.
         Span<int> near = CollectionsMarshal.AsSpan(_near);
         near.Sort(static (left, right) => left.CompareTo(right));
-        int written = Math.Min(near.Length, found.Length);
-        for (int index = 0; index < written; index++)
-        {
-            found[index] = HandleAt(near[index]);
-        }
 
-        return near.Length;
+        return near;
     }
 
     // Sweeps a pusher's shape from `from` along `translation` against one body standing `offset` from
@@ -1174,72 +1232,6 @@ public sealed partial class CollisionWorld2D
         }
     }
 
-    private ref struct TouchVisitor(
-        CollisionWorld2D world,
-        Shape2D shape,
-        CollisionFilter filter,
-        float tolerance,
-        ColliderHandle ignore,
-        Span<Contact2D> contacts,
-        int written) : ITreeVisitor2D
-    {
-        private readonly Span<Contact2D> _contacts = contacts;
-
-        private readonly int _first = written;
-        private int _written = written;
-
-        // Whether the span has filled. Filling orders the colliders written so far.
-        private bool _full;
-
-        // How many contacts the span holds, grid cells included.
-        internal readonly int Written => _written;
-
-        // Orders the colliders by slot once the query ends. A span that filled is in order already.
-        internal readonly void Order()
-        {
-            if (!_full)
-            {
-                world.SortByHandle(_contacts[_first.._written]);
-            }
-        }
-
-        public bool Visit(int proxyId)
-        {
-            if (!world.TryProxy(proxyId, filter, ignore, out int index))
-            {
-                return true;
-            }
-
-            ref ColliderSlot slot = ref world._slots[index];
-
-            float separation = Narrowphase2D.Separation(shape, slot.World, out Vector2 normal, out Vector2 point);
-            if (separation > tolerance)
-            {
-                return true;
-            }
-
-            Contact2D contact = new(CollisionTarget.ForCollider(world.HandleAt(index), slot.Layer), point, normal, Narrowphase2D.DepthOf(separation));
-
-            // Contacts land unordered while the span has room, and one sort orders a crowd of them. A
-            // span that fills is ordered then and keeps its lowest slots from there.
-            if (_written < _contacts.Length)
-            {
-                _contacts[_written++] = contact;
-                return true;
-            }
-
-            if (!_full)
-            {
-                world.SortByHandle(_contacts[_first.._written]);
-                _full = true;
-            }
-
-            InsertByHandle(_contacts, _first, ref _written, contact);
-
-            return true;
-        }
-    }
-
     private ref struct CastVisitor(
         CollisionWorld2D world,
         Shape2D moving,
@@ -1248,11 +1240,21 @@ public sealed partial class CollisionWorld2D
         ColliderHandle ignore,
         bool throughOneWay,
         Span<Contact2D> contacts,
-        CastAccumulator accumulator) : ITreeVisitor2D
+        CastAccumulator accumulator) : ITreeVisitor2D, IRayVisitor2D
     {
         private readonly Span<Contact2D> _contacts = contacts;
 
         internal CastAccumulator Accumulator = accumulator;
+
+        // How far along the sweep a hit still counts, which is past the nearest so far by more than the band.
+        internal readonly float Limit => Accumulator.Hit ? MathF.Min(1f, Accumulator.Fraction + (2f * FractionBand)) : 1f;
+
+        public float Visit(int proxyId, float maxFraction)
+        {
+            Visit(proxyId);
+
+            return Limit;
+        }
 
         public bool Visit(int proxyId)
         {

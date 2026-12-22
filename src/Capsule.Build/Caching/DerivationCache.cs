@@ -93,13 +93,13 @@ internal sealed class DerivationCache
         Dictionary<string, FileRecordJson> files = new(Keys.PathComparer);
         foreach ((string file, FileRecordJson? record) in read.Files)
         {
-            if (record?.Sha256 is not null)
+            if (record?.Sha256 is { Length: > 0 })
             {
                 files.TryAdd(file, record);
             }
         }
 
-        DerivationCache cache = new(path, started, read.Started, read.Clean, configuration, new ContentHashes(files, read.Started, requests, project));
+        DerivationCache cache = new(path, started, read.Started, read.Clean, configuration, new ContentHashes(files, read.Started, started, requests, project));
         foreach ((string step, Dictionary<string, DerivationJson>? entries) in read.Derivations)
         {
             Dictionary<string, DerivationJson> byName = new(Keys.PathComparer);
@@ -278,9 +278,7 @@ internal sealed class DerivationCache
     };
 
     /// <summary>Writes the cache through a temporary beside it, holding exactly the derivations this run completed.</summary>
-    internal void Write() => Write(clean: null);
-
-    /// <summary>Writes the cache through a temporary beside it, holding exactly the derivations this run completed.</summary>
+    /// <param name="clean">What a clean run left, or null for any other run.</param>
     internal void Write(CleanBuildJson? clean)
     {
         DerivationCacheJson written = new()

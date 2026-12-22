@@ -253,7 +253,7 @@ public sealed class DebugDrawTests
     }
 
     private static SceneHost CreateHost(Scene scene) =>
-        new(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run());
+        new(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run(stepHertz: 10));
 
     // Emits a hitbox line and a label on the named tick, or on every tick when none is named. The
     // line's start is the tick. A test can tell which step's draw it is looking at. A third

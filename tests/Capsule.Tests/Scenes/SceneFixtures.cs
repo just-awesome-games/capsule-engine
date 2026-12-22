@@ -154,7 +154,7 @@ internal static partial class SceneFixtures
     }
 
     internal static StepContext Step(long tick = 0, Vector2 output = default, double seconds = StepMeasurement.StepSeconds) =>
-        new(seconds, new InputState(new ActionBindings()), tick, output);
+        new(seconds, new InputState(new InputConfiguration()), tick, output);
 
     /// <summary>A host running a fresh scene of <paramref name="entities"/> on a default run.</summary>
     internal static SimulationHost Simulate(params ReadOnlySpan<Entity> entities) => Simulate(null, entities);
@@ -182,7 +182,7 @@ internal static partial class SceneFixtures
     /// <summary>A camera framing <see cref="OneScreen"/>, confined to <paramref name="bounds"/> or that screen.</summary>
     /// <param name="transition">The bounds transition, or null for the camera's default.</param>
     /// <param name="bounds">The confining rect, or null for <see cref="OneScreen"/>.</param>
-    internal static (SceneSimulation Simulation, Camera Camera) Pinned(BoundsTransition? transition = null, Rect? bounds = null)
+    internal static (SceneSimulation Simulation, Camera Camera) Pinned(BoundsTransition? transition = null, Rect? bounds = null, Run? run = null)
     {
         HookScene scene = new(start: s =>
         {
@@ -194,7 +194,7 @@ internal static partial class SceneFixtures
             }
         });
 
-        return (new SceneSimulation(scene), scene.Camera);
+        return (new SceneSimulation(scene, run: run), scene.Camera);
     }
 
     /// <summary>A camera one <see cref="Viewport"/> across that follows <paramref name="subject"/>, set up by <paramref name="configure"/>.</summary>

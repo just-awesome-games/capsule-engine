@@ -52,35 +52,17 @@ internal sealed unsafe class WindowHost
     // The frame times the overlay and the diagnostics read, null in a shipping build.
     private readonly FrameClock? _clock;
 
-    // The host reaches the overlay through delegates built in the guarded block, which lets a shipping
-    // publish trim the overlay's methods away.
-    private readonly Func<DeviceSnapshot, FrameRenderer, DeviceSnapshot>? _interceptOverlay;
-    private readonly Action<FrameRenderer>? _updateOverlay;
-    private readonly Action<FrameRenderer>? _drawOverlay;
-    private readonly Action<SoundDevice>? _attachOverlaySound;
-    private readonly Func<bool>? _overlayHeld;
-    private readonly IDisposable? _overlayHost;
+    // Null in a shipping build. The switch's check in each getter lets a shipping publish drop every call made
+    // through it. The latency measurement is null unless the builder asked for one.
+    private DebugOverlay? Overlay { get => Development.IsSupported ? field : null; }
 
-    // The latency measurement's three moments, built in the same guarded block as the overlay's and
-    // null unless the builder asked for one.
-    private readonly Action<InputEvents>? _latencyTaken;
-    private readonly Action<int>? _latencyStepped;
-    private readonly Action? _latencyPresented;
-    private readonly IDisposable? _latency;
+    private InputLatency? Latency { get => Development.IsSupported ? field : null; }
 
     // The logical name a shell embeds its window icon under.
     private const string WindowIconResource = "Icon.png";
 
     // The real time a fast-forwarding replay steps for in one frame, which keeps the window answering.
     private static readonly long FastForwardTicks = Stopwatch.Frequency / 30;
-
-    // Opens the overlay over a replay that has reached its end, with the outcome on its status line. Null
-    // in a shipping build.
-    private readonly Action<string>? _holdOverlay;
-
-    // Tells the overlay to let go of the scene the run just left, ahead of the boundary's collection. Null
-    // in a shipping build.
-    private readonly Action? _leaveOverlayScene;
 
     // SDL's window, zero until Open creates it and after Close destroys it.
     private nint _window;
@@ -149,7 +131,7 @@ internal sealed unsafe class WindowHost
         scenes.RetainsDrawState = true;
 
         _scheduler = new FixedStepScheduler(
-            builder.StepSeconds,
+            scenes.Run.StepSeconds,
             builder.MaxStepsPerFrame,
             scenes.Run.InputState,
             replay is null ? builder.Driver : null,
@@ -158,48 +140,11 @@ internal sealed unsafe class WindowHost
             replay: replay);
         _replaying = replay is not null;
 
-        if (Development.IsSupported && builder.InputLatencyPath is { } latencyPath)
-        {
-            InputLatency latency = new(latencyPath);
-            _latency = latency;
-            _latencyTaken = events => latency.Take(events.PressTimes);
-            _latencyStepped = latency.Stepped;
-            _latencyPresented = latency.Presented;
-        }
-
         if (Development.IsSupported)
         {
-            FrameClock clock = diagnostics?.Clock ?? new FrameClock(builder.Timestamp);
-            _clock = clock;
-            DebugOverlay overlay = new(builder.Input.DebugOverlayButton, _scheduler, scenes, clock, builder.Scenes, recordings: recorder is null ? null : builder.RecordingsDirectory());
-            _overlayHost = overlay;
-            _holdOverlay = overlay.HoldAt;
-            _leaveOverlayScene = overlay.LeaveScene;
-            _interceptOverlay = (snapshot, renderer) => overlay.Intercept(
-                snapshot,
-                renderer.ScreenLayer,
-                DebugOverlay.ScaleFor(renderer.WindowSize.Height),
-                renderer.WorldPlacement);
-            _updateOverlay = overlay.Update;
-            _drawOverlay = overlay.Draw;
-            _overlayHeld = () => overlay.IsOpen || overlay.IsHidden;
-            // Built here so the sound device is reachable from the overlay only through this block, and
-            // a shipping publish trims it with the overlay.
-            _attachOverlaySound = device =>
-            {
-                overlay.Scene.Pane.Sound = device;
-                overlay.HoldChanged = held =>
-                {
-                    if (held)
-                    {
-                        device.Player.Suspend();
-                    }
-                    else
-                    {
-                        device.Player.Resume();
-                    }
-                };
-            };
+            _clock = diagnostics?.Clock ?? new FrameClock(builder.Timestamp);
+            Overlay = new DebugOverlay(builder.Input.DebugOverlayButton, _scheduler, scenes, _clock, builder.Scenes, recordings: recorder is null ? null : builder.RecordingsDirectory());
+            Latency = builder.InputLatencyPath is { } latencyPath ? new InputLatency(latencyPath) : null;
         }
 
         _diagnostics?.Mark(FrameDiagnostics.Stage.HostConstructed);
@@ -394,9 +339,7 @@ internal sealed unsafe class WindowHost
 
         if (_device is { } sound)
         {
-            // The overlay's hold is a standstill, and the ear should hear it as one. Its frame pane
-            // counts the mix's gaps.
-            _attachOverlaySound?.Invoke(sound);
+            Overlay?.AttachSound(sound);
         }
 
         scenes.FollowSteps(_scheduler, _audio);
@@ -494,7 +437,7 @@ internal sealed unsafe class WindowHost
         InputEvents events = _input.Take();
         if (active)
         {
-            _latencyTaken?.Invoke(events);
+            Latency?.Take(events.PressTimes);
         }
 
         if (events.KeymapChanged)
@@ -521,9 +464,9 @@ internal sealed unsafe class WindowHost
             _scheduler.SeedDevice(_builder.Driver is null && _pad.ActivePad != 0 ? InputDevice.Gamepad : InputDevice.KeyboardMouse);
         }
 
-        if (_interceptOverlay is { } intercept)
+        if (Overlay is { } overlay)
         {
-            sampled = intercept(sampled, _renderer);
+            sampled = overlay.Intercept(sampled, _renderer.ScreenLayer, DebugOverlay.ScaleFor(_renderer.WindowSize.Height), _renderer.WorldPlacement);
         }
 
         // Before the steps, which may read it.
@@ -574,16 +517,16 @@ internal sealed unsafe class WindowHost
             }
 
             Log.Info(ended.Outcome);
-            _holdOverlay?.Invoke(ended.Outcome);
+            Overlay?.HoldAt(ended.Outcome);
         }
 
         // After the steps, which may have changed the trigger deadzone. The next frame's events are
         // read against the deadzone the run settled.
         _input.UseTriggerDeadzone(_builder.Input.TriggerDeadzone);
 
-        _latencyStepped?.Invoke(_scheduler.StepsThisFrame);
+        Latency?.Stepped(_scheduler.StepsThisFrame);
 
-        _updateOverlay?.Invoke(_renderer);
+        Overlay?.Update(_renderer);
 
         // After the steps that may have asked for a prefetch. Texture pages upload in the frame's own
         // copy pass.
@@ -609,7 +552,7 @@ internal sealed unsafe class WindowHost
         _cursor.Apply(
             _scenes.Run.Cursor,
             _scheduler.ActiveDevice == InputDevice.Gamepad,
-            _overlayHeld?.Invoke() ?? false,
+            Overlay is { IsOpen: true } or { IsHidden: true },
             _renderer.ScreenLayer.Scale);
 
         // Every frame, after the steps. The window keeps its apparent size across displays, then follows
@@ -620,7 +563,7 @@ internal sealed unsafe class WindowHost
         }
 
         ApplyDisplay(_scenes.Run.Display);
-        _capPeriodSeconds = FramePacer.PeriodSeconds(_scenes.Run.Display, active, _minimized, _builder.StepSeconds, _builder.Uncapped);
+        _capPeriodSeconds = FramePacer.PeriodSeconds(_scenes.Run.Display, active, _minimized, _scenes.Run.StepSeconds, _builder.Uncapped);
         _scheduler.FramePeriodSeconds = FramePacer.FrameSeconds(
             _capPeriodSeconds,
             !_minimized && _presented == VSyncMode.On,
@@ -704,9 +647,9 @@ internal sealed unsafe class WindowHost
         // overlay and the submission, which presents and writes a capture, are excluded.
         bool budgetSpent = _diagnostics?.EndDraw(_renderer.UploadedBytes, _gpu.TextureBytes) ?? false;
 
-        _drawOverlay?.Invoke(_renderer);
+        Overlay?.Draw(_renderer);
         _renderer.Submit();
-        _latencyPresented?.Invoke();
+        Latency?.Presented();
 
         return budgetSpent;
     }
@@ -727,8 +670,8 @@ internal sealed unsafe class WindowHost
         // written, and a pad left buzzing is what the player would notice.
         Release(ref failure, _rumble.Silence);
 
-        Release(ref failure, () => _overlayHost?.Dispose());
-        Release(ref failure, () => _latency?.Dispose());
+        Release(ref failure, () => Overlay?.Dispose());
+        Release(ref failure, () => Latency?.Dispose());
         Release(ref failure, () => _cursor?.Dispose());
 
         // After the motors rest, which writes to the open pads.
@@ -799,7 +742,7 @@ internal sealed unsafe class WindowHost
     // The overlay lets go of the outgoing scene before the collection runs.
     private void EnterScene()
     {
-        _leaveOverlayScene?.Invoke();
+        Overlay?.LeaveScene();
 
         // What the renderer kept for the outgoing scene is collected with it.
         _renderer.ForgetRetained();

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using Capsule.Build.Caching;
 using Capsule.Build.Fonts;
@@ -72,7 +73,8 @@ internal static class ImportStep
                 claim.Source.Path,
                 [claim.Source.Path],
                 $"importer={claim.Importer.GetType().FullName}; root={pass.Requests.AssetRoot}; tileSize={pass.Configuration.TileSize}; text={(claim.Importer as FontBaker)?.Stamp}",
-                claim.Importer.GetType().Assembly),
+                // The build project sets the importer's options in code, and its build covers every assembly it references.
+                Assembly.GetEntryAssembly() ?? claim.Importer.GetType().Assembly),
             (claim, files) => Import(pass, claim.Source, claim.Importer, files),
             DerivationCacheJsonContext.Default.DictionaryStringFileRecordJson,
             pass.Imported))

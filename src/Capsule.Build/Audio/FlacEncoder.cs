@@ -6,11 +6,10 @@ using Capsule.Audio;
 namespace Capsule.Build.Audio;
 
 /// <summary>
-/// Encodes a WAVE source of integer samples as FLAC (RFC 9639), losslessly and within the format's
-/// streamable subset, which every stock decoder reads.
+/// Encodes a WAVE source of integer samples as FLAC (RFC 9639), losslessly.
 /// </summary>
 /// <remarks>
-/// Each frame tries the four stereo decorrelations, and each subframe tries constant, verbatim, every
+/// Each frame tries its channels as they are and as mid and side, and each subframe tries constant, verbatim, every
 /// fixed predictor and every LPC order to 12, keeping whichever codes in fewest bits.
 /// </remarks>
 internal static class FlacEncoder
@@ -18,7 +17,7 @@ internal static class FlacEncoder
     /// <summary>Samples per channel in every frame but the last.</summary>
     internal const int BlockSize = 4096;
 
-    // The subset's limits at rates to 48 kHz: LPC order 12 and Rice partition order 8.
+    // Below the format's limits, LPC order 32 and Rice partition order 15. Each order costs build time.
     private const int MaxLpcOrder = 12;
     private const int MaxFixedOrder = 4;
     private const int MaxPartitionOrder = 8;
@@ -78,7 +77,7 @@ internal static class FlacEncoder
         }
 
         long[][] block = [.. Enumerable.Range(0, channels).Select(_ => new long[BlockSize])];
-        Encoder encoder = new(bits, rate, channels);
+        Encoder encoder = new(bits, channels);
         using MemoryStream frames = new();
         int minFrame = int.MaxValue;
         int maxFrame = 0;
@@ -220,11 +219,8 @@ internal static class FlacEncoder
     // Folds a signed residual onto the unsigned integers, as Rice coding takes it: 0, -1, 1, -2, ...
     private static ulong Fold(long residual) => (ulong)((residual << 1) ^ (residual >> 63));
 
-    // Bits a two's-complement field needs to hold every residual whose folded value is at most folded.
-    private static int SignedWidth(ulong folded) => folded == 0 ? 0 : 64 - BitOperations.LeadingZeroCount(folded >> 1) + 1;
-
     // One stream's frames, built with scratch reused across every frame of it.
-    private sealed class Encoder(int bits, uint rate, int channels)
+    private sealed class Encoder(int bits, int channels)
     {
         // A frame codes no longer than verbatim: two channels of at most 33 bits a sample, which this
         // holds with room to spare.
@@ -239,15 +235,10 @@ internal static class FlacEncoder
         internal ReadOnlySpan<byte> Frame(long[][] block, int count, long number)
         {
             int assignment = channels - 1;
-            Subframe first;
-            Subframe second;
+            Subframe first = _plans[0].Plan(block[0].AsSpan(0, count), bits);
+            Subframe second = first;
 
-            if (channels == 1)
-            {
-                first = _plans[0].Plan(block[0].AsSpan(0, count), bits);
-                second = first;
-            }
-            else
+            if (channels == 2)
             {
                 Span<long> left = block[0].AsSpan(0, count);
                 Span<long> right = block[1].AsSpan(0, count);
@@ -257,14 +248,13 @@ internal static class FlacEncoder
                     _side[i] = left[i] - right[i];
                 }
 
-                Subframe l = _plans[0].Plan(left, bits);
-                Subframe r = _plans[1].Plan(right, bits);
-                Subframe m = _plans[2].Plan(_mid.AsSpan(0, count), bits);
-                Subframe s = _plans[3].Plan(_side.AsSpan(0, count), bits + 1);
-
-                // Independent, left-side, side-right, mid-side: channel assignments 1, 8, 9 and 10.
-                (int Assignment, Subframe First, Subframe Second)[] choices = [(1, l, r), (8, l, s), (9, s, r), (10, m, s)];
-                (assignment, first, second) = choices.MinBy(choice => choice.First.Bits + choice.Second.Bits);
+                second = _plans[1].Plan(right, bits);
+                Subframe mid = _plans[2].Plan(_mid.AsSpan(0, count), bits);
+                Subframe side = _plans[3].Plan(_side.AsSpan(0, count), bits + 1);
+                if (mid.Bits + side.Bits < first.Bits + second.Bits)
+                {
+                    (assignment, first, second) = (FlacFormat.MidSide, mid, side);
+                }
             }
 
             BitWriter writer = new(_frame);
@@ -282,55 +272,16 @@ internal static class FlacEncoder
             return writer.Written;
         }
 
-        private void Header(BitWriter writer, int count, int assignment, long number)
+        private static void Header(BitWriter writer, int count, int assignment, long number)
         {
             writer.Write(FlacFormat.Sync, 16);
+            writer.Write(FlacFormat.SizeAndRateCodes, 8);
 
-            int sizeCode = count switch
-            {
-                192 => 1,
-                576 or 1152 or 2304 or 4608 => 2 + BitOperations.Log2((uint)(count / 576)),
-                _ when count >= 256 && BitOperations.IsPow2(count) => 8 + BitOperations.Log2((uint)(count / 256)),
-                _ when count <= 256 => 6,
-                _ => 7,
-            };
-
-            int listed = FlacFormat.Rates.IndexOf((int)rate);
-            int rateCode = listed > 0 ? listed
-                : rate % 1000 == 0 && rate / 1000 <= 255 ? 12
-                : rate <= 0xFFFF ? 13
-                : rate % 10 == 0 && rate / 10 <= 0xFFFF ? 14
-                : 0;
-
-            writer.Write((ulong)sizeCode, 4);
-            writer.Write((ulong)rateCode, 4);
+            // STREAMINFO holds the bit depth, which a zero names, and a reserved bit closes the byte.
             writer.Write((ulong)assignment, 4);
-            writer.Write((ulong)FlacFormat.Depths.IndexOf(bits), 3);
-            writer.Write(0, 1);
+            writer.Write(0, 4);
             Utf8(writer, number);
-
-            if (sizeCode == 6)
-            {
-                writer.Write((ulong)(count - 1), 8);
-            }
-            else if (sizeCode == 7)
-            {
-                writer.Write((ulong)(count - 1), 16);
-            }
-
-            if (rateCode == 12)
-            {
-                writer.Write(rate / 1000, 8);
-            }
-            else if (rateCode == 13)
-            {
-                writer.Write(rate, 16);
-            }
-            else if (rateCode == 14)
-            {
-                writer.Write(rate / 10, 16);
-            }
-
+            writer.Write((ulong)(count - 1), 16);
             writer.Write(FlacFormat.Crc8(writer.Written), 8);
         }
 
@@ -674,20 +625,15 @@ internal static class FlacEncoder
         }
     }
 
-    // A residual's Rice partitioning: its partition order and each partition's parameter, where an
-    // escaped partition stores its residuals raw at a fixed width instead.
+    // A residual's Rice partitioning: its partition order and each partition's parameter.
     private sealed class Partitions
     {
         private const int Partitions8 = 1 << MaxPartitionOrder;
 
-        // Per partition at the finest order: the sum of folded residuals and the largest of them.
+        // Per partition at the finest order, the sum of its folded residuals.
         private readonly ulong[] _sums = new ulong[Partitions8];
-        private readonly ulong[] _largest = new ulong[Partitions8];
 
         private readonly int[] _parameters = new int[Partitions8];
-
-        // A parameter of -1 escapes its partition, and _raw holds the width of its residuals.
-        private readonly int[] _raw = new int[Partitions8];
 
         private int _order;
         private bool _wide;
@@ -708,21 +654,16 @@ internal static class FlacEncoder
                 int start = p == 0 ? 0 : (p * length) - predictorOrder;
                 int end = ((p + 1) * length) - predictorOrder;
                 ulong sum = 0;
-                ulong largest = 0;
                 for (int i = start; i < end; i++)
                 {
-                    ulong folded = Fold(residual[i]);
-                    sum += folded;
-                    largest = Math.Max(largest, folded);
+                    sum += Fold(residual[i]);
                 }
 
                 _sums[p] = sum;
-                _largest[p] = largest;
             }
 
             long best = long.MaxValue;
             Span<int> parameters = stackalloc int[Partitions8];
-            Span<int> raw = stackalloc int[Partitions8];
 
             for (int order = finest; order >= 0; order--)
             {
@@ -732,7 +673,6 @@ internal static class FlacEncoder
                     for (int p = 0; p < partitionCount; p++)
                     {
                         _sums[p] = _sums[2 * p] + _sums[(2 * p) + 1];
-                        _largest[p] = Math.Max(_largest[2 * p], _largest[(2 * p) + 1]);
                     }
                 }
 
@@ -741,23 +681,9 @@ internal static class FlacEncoder
                 for (int p = 0; p < partitionCount; p++)
                 {
                     long samples = (count >> order) - (p == 0 ? predictorOrder : 0);
-                    (int parameter, long rice) = Parameter(_sums[p], samples);
-                    int width = SignedWidth(_largest[p]);
-                    long escaped = 5 + (samples * width);
-
-                    // The escape's 5-bit width field holds at most 31.
-                    if (escaped < rice && width < 32)
-                    {
-                        parameters[p] = -1;
-                        raw[p] = width;
-                        bits += escaped;
-                    }
-                    else
-                    {
-                        parameters[p] = parameter;
-                        bits += rice;
-                        wide |= parameter > 14;
-                    }
+                    (parameters[p], long rice) = Parameter(_sums[p], samples);
+                    bits += rice;
+                    wide |= parameters[p] > 14;
                 }
 
                 bits += partitionCount * (wide ? 5 : 4);
@@ -767,7 +693,6 @@ internal static class FlacEncoder
                     _order = order;
                     _wide = wide;
                     parameters[..partitionCount].CopyTo(_parameters);
-                    raw[..partitionCount].CopyTo(_raw);
                 }
             }
 
@@ -779,12 +704,10 @@ internal static class FlacEncoder
             _order = other._order;
             _wide = other._wide;
             other._parameters.AsSpan(0, 1 << _order).CopyTo(_parameters);
-            other._raw.AsSpan(0, 1 << _order).CopyTo(_raw);
         }
 
         internal void Write(BitWriter writer, ReadOnlySpan<long> residual, int count, int predictorOrder)
         {
-            int escape = _wide ? 31 : 15;
             int parameterBits = _wide ? 5 : 4;
             writer.Write(_wide ? 1UL : 0UL, 2);
             writer.Write((ulong)_order, 4);
@@ -795,18 +718,6 @@ internal static class FlacEncoder
                 int samples = (count >> _order) - (p == 0 ? predictorOrder : 0);
                 ReadOnlySpan<long> partition = residual.Slice(index, samples);
                 index += samples;
-
-                if (_parameters[p] < 0)
-                {
-                    writer.Write((ulong)escape, parameterBits);
-                    writer.Write((ulong)_raw[p], 5);
-                    foreach (long r in partition)
-                    {
-                        writer.Write((ulong)r, _raw[p]);
-                    }
-
-                    continue;
-                }
 
                 int k = _parameters[p];
                 writer.Write((ulong)k, parameterBits);

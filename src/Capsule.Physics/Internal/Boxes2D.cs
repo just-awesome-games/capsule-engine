@@ -40,8 +40,8 @@ internal static class Boxes2D
     }
 
     // The fraction of translation at which moving first touches target over a non-zero extent.
-    // Returns false when they never touch, or meet only along a line of zero width. Fraction is 0
-    // when they already overlap.
+    // Returns false when they never touch, slide flush along each other or meet only at a corner.
+    // Fraction is 0 when they already overlap.
     internal static bool Sweep(
         in Aabb2D moving,
         Vector2 translation,
@@ -67,7 +67,11 @@ internal static class Boxes2D
         Vector2 half = moving.Size * 0.5f;
         Aabb2D grown = new(target.Min - half, target.Max + half);
 
-        if (!Rays2D.RayBox(grown, moving.Center, translation, 1f, out fraction, out normal))
+        // A ray that leaves the grown box where it enters only clips its corner. The exit is measured past
+        // the translation's end, where a sweep that stops exactly on a face still reaches it.
+        if (!Rays2D.RayBoxRange(grown, moving.Center, translation, float.PositiveInfinity, out fraction, out float exit, out normal)
+            || fraction > 1f
+            || exit <= fraction)
         {
             return false;
         }

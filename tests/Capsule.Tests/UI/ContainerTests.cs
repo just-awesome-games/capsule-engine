@@ -3,6 +3,7 @@ using Capsule.Rendering;
 using Capsule.Scenes;
 using Capsule.Tests.Scenes;
 using Capsule.UI;
+using static Capsule.Tests.UI.FocusFixtures;
 
 namespace Capsule.Tests.UI;
 
@@ -10,8 +11,6 @@ namespace Capsule.Tests.UI;
 // and a read after any change sees the new one.
 public sealed class ContainerTests
 {
-    private static readonly Vector2 Canvas = new(100f, 50f);
-
     [Fact]
     public void ABox_SlotsVisibleChildrenInOrderAndEachChildsAnchorPlacesItInItsSlot()
     {
@@ -27,7 +26,7 @@ public sealed class ContainerTests
         ColorRect wide = Leaf(box, Anchor.TopWide, new Vector2(0f, 3f));
         ColorRect widest = Leaf(box, Anchor.TopLeft, new Vector2(20f, 5f));
 
-        using SimulationHost run = Run(box);
+        using SimulationHost run = Hosted(box);
 
         // The inside starts at (6, 6) and is as wide as the widest child. The hidden child takes no
         // slot. The rows are 4, 4, 3 and 5 tall with 2 between them.
@@ -48,7 +47,7 @@ public sealed class ContainerTests
         ColorRect leaf = Leaf(inner, Anchor.TopLeft, new Vector2(10f, 4f));
         ColorRect after = Leaf(outer, Anchor.TopWide, new Vector2(0f, 5f));
 
-        using SimulationHost run = Run(outer);
+        using SimulationHost run = Hosted(outer);
 
         Assert.Equal(new Rect(0f, 4f, 10f, 5f), after.Bounds);
 
@@ -70,7 +69,7 @@ public sealed class ContainerTests
         ColorRect cornered = Leaf(grid, Anchor.BottomRight, new Vector2(2f, 1f));
         ColorRect last = Leaf(grid, Anchor.TopLeft, new Vector2(3f, 3f));
 
-        using SimulationHost run = Run(grid);
+        using SimulationHost run = Hosted(grid);
 
         // Columns of 6 and 8, rows of 3, 5 and 3. A cell is its column's width and its row's height. A
         // child anchored to its far corner sits there and not at its own size.
@@ -105,7 +104,7 @@ public sealed class ContainerTests
         ColorRect broken = Leaf(flow, Anchor.TopLeft, new Vector2(11f, 2f));
         ColorRect over = Leaf(flow, Anchor.TopLeft, new Vector2(40f, 2f));
 
-        using SimulationHost run = Run(flow);
+        using SimulationHost run = Hosted(flow);
 
         // The hidden child takes no cell. A cell is as tall as its row, and an odd pixel of a centred row's
         // slack goes to the right.
@@ -124,7 +123,7 @@ public sealed class ContainerTests
         FlowContainer flow = new(Anchor.TopLeft, Vector2.Zero) { Padding = new Insets(8f), Alignment = HorizontalAlignment.Center };
         ColorRect cell = Leaf(flow, Anchor.TopLeft, new Vector2(20.1f, 4f));
 
-        using SimulationHost run = Run(flow);
+        using SimulationHost run = Hosted(flow);
 
         Assert.Equal(8f, cell.Bounds.Left);
     }
@@ -134,17 +133,17 @@ public sealed class ContainerTests
     public void AFlow_BreaksAgainWhenTheWidthItTakesChanges()
     {
         FlowContainer flow = new(Anchor.TopWide, Vector2.Zero) { Spacing = new Vector2(4f, 0f) };
-        ColorRect[] cells = [.. Enumerable.Range(0, 4).Select(_ => Leaf(flow, Anchor.TopLeft, new Vector2(30f, 5f)))];
+        ColorRect[] cells = [.. Enumerable.Range(0, 4).Select(_ => Leaf(flow, Anchor.TopLeft, new Vector2(60f, 5f)))];
 
-        using SimulationHost run = Run(flow);
+        using SimulationHost run = Hosted(flow);
 
-        Assert.Equal([0f, 34f, 68f, 0f], cells.Select(static cell => cell.Bounds.Left));
+        Assert.Equal([0f, 64f, 128f, 0f], cells.Select(static cell => cell.Bounds.Left));
         Assert.Equal(5f, cells[3].Bounds.Top);
 
-        run.Run.Canvas = new Vector2(70f, 50f);
+        run.Run.Canvas = new Vector2(140f, 50f);
         run.Step();
 
-        Assert.Equal([0f, 34f, 0f, 34f], cells.Select(static cell => cell.Bounds.Left));
+        Assert.Equal([0f, 64f, 0f, 64f], cells.Select(static cell => cell.Bounds.Left));
         Assert.Equal(5f, cells[3].Bounds.Top);
     }
 
@@ -156,6 +155,4 @@ public sealed class ContainerTests
 
         return rect;
     }
-
-    private static SimulationHost Run(Entity root) => SceneFixtures.Simulate(new Run { Canvas = Canvas }, root);
 }

@@ -85,22 +85,24 @@ public sealed class PathFollower2DTests
         Assert.Equal(Origin + new Vector2(10f, 0f), holder.Position);
     }
 
-    // A component keeps its state while its entity is out of a scene.
+    // Each life of a reused entity follows the path from its own place, from the offset the follower was built with.
     [Fact]
-    public void AnEntityRejoiningAScene_CarriesOnFromWhereItLeftThePath()
+    public void AnEntityRejoiningAScene_StartsThePathAgainFromWhereItNowStands()
     {
-        PathFollower2D follower = new(Track) { Speed = UnitAStep };
+        PathFollower2D follower = new(Track) { Speed = UnitAStep, Offset = 2f };
         SceneFixtures.Holder holder = new(Origin, follower);
         using SimulationHost run = SceneFixtures.Simulate(holder);
         run.Step(5);
-        float offset = follower.Offset;
 
         run.Scene.Remove(holder);
+        holder.Position = 2f * Origin;
         run.Scene.Add(holder);
+
+        Assert.Equal((2f * Origin) + new Vector2(2f, 0f), holder.Position);
+
         run.Step();
 
-        Assert.Equal(offset + 1f, follower.Offset, Tolerance);
-        Assert.Equal(Origin + Track.PointAt(offset + 1f), holder.Position);
+        Assert.Equal((2f * Origin.X) + 3f, holder.Position.X, Tolerance);
     }
 
     [Fact]

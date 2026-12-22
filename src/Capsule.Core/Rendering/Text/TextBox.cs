@@ -8,9 +8,13 @@ namespace Capsule.Rendering;
 // font pixels.
 internal static class TextBox
 {
+    // How far short of a whole font pixel a box still holds it. Scaling a box and dividing the scale out again can
+    // lose the last bit of its width, which would otherwise cost the box a pixel and wrap a run that fits it.
+    private const float Rounding = 1f / 256f;
+
     // Only a positive scale converts a box in space units back into the font pixels layout wants. A
     // degenerate scale still submits its glyphs, which cull on their own extent.
-    internal static int WrapWidth(float extent, float scale) => scale > 0f && extent > 0f ? (int)(extent / scale) : 0;
+    internal static int WrapWidth(float extent, float scale) => scale > 0f && extent > 0f ? (int)((extent / scale) + Rounding) : 0;
 
     // Measuring the run costs a pass over the text. It is skipped when the box is given on both axes
     // and the run sits at its top. Nothing then reads the extent.

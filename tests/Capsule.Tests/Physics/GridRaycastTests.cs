@@ -151,4 +151,22 @@ public sealed class GridRaycastTests
         Assert.True(world.Raycast(new Vector2(16f, 4f), Vector2.UnitY, 8f, CollisionFilter.Everything, out RayHit2D above));
         Assert.Equal(4f, above.Distance, 3);
     }
+
+    // The tile spans 16 to 32 on both axes, and each ray runs exactly along one of its edges.
+    [Theory]
+    [InlineData(16f, 0f)]
+    [InlineData(32f, 0f)]
+    [InlineData(0f, 16f)]
+    [InlineData(0f, 32f)]
+    public void Raycast_AlongAnyEdgeOfATile_HitsIt(float x, float y)
+    {
+        CollisionWorld2D world = new();
+        CollisionFixtures.Paint(world, "...", ".#.", "...");
+        Vector2 direction = y == 0f ? Vector2.UnitY : Vector2.UnitX;
+
+        Assert.True(world.Raycast(new Vector2(x, y), direction, 64f, CollisionFilter.Everything, out RayHit2D hit));
+        Assert.Equal((1, 1), (hit.Target.CellX, hit.Target.CellY));
+        Assert.Equal(16f, hit.Distance, 3);
+        Assert.Equal(-direction, hit.Normal);
+    }
 }

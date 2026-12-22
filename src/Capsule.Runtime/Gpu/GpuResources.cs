@@ -27,8 +27,6 @@ internal enum GpuTextureUsage : uint
 [Flags]
 internal enum GpuBufferUsage : uint
 {
-    Vertex = 1,
-    Index = 2,
     GraphicsStorageRead = 8,
 }
 
@@ -49,47 +47,21 @@ internal enum GpuFilter
 // SDL_GPUSamplerAddressMode.
 internal enum GpuSamplerAddressMode
 {
-    Repeat,
-    MirroredRepeat,
-    ClampToEdge,
+    ClampToEdge = 2,
 }
 
 // SDL_GPUBlendFactor.
 internal enum GpuBlendFactor
 {
-    Zero = 1,
-    One,
-    SourceColor,
-    OneMinusSourceColor,
-    DestinationColor,
-    OneMinusDestinationColor,
-    SourceAlpha,
-    OneMinusSourceAlpha,
-    DestinationAlpha,
-    OneMinusDestinationAlpha,
-    ConstantColor,
-    OneMinusConstantColor,
-    SourceAlphaSaturate,
+    One = 2,
+    OneMinusSourceAlpha = 8,
 }
 
 // SDL_GPUBlendOp.
 internal enum GpuBlendOp
 {
     Add = 1,
-    Subtract,
-    ReverseSubtract,
-    Min,
-    Max,
 }
-
-// SDL_GPUColorTargetBlendState with blending on and every channel written.
-internal readonly record struct GpuBlendState(
-    GpuBlendFactor SourceColor,
-    GpuBlendFactor DestinationColor,
-    GpuBlendOp ColorOp,
-    GpuBlendFactor SourceAlpha,
-    GpuBlendFactor DestinationAlpha,
-    GpuBlendOp AlphaOp);
 
 // SDL_GPUTextureCreateInfo for a 2D texture of one level and one layer.
 internal readonly record struct GpuTextureInfo(GpuTextureFormat Format, GpuTextureUsage Usage, int Width, int Height);
@@ -108,8 +80,9 @@ internal sealed record GpuShaderInfo(
     int StorageBuffers,
     int UniformBuffers);
 
-// SDL_GPUGraphicsPipelineCreateInfo for a triangle list drawn into one color target, culling nothing.
-internal readonly record struct GpuPipelineInfo(GpuShader VertexShader, GpuShader FragmentShader, GpuTextureFormat Target, GpuBlendState Blend);
+// SDL_GPUGraphicsPipelineCreateInfo for a triangle list drawn into one color target with premultiplied alpha,
+// culling nothing.
+internal readonly record struct GpuPipelineInfo(GpuShader VertexShader, GpuShader FragmentShader, GpuTextureFormat Target);
 
 // SDL_GPUTexture. Released once no submitted command buffer still uses it. A null device marks a
 // texture SDL owns, the swapchain's, which Dispose leaves alone.
@@ -195,11 +168,9 @@ internal sealed class GpuShader(nint device, nint handle, GpuShaderInfo info) : 
 }
 
 // SDL_GPUGraphicsPipeline.
-internal sealed class GpuPipeline(nint device, nint handle, GpuPipelineInfo info) : IDisposable
+internal sealed class GpuPipeline(nint device, nint handle) : IDisposable
 {
     internal nint Handle { get; private set; } = handle;
-
-    internal GpuPipelineInfo Info { get; } = info;
 
     public void Dispose()
     {

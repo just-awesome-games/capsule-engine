@@ -13,7 +13,7 @@ namespace Capsule.Localization;
 internal sealed class KeyedText
 {
     // The most room a formatted argument is given. A TryFormat that refuses every size would otherwise grow the
-    // buffer without end, and a value it does not fit is taken by its ToString.
+    // buffer without end, and a value it does not fit is formatted as a string.
     internal const int MaxFormatted = 4096;
 
     // Each pseudo-language literal's text before it is rewritten, shared by every decode on the thread. A literal
@@ -209,7 +209,7 @@ internal sealed class KeyedText
         else if (value is not ISpanFormattable || !TryFormat(value, start, out written))
         {
             // A string's ToString is the string itself.
-            string formatted = value?.ToString() ?? string.Empty;
+            string formatted = (value is IFormattable formattable ? formattable.ToString(null, CultureInfo.InvariantCulture) : value?.ToString()) ?? string.Empty;
             Reserve(ref _arguments, start + formatted.Length);
             formatted.CopyTo(_arguments.AsSpan(start));
             written = formatted.Length;

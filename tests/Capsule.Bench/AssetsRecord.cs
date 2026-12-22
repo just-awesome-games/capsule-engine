@@ -1,6 +1,6 @@
 namespace Capsule.Bench;
 
-// One assets run as committed under results/assets/: the suite's machine and build header, the corpus's
+// One assets run: the suite's machine and build header, the corpus's
 // version and size, then one row per case.
 internal sealed record AssetsRecord(
     string Timestamp,

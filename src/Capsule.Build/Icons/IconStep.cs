@@ -41,17 +41,11 @@ internal static class IconStep
             && IsIcon(Keys.Below(root, request.Path))
             && !Keys.IsUnder(pass.DevelopmentOnly, FileName));
 
-        pass.Each<Request, bool>(
+        pass.Each(
             Step,
             sources,
             source => new Derivation(source.Path, [source.Path], $"sides={string.Join(',', Sides)}; window={WindowSide}", typeof(IconStep).Assembly),
-            (source, files) =>
-            {
-                Derive(pass.Full(source.Path), files);
-
-                return true;
-            },
-            facts: null,
+            (source, files) => Derive(pass.Full(source.Path), files),
             pass.Icon);
         pass.Icon.Prune();
     }

@@ -124,7 +124,7 @@ public sealed class CenterRestPlacementTests
         body.Position = new Vector2(20f, 26f);
 
         Assert.False(body.Mover.TestMove(new Vector2(0f, -1f)));
-        body.Mover.Move(new Vector2(4f, 0f), CollisionFilter.Of(scene.Collision.Layer("roof")));
+        body.Mover.Move(new Vector2(4f, 0f), new CollisionMask("roof"));
 
         Assert.Equal(24f, body.Position.X, 3);
     }

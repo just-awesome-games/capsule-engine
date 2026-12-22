@@ -104,14 +104,11 @@ internal sealed partial class FrameRenderer : IDisposable
     // A capture of Draw's frame, written once its command buffer completes.
     private (GpuReadback Readback, string Path)? _capture;
 
-    // Whether the frame's submission waits for the GPU, which a capture's readback needs.
-    private bool _waitForFrame;
-
     // Whether a frame is submitted for the device's WaitForFrame to wait on.
     internal bool WatchesFrames { get; set; }
 
-    // Wall-clock milliseconds the last game frame's recording and submission took, excluding the
-    // present and its vsync wait. Zero before the first.
+    // Wall-clock milliseconds Draw took to record the last game frame, before the overlay joins it and Submit
+    // submits it. Zero before the first.
     internal double LastFrameMs { get; private set; }
 
     // How many times wider than the game's view the host's view of the world spans, defaulting to 1.
@@ -202,15 +199,19 @@ internal sealed partial class FrameRenderer : IDisposable
         _tiles.BeginFrame();
         _window = commands.AcquireSwapchainTexture();
 
+        // The window pass is laid out at the swapchain texture's extent, which can trail the window's
+        // through a resize. A frame the swapchain shows nothing of still draws the canvas and a
+        // capture, at the window's extent.
+        (int width, int height) = _window is { } shown ? (shown.Width, shown.Height) : WindowSize;
+
         // A frame that draws the build the last one recorded, on the same output, reuses the recording. The
         // passes a frame draws follow from its output. A reuse that does not hold records the frame again.
-        (int width, int height) = _window is { } shown ? (shown.Width, shown.Height) : WindowSize;
         (int, int, bool, bool) output = (width, height, _window is not null, capturePath is not null);
         int gameBuild = game?.Builds ?? -1;
         bool reuse = ReferenceEquals(view, _recordedView) && view.Builds == _recordedBuild && gameBuild == _recordedGameBuild && output == _recordedOutput;
-        if (!Record(view, game, alpha, capturePath, reuse))
+        if (!Record(view, game, alpha, width, height, capturePath, reuse))
         {
-            Record(view, game, alpha, capturePath, reuse: false);
+            Record(view, game, alpha, width, height, capturePath, reuse: false);
             _sprites.CompareCheck();
         }
 
@@ -242,7 +243,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
     // Walks the frame onto the draw list, as a recording or as a reuse of the last one, and returns whether the
     // walk holds.
-    private bool Record(FrameView view, FrameView? game, float alpha, string? capturePath, bool reuse)
+    private bool Record(FrameView view, FrameView? game, float alpha, int outputWidth, int outputHeight, string? capturePath, bool reuse)
     {
         _sprites.Reset(reuse);
 
@@ -250,10 +251,6 @@ internal sealed partial class FrameRenderer : IDisposable
         _recentSlices.AsSpan().Clear();
         _recentCount = 0;
 
-        // The window pass is laid out at the swapchain texture's extent, which can trail the window's
-        // through a resize. A frame the swapchain shows nothing of still draws the canvas and a
-        // capture, at the window's extent.
-        (int outputWidth, int outputHeight) = _window is { } shown ? (shown.Width, shown.Height) : WindowSize;
         GpuTexture? windowPass = _window;
         if ((capturePath is not null || view.ReadsScreen || game?.ReadsScreen == true) && _canvas is null && outputWidth > 0 && outputHeight > 0)
         {
@@ -344,13 +341,7 @@ internal sealed partial class FrameRenderer : IDisposable
 
         _commands = null;
         _window = null;
-        bool wait = _waitForFrame;
-        _waitForFrame = false;
-        if (wait)
-        {
-            commands.SubmitAndWait();
-        }
-        else if (WatchesFrames)
+        if (WatchesFrames || _capture is not null)
         {
             commands.SubmitWatched();
         }
@@ -359,9 +350,10 @@ internal sealed partial class FrameRenderer : IDisposable
             commands.Submit();
         }
 
-        if (wait && _capture is { } capture)
+        if (_capture is { } capture)
         {
             _capture = null;
+            _device.WaitForFrame();
             if (WriteCapture(capture.Readback, capture.Path))
             {
                 CapturesSaved++;
@@ -513,7 +505,6 @@ internal sealed partial class FrameRenderer : IDisposable
             }
 
             _capture = (readback, path);
-            _waitForFrame = true;
         }
         catch (Exception error)
         {

@@ -1,5 +1,4 @@
 using Capsule.Input;
-using Capsule.Rendering;
 using Capsule.Scenes;
 
 namespace Capsule.Tests;
@@ -31,8 +30,6 @@ internal sealed class RecordingSimulation(params InputAction[] actions) : ISimul
     internal long? ExitOnTick { get; init; }
 
     public bool ExitRequested { get; private set; }
-
-    public FrameView View { get; } = new();
 
     public void Step(in StepContext context)
     {

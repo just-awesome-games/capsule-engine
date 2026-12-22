@@ -39,21 +39,18 @@ public sealed partial class AudioMixer
     // How many of _commands the host has taken this step.
     private int _taken;
 
-    // How many buses a take has handed the host, and how many were registered before this step began.
-    // A registration raised between them was cleared untaken.
-    private int _busesTaken = 1;
-
-    private int _busesBeforeStep = 1;
-
     // Index 0 is the master bus. It sits in the table like any other bus, and a voice reaches its bus by
     // index with no name comparison.
     private readonly List<Bus> _buses = [new Bus(AudioBus.Master)];
 
     private readonly Slot[] _slots = new Slot[MaxVoices];
 
+    // How many voices have been played, which orders them by age.
+    private long _plays;
+
     private long _tick;
 
-    private double _stepSeconds = 1.0 / StepContext.DefaultStepHertz;
+    private readonly double _stepSeconds;
 
     // Whether the last step's input read unfocused.
     private bool _unfocused;
@@ -85,8 +82,9 @@ public sealed partial class AudioMixer
     }
 
     // An idle mixer: master at volume 1, no other bus registered, nothing playing.
-    internal AudioMixer()
+    internal AudioMixer(double stepSeconds = 1.0 / StepContext.DefaultStepHertz)
     {
+        _stepSeconds = stepSeconds;
         Span<Slot> slots = _slots;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -98,20 +96,11 @@ public sealed partial class AudioMixer
     // invalidates the span. A command raised outside a step is appended to the last step's list.
     internal ReadOnlySpan<AudioCommand> Commands => CollectionsMarshal.AsSpan(_commands);
 
-    // The step's commands no earlier take returned, which the host applies once each. The next
-    // step starts the count over. A step the host never took, such as a scene start that threw, cleared its
-    // registrations unheard. They lead the next take, parents first, and the host's bus indices stay these.
+    // The step's commands no earlier take returned, which the host applies once each. The next step clears
+    // them and starts the count over. A host takes every step's, one whose scene start threw included.
     internal ReadOnlySpan<AudioCommand> TakeCommands()
     {
-        for (int bus = _busesTaken; bus < _busesBeforeStep; bus++)
-        {
-            _commands.Insert(
-                _taken + bus - _busesTaken,
-                new AudioCommand(AudioCommandKind.RegisterBus, Voice.None, Bus: bus, Parent: _buses[bus].Parent));
-        }
-
-        _busesTaken = _buses.Count;
-        ReadOnlySpan<AudioCommand> taken = CollectionsMarshal.AsSpan(_commands)[_taken..];
+        ReadOnlySpan<AudioCommand> taken = Commands[_taken..];
         _taken = _commands.Count;
 
         return taken;
@@ -150,7 +139,8 @@ public sealed partial class AudioMixer
     /// duration of zero sets the volume at once, exactly as <see cref="SetVolume(AudioBus, float)"/> does.
     /// </summary>
     /// <remarks>
-    /// A ramp does not move on this call. Its first move lands on the next step.
+    /// A ramp does not move on this call. Its first move lands on the next step. An ease that overshoots is
+    /// held in [0, 1].
     /// </remarks>
     public void FadeVolume(AudioBus bus, float volume, float seconds, Ease ease = Ease.Linear)
     {
@@ -228,16 +218,8 @@ public sealed partial class AudioMixer
     // step, and Free drops it.
     internal Voice Play(in AudioPlayback playback, IAudioAnchor? anchor)
     {
-        Guard.InUnit(playback.Volume, nameof(playback));
-        Guard.Positive(playback.Pitch, nameof(playback));
-        Guard.InRange(playback.Pan, -1f, 1f, nameof(playback));
-        Guard.Finite(playback.Position, nameof(playback));
-        RequireStart(playback.StartSeconds, playback.Clip.DurationSeconds, nameof(playback));
-        RequireRegion(playback.Clip, nameof(playback));
-
-        // The bus is checked first. A refused declaration then steals no voice, and a play with no slot free
-        // registers nothing.
-        int bus = Find(playback.Bus);
+        // Everything is checked first. A refused play steals no voice, and one with no slot free registers no bus.
+        int bus = Require(in playback);
         int index = Allocate();
         if (index < 0)
         {
@@ -248,6 +230,7 @@ public sealed partial class AudioMixer
         {
             bus = Register(playback.Bus);
         }
+
         double start = StartOf(in playback);
 
         ref Slot slot = ref _slots[index];
@@ -264,7 +247,7 @@ public sealed partial class AudioMixer
         slot.Live = true;
         slot.SelfPaused = false;
         slot.Paused = false;
-        slot.StartTick = _tick;
+        slot.Serial = ++_plays;
         slot.TimeAtClock = start;
         Arm(ref slot);
 
@@ -388,7 +371,8 @@ public sealed partial class AudioMixer
     /// zero sets the volume at once, exactly as <see cref="SetVolume(Voice, float)"/> does.
     /// </summary>
     /// <remarks>
-    /// A ramp does not move on this call. Its first move lands on the next step.
+    /// A ramp does not move on this call. Its first move lands on the next step. An ease that overshoots is
+    /// held in [0, 1].
     /// </remarks>
     public void FadeVolume(Voice voice, float volume, float seconds, Ease ease = Ease.Linear)
     {
@@ -582,19 +566,13 @@ public sealed partial class AudioMixer
     public bool IsFading(Voice voice) => TryResolve(voice, out int index) && _slots[index].Volume.Active;
 
     // Clears the previous step's commands and moves the mixer's clock onto this step. A voice started
-    // during the step expires against this step's tick and step length. One walk over the buses and
+    // during the step expires against this step's tick. One walk over the buses and
     // slots advances every active ramp and raises the gain or effects each moved one lands on.
     internal void BeginStep(in StepContext context)
     {
         _commands.Clear();
         _taken = 0;
-        _busesBeforeStep = _buses.Count;
         _tick = context.Tick;
-
-        if (context.StepSeconds > 0.0 && context.StepSeconds != _stepSeconds)
-        {
-            ChangeStepLength(context.StepSeconds);
-        }
 
         bool focusMoved = _unfocused == context.Input.HasWindowFocus;
         _unfocused = !context.Input.HasWindowFocus;
@@ -634,40 +612,6 @@ public sealed partial class AudioMixer
             if (slotMoved)
             {
                 Raise(AudioCommandKind.SetGain, i, in slot, Gain(in slot));
-            }
-        }
-    }
-
-    // A live one-shot was armed against the step length in force when it started. Bank its remaining clip
-    // time at the old length and re-arm at the new one. The voice still lasts its clip's duration. A
-    // ramp is rebased the same way, to elapsed and remaining wall-clock seconds at the old length and
-    // back to ticks at the new one. This preserves the eased fraction it has reached.
-    private void ChangeStepLength(double stepSeconds)
-    {
-        Span<Slot> slots = _slots;
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (!ReclaimIfExpired(ref slots[i]))
-            {
-                Rebase(ref slots[i]);
-                slots[i].Volume.Rebase(_tick, _stepSeconds, stepSeconds);
-            }
-        }
-
-        Span<Bus> buses = CollectionsMarshal.AsSpan(_buses);
-        for (int i = 0; i < buses.Length; i++)
-        {
-            buses[i].Volume.Rebase(_tick, _stepSeconds, stepSeconds);
-            RebaseEffects(ref buses[i].Effects, _stepSeconds, stepSeconds);
-        }
-
-        _stepSeconds = stepSeconds;
-
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (slots[i].Live && !slots[i].Loop && !slots[i].Paused)
-            {
-                Arm(ref slots[i]);
             }
         }
     }
@@ -763,8 +707,8 @@ public sealed partial class AudioMixer
             + ((playback.StartSeconds - region.StartSeconds) % (region.EndSeconds - region.StartSeconds));
     }
 
-    // Banks the clip position this voice has reached, measured at the rate and step length that produced
-    // it. A later change to either applies from this point on.
+    // Banks the clip position this voice has reached, measured at the rate that produced it. A later change of
+    // rate applies from this point on.
     private void Rebase(ref Slot slot)
     {
         slot.TimeAtClock = ClipTimeAt(in slot);
@@ -838,7 +782,7 @@ public sealed partial class AudioMixer
         int oldest = -1;
         for (int i = 0; i < slots.Length; i++)
         {
-            if (!slots[i].Loop && (oldest < 0 || slots[i].StartTick < slots[oldest].StartTick))
+            if (!slots[i].Loop && (oldest < 0 || slots[i].Serial < slots[oldest].Serial))
             {
                 oldest = i;
             }
@@ -978,8 +922,18 @@ public sealed partial class AudioMixer
         _commands.Add(new AudioCommand(AudioCommandKind.SetBusGain, Voice.None, Bus: index, Gain: gain));
     }
 
-    // Throws as Play would for a declaration that conflicts, without changing anything.
-    internal void RequireBus(AudioBus bus) => Find(bus);
+    // Throws for a playback Play refuses, without changing anything. Returns its bus's row, or -1 for one unmet.
+    internal int Require(in AudioPlayback playback)
+    {
+        Guard.InUnit(playback.Volume, nameof(playback));
+        Guard.Positive(playback.Pitch, nameof(playback));
+        Guard.InRange(playback.Pan, -1f, 1f, nameof(playback));
+        Guard.Finite(playback.Position, nameof(playback));
+        RequireStart(playback.StartSeconds, playback.Clip.DurationSeconds, nameof(playback));
+        RequireRegion(playback.Clip, nameof(playback));
+
+        return Find(playback.Bus);
+    }
 
     // The row of a bus already met, or -1. A declaration that conflicts with a row or repeats a name in its own
     // chain throws, and nothing is registered.
@@ -1062,16 +1016,14 @@ public sealed partial class AudioMixer
         return -1;
     }
 
-    private long TicksFor(double seconds) => TicksAt(seconds, _stepSeconds);
-
-    private static long TicksAt(double seconds, double stepSeconds)
+    private long TicksFor(double seconds)
     {
         if (!(seconds > 0.0))
         {
             return 0;
         }
 
-        double exact = seconds / stepSeconds;
+        double exact = seconds / _stepSeconds;
 
         // A span this long outlasts any run. The cap keeps the current tick plus it inside a long.
         return exact >= LongestSpanTicks ? LongestSpanTicks : (long)Math.Ceiling(exact - (exact * TickTolerance));
@@ -1163,7 +1115,8 @@ public sealed partial class AudioMixer
 
         internal int Generation;
 
-        internal long StartTick;
+        // Which play started this voice, counted over the run. The lowest live one is the oldest.
+        internal long Serial;
 
         // The tick this one-shot stops sounding on. Meaningless while held or looping.
         internal long EndTick;
@@ -1179,8 +1132,7 @@ public sealed partial class AudioMixer
         internal bool FadeStops;
     }
 
-    // Equal ticks mean idle. A zero-duration fade snaps immediately, and rebasing rounds
-    // each positive span up so an active fade keeps at least one tick across its two spans.
+    // Equal ticks mean idle. A zero-duration fade snaps immediately.
     private struct Ramp(float value)
     {
         private long _start;
@@ -1221,7 +1173,8 @@ public sealed partial class AudioMixer
             return false;
         }
 
-        internal bool Advance(long tick)
+        // Moves to tick, held within the value's range. An ease such as Ease.OutBack overshoots its target.
+        internal bool Advance(long tick, float lowest = 0f, float highest = 1f)
         {
             if (!Active)
             {
@@ -1236,22 +1189,9 @@ public sealed partial class AudioMixer
             }
 
             float fraction = (float)(tick - _start) / (_end - _start);
-            Value = _from + ((_to - _from) * Easing.Apply(_ease, fraction));
+            Value = Math.Clamp(_from + ((_to - _from) * Easing.Apply(_ease, fraction)), lowest, highest);
 
             return true;
-        }
-
-        internal void Rebase(long tick, double oldStepSeconds, double newStepSeconds)
-        {
-            if (!Active)
-            {
-                return;
-            }
-
-            double elapsed = (tick - _start) * oldStepSeconds;
-            double remaining = (_end - tick) * oldStepSeconds;
-            _end = tick + TicksAt(remaining, newStepSeconds);
-            _start = tick - TicksAt(elapsed, newStepSeconds);
         }
     }
 }

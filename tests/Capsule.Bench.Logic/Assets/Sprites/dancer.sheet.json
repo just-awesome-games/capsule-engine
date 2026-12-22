@@ -1,5 +1,4 @@
 {
-  "formatVersion": 1,
   "texture": "textures/walker.png",
   "boxes": [{ "name": "strike" }],
   "events": [{ "name": "step" }],

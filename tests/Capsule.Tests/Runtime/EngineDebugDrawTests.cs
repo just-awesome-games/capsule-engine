@@ -199,7 +199,7 @@ public sealed class EngineDebugDrawTests
     }
 
     private static OverlayRig Over(Scene scene) =>
-        new(new SceneHost(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run()));
+        new(new SceneHost(SceneTransition.ToScene(scene.GetType(), null), (in SceneTransition _) => scene, new Run(stepHertz: 10)));
 
     private sealed class Physical : Scene
     {

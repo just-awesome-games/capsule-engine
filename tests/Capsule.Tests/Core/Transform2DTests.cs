@@ -59,6 +59,7 @@ public sealed class Transform2DTests
         Transform2D composed = mirror.Compose(inner);
 
         Assert.True(mirror.Mirrored);
+        Assert.True(new Transform2D(Vector2.Zero, 0f, new Vector2(-1f, 0f)).Mirrored);
         Assert.False(new Transform2D(Vector2.Zero, 0f, new Vector2(-1f, -1f)).Mirrored);
         Assert.Equal(0.7f - 0.25f, composed.Rotation);
         Assert.Equal(new Transform2D(new Vector2(30f, 40f), 0.7f).TransformPoint(new Vector2(-10f, 0f)), composed.Position);

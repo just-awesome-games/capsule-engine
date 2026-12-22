@@ -28,13 +28,7 @@ public sealed class ColorRect(Vector2 size) : Renderer(restsWhenStill: true)
     public Vector2 Size
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-            ScreenEntity.Remeasure(Entity);
-        }
+        set => Write(ref field, value, fits: true);
     } = size;
 
     /// <summary>
@@ -44,12 +38,7 @@ public sealed class ColorRect(Vector2 size) : Renderer(restsWhenStill: true)
     public Vector2 Offset
     {
         get;
-
-        set
-        {
-            field = value;
-            Wake();
-        }
+        set => Write(ref field, value);
     }
 
     /// <summary>The fill colour, in straight alpha. White and opaque by default.</summary>

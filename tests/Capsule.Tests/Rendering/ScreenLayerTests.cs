@@ -13,27 +13,17 @@ public sealed class ScreenLayerTests
     {
         FrameView view = Canvas(100f, 100f);
 
-        view.Add(Quad(new Vector2(1f, 1f)), RenderSpace.World);
-        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
-        view.Add(Quad(new Vector2(3f, 3f)), RenderSpace.Screen);
-
-        Assert.Equal(new Vector2(1f, 1f), Assert.Single(view.Sprites.ToArray()).Position);
-        Assert.Equal([new Vector2(2f, 2f), new Vector2(3f, 3f)], view.ScreenSprites.ToArray().Select(sprite => sprite.Position));
-        Assert.Equal(new RenderMetrics(Submitted: 3, Visible: 3), view.Metrics);
-    }
-
-    [Fact]
-    public void TheSpaceTheFrameIsSetTo_IsWhereAnUnqualifiedAddLands()
-    {
-        FrameView view = Canvas(100f, 100f);
+        view.Add(Quad(new Vector2(1f, 1f)));
         view.Space = RenderSpace.Screen;
-
-        view.Add(Quad(Vector2.Zero));
+        view.Add(Quad(new Vector2(2f, 2f)));
+        view.Add(Quad(new Vector2(3f, 3f)));
         view.Add(Text());
 
-        // The rect, then one sprite per glyph of the run.
-        Assert.Empty(view.Sprites.ToArray());
-        Assert.Equal(4, view.ScreenSprites.Length);
+        // The two rects, then one sprite per glyph of the run.
+        Assert.Equal(new Vector2(1f, 1f), Assert.Single(view.Sprites.ToArray()).Position);
+        Assert.Equal(5, view.ScreenSprites.Length);
+        Assert.Equal([new Vector2(2f, 2f), new Vector2(3f, 3f)], view.ScreenSprites[..2].ToArray().Select(sprite => sprite.Position));
+        Assert.Equal(new RenderMetrics(Submitted: 6, Visible: 6), view.Metrics);
     }
 
     [Fact]
@@ -43,10 +33,11 @@ public sealed class ScreenLayerTests
         // canvas alone.
         FrameView view = Canvas(10f, 10f);
         view.Camera = new CameraView(new Vector2(500f, 500f), new Vector2(4f, 4f));
+        view.Space = RenderSpace.Screen;
 
-        view.Add(Quad(new Vector2(1f, 1f)), RenderSpace.Screen);
-        view.Add(Quad(new Vector2(40f, 1f)), RenderSpace.Screen);
-        view.Add(Quad(new Vector2(-8f, 1f)), RenderSpace.Screen);
+        view.Add(Quad(new Vector2(1f, 1f)));
+        view.Add(Quad(new Vector2(40f, 1f)));
+        view.Add(Quad(new Vector2(-8f, 1f)));
 
         Assert.Equal(new Vector2(1f, 1f), Assert.Single(view.ScreenSprites.ToArray()).Position);
         Assert.Equal(new RenderMetrics(Submitted: 3, Visible: 1), view.Metrics);
@@ -62,7 +53,7 @@ public sealed class ScreenLayerTests
         view.Camera = new CameraView(new Vector2(500f, 500f), new Vector2(40f, 40f));
         Rect clip = Rect.FromEdges(0f, 0f, 50f, 50f);
 
-        view.Add(Quad(new Vector2(500f, 500f)), RenderSpace.World);
+        view.Add(Quad(new Vector2(500f, 500f)));
         view.Space = RenderSpace.Screen;
         view.SortsWithWorld = true;
         view.BeginClip();
@@ -84,9 +75,10 @@ public sealed class ScreenLayerTests
     public void ACulledScreenSprite_IsOneThatSweepsClearOfTheCanvasAcrossTheWholeStep()
     {
         FrameView view = Canvas(10f, 10f);
+        view.Space = RenderSpace.Screen;
 
         // Off the canvas at both ends, but across it in between.
-        view.Add(Quad(new Vector2(-20f, 1f)) with { Position = new Vector2(30f, 1f) }, RenderSpace.Screen);
+        view.Add(Quad(new Vector2(-20f, 1f)) with { Position = new Vector2(30f, 1f) });
 
         Assert.Single(view.ScreenSprites.ToArray());
     }
@@ -94,9 +86,9 @@ public sealed class ScreenLayerTests
     [Fact]
     public void ANonPositiveCanvas_CullsNothing()
     {
-        FrameView view = new();
+        FrameView view = new() { Space = RenderSpace.Screen };
 
-        view.Add(Quad(new Vector2(-500f, -500f)), RenderSpace.Screen);
+        view.Add(Quad(new Vector2(-500f, -500f)));
 
         Assert.Single(view.ScreenSprites.ToArray());
     }

@@ -28,14 +28,14 @@ public sealed class OverlayScrollTests
 
         DeviceSnapshot game = overlay.Intercept(DeviceSnapshot.Empty.WithPointer(gamePoint), gameLayer, overlayScale);
         rig.Scheduler.Advance(OverlayRig.StepSeconds, game, rig.Host);
-        overlay.Update();
+        overlay.Update(renderer: null);
 
         Assert.Equal(gamePoint, game.Pointer);
         Assert.Equal("Step", rig.Focused());
 
         overlay.Intercept(DeviceSnapshot.Empty.WithPointer(gamePoint).With(MouseButton.Left), gameLayer, overlayScale);
         rig.Scheduler.Advance(OverlayRig.StepSeconds, DeviceSnapshot.Empty, rig.Host);
-        overlay.Update();
+        overlay.Update(renderer: null);
 
         Assert.Equal(1, rig.Scheduler.Tick);
     }
@@ -86,7 +86,7 @@ public sealed class OverlayScrollTests
         {
             DeviceSnapshot game = overlay.Intercept(sampled, gameLayer, overlayScale);
             rig.Scheduler.Advance(OverlayRig.StepSeconds, game, rig.Host);
-            overlay.Update();
+            overlay.Update(renderer: null);
         }
     }
 

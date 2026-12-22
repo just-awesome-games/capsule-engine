@@ -35,24 +35,25 @@ public sealed class ClipRunTests
     [Fact]
     public void AClipRun_RecordsItsFirstSpriteAndItsFirstLine_AndALayerWithNoCanvasStillCullsToTheClip()
     {
-        FrameView view = new();
+        FrameView view = new() { Space = RenderSpace.Screen };
         Rect clip = Rect.FromEdges(0f, 0f, 10f, 10f);
         LineIntent line = new(Vector2.Zero, new Vector2(5f, 5f), ColorRgba.White);
 
         Clip(view, new ClipRegion(clip, clip));
-        view.Add(line, RenderSpace.Screen);
-        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
-        view.Add(Quad(new Vector2(500f, 500f)), RenderSpace.Screen);
+        view.Add(line);
+        view.Add(Quad(new Vector2(2f, 2f)));
+        view.Add(Quad(new Vector2(500f, 500f)));
         view.ClearClip();
-        view.Add(line, RenderSpace.Screen);
-        view.Add(Quad(new Vector2(500f, 500f)), RenderSpace.Screen);
+        view.Add(line);
+        view.Add(Quad(new Vector2(500f, 500f)));
 
         Assert.Equal([(0, 0, 1), (1, 1, 0)], view.ScreenClipRuns.ToArray().Select(run => (run.FirstSprite, run.FirstLine, run.Levels)));
         Assert.Equal([new ClipRegion(clip, clip)], view.ClipLevels.ToArray());
         Assert.Equal(2, view.ScreenSprites.Length);
 
         view.Clear();
-        view.Add(Quad(new Vector2(500f, 500f)), RenderSpace.Screen);
+        view.Space = RenderSpace.Screen;
+        view.Add(Quad(new Vector2(500f, 500f)));
 
         Assert.Single(view.ScreenSprites.ToArray());
         Assert.True(view.ScreenClipRuns.IsEmpty);
@@ -132,17 +133,17 @@ public sealed class ClipRunTests
     [Fact]
     public void AClipOfNoLevels_OpensNoRunAndEndsTheClipInForce()
     {
-        FrameView view = new();
+        FrameView view = new() { Space = RenderSpace.Screen };
         Clip(view);
-        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
+        view.Add(Quad(new Vector2(2f, 2f)));
 
         Assert.True(view.ScreenClipRuns.IsEmpty);
 
         Rect clip = Rect.FromEdges(0f, 0f, 20f, 20f);
         Clip(view, new ClipRegion(clip, clip));
-        view.Add(Quad(new Vector2(2f, 2f)), RenderSpace.Screen);
+        view.Add(Quad(new Vector2(2f, 2f)));
         Clip(view);
-        view.Add(Quad(new Vector2(100f, 100f)), RenderSpace.Screen);
+        view.Add(Quad(new Vector2(100f, 100f)));
 
         Assert.Equal([(1, 1), (2, 0)], view.ScreenClipRuns.ToArray().Select(static run => (run.FirstSprite, run.Levels)));
         Assert.Equal(3, view.ScreenSprites.Length);

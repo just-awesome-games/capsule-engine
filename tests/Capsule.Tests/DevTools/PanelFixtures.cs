@@ -39,7 +39,7 @@ internal static class PanelFixtures
                 Type type when type == typeof(BrokenScene) => new BrokenScene(),
                 _ => throw new InvalidOperationException($"Unexpected transition {target.Kind}."),
             },
-            new Run(new RandomSource(42)));
+            new Run(new RandomSource(42), stepHertz: 10));
 
     internal static SceneRegistry CreateRegistry() =>
         new(

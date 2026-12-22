@@ -16,7 +16,7 @@ public sealed class ScreenPlacementTests
     public void WithNoRenderSurface_TheCanvasTakesItsOwnCentredFitOfTheWindow()
     {
         // Twice the canvas on X and three times on Y: the binding axis is X, and the bars are on Y.
-        ScreenPlacement placement = FrameLayout.WindowPlacement(Canvas, 640, 540);
+        ScreenPlacement placement = FrameLayout.Placement(Canvas, 640, 540);
 
         Assert.Equal(2f, placement.Scale);
         Assert.Equal(new Vector2(0f, 90f), placement.Origin);
@@ -44,7 +44,7 @@ public sealed class ScreenPlacementTests
         Vector2 canvas = new(canvasWidth, canvasWidth == 0f ? 0f : 180f);
         ScreenPlacement placement = entry switch
         {
-            Entry.Window => FrameLayout.WindowPlacement(canvas, windowWidth, 540),
+            Entry.Window => FrameLayout.Placement(canvas, windowWidth, 540),
             Entry.DeclaredLayout => Layout((320, 180), View(canvas), windowWidth, 720).Layer,
             _ => Layout(null, View(canvas), windowWidth, 720).Layer,
         };
@@ -58,7 +58,7 @@ public sealed class ScreenPlacementTests
     [Fact]
     public void TheRenderSurface_FillsTheBindingAxisEdgeToEdge()
     {
-        ScreenPlacement placement = FrameLayout.TargetPlacement(256, 224, 1280, 720);
+        ScreenPlacement placement = FrameLayout.Placement(new Vector2(256f, 224f), 1280, 720);
 
         Assert.Equal(720f, MathF.Round(224 * placement.Scale));
         Assert.Equal(new Vector2(228f, 0f), placement.Origin);
@@ -70,7 +70,7 @@ public sealed class ScreenPlacementTests
     [Fact]
     public void TheRenderSurface_IsPresentedOnWholePixelsWhateverTheBarsArePlacedOn()
     {
-        ScreenPlacement placement = FrameLayout.TargetPlacement(320, 180, 1904, 1041);
+        ScreenPlacement placement = FrameLayout.Placement(new Vector2(320f, 180f), 1904, 1041);
 
         Assert.Equal(MathF.Truncate(placement.Origin.X), placement.Origin.X);
         Assert.Equal(MathF.Truncate(placement.Origin.Y), placement.Origin.Y);
@@ -160,7 +160,7 @@ public sealed class ScreenPlacementTests
         // The layer sits at the slack inside the surface, and the surface is presented at its own
         // placement: a window pixel unwinds both at once.
         Vector2 slack = FrameLayout.ScreenSlack(400, 180, Canvas);
-        ScreenPlacement presented = FrameLayout.TargetPlacement(400, 180, 800, 360);
+        ScreenPlacement presented = FrameLayout.Placement(new Vector2(400f, 180f), 800, 360);
         ScreenPlacement layer = new(presented.Origin + (slack * presented.Scale), presented.Scale);
 
         Assert.Equal(2f, layer.Scale);
@@ -172,7 +172,7 @@ public sealed class ScreenPlacementTests
     [Fact]
     public void AMouseOffTheLayer_ReadsOffTheCanvas()
     {
-        ScreenPlacement placement = FrameLayout.WindowPlacement(Canvas, 640, 540);
+        ScreenPlacement placement = FrameLayout.Placement(Canvas, 640, 540);
 
         // In the bar above the layer, and past its right edge.
         Assert.Equal(new Vector2(0f, -45f), placement.ToCanvas(Vector2.Zero));

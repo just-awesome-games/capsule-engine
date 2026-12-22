@@ -49,7 +49,7 @@ public sealed class OverlayRetentionTests
         SceneHost host = new(
             SceneTransition.ToScene(typeof(Marked), null),
             static (in SceneTransition target) => target.SceneType == typeof(Marked) ? new Marked() : new OtherScene(),
-            new Run(new RandomSource(42)));
+            new Run(new RandomSource(42), stepHertz: 10));
         using OverlayRig rig = new(host);
 
         Reachability.AssertReleased(StepThenLoad(rig));

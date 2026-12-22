@@ -214,7 +214,7 @@ internal static partial class ShaderCompiler
         // optimizer drops such an input whatever the flag says, and it stays off here. Each GPU format's own compiler
         // optimizes after it.
         string[] keepInterface = layout.Stage == ShaderStage.Vertex ? [] : ["-fspv-preserve-interface", "-O0"];
-        (byte[]? module, string messages) = Dxc.Compile(tools, directory, name + ".bound.fx", Encoding.UTF8.GetBytes(source), ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint]);
+        (byte[]? module, string messages) = Dxc.Compile(tools, directory, name + ".bound.fx", Encoding.UTF8.GetBytes(source), missing: null, ["-spirv", .. keepInterface, "-T", profile, "-E", layout.EntryPoint]);
         if (module is null)
         {
             List<ShaderDiagnostic> errorsOnly = [.. Diagnostics(messages).Where(static diagnostic => !diagnostic.Warning).Select(Paired)];
@@ -282,7 +282,7 @@ internal static partial class ShaderCompiler
             File.WriteAllText(Path.Combine(directory, name + ".bound.hlsl"), hlsl);
         }
 
-        (byte[]? signed, string messages) = Dxc.Compile(tools, directory, name + ".bound.hlsl", Encoding.UTF8.GetBytes(hlsl), "-T", profile, "-E", HlslEntryPoint);
+        (byte[]? signed, string messages) = Dxc.Compile(tools, directory, name + ".bound.hlsl", Encoding.UTF8.GetBytes(hlsl), missing: null, "-T", profile, "-E", HlslEntryPoint);
         if (signed is null)
         {
             return "the shader compiler could not compile it to DXIL: " + Flatten(messages);

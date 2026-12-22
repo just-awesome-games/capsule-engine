@@ -55,7 +55,7 @@ public readonly record struct Transform2D
     public static Transform2D Identity => new(Vector2.Zero);
 
     /// <summary>Whether exactly one axis of <see cref="Scale"/> is negative, flipping handedness.</summary>
-    public bool Mirrored => Scale.X * Scale.Y < 0f;
+    public bool Mirrored => (Scale.X < 0f) != (Scale.Y < 0f);
 
     /// <summary>A point of the placed space expressed in this transform's space, after scale, turn and offset.</summary>
     public Vector2 TransformPoint(Vector2 local)
@@ -65,6 +65,14 @@ public readonly record struct Transform2D
         return new Vector2(
             Position.X + (scaled.X * _cos) - (scaled.Y * _sin),
             Position.Y + (scaled.X * _sin) + (scaled.Y * _cos));
+    }
+
+    // How far the placed point stands from Position, which takes no part and rounds nothing.
+    internal Vector2 TransformOffset(Vector2 local)
+    {
+        Vector2 scaled = local * Scale;
+
+        return new Vector2((scaled.X * _cos) - (scaled.Y * _sin), (scaled.X * _sin) + (scaled.Y * _cos));
     }
 
     /// <summary>

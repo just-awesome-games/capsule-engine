@@ -88,8 +88,7 @@ public partial class Entity
 
             if (scene.IsRemovalPending(parent) || scene.IsDetaching(parent))
             {
-                throw new InvalidOperationException(
-                    $"A {parent.GetType().Name} is being removed and would take a {GetType().Name} placed by it along. Parent it under an entity that stays, or set the parent to null.");
+                throw TakenAlong(parent);
             }
 
             RequireParentable(parent);
@@ -123,6 +122,9 @@ public partial class Entity
             scene.Reparented(this);
         }
     }
+
+    private InvalidOperationException TakenAlong(Entity parent) =>
+        new($"A {parent.GetType().Name} is being removed and would take a {GetType().Name} placed by it along. Parent it under an entity that stays, or set the parent to null.");
 
     // The local transform that composes under `parent`, or under none, into `world`.
     private static Transform2D Beneath(Entity? parent, bool previous, in Transform2D world) =>

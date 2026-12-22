@@ -4,11 +4,12 @@ namespace Capsule.Physics;
 /// A set of layers named once and usable with any collision world.
 /// </summary>
 /// <remarks>
-/// A mask is immutable and safe to share across threads, and one with no names matches nothing.
+/// A mask is immutable and safe to share across threads. A layer not yet in a world matches from the
+/// first collider placed on it.
 /// <see cref="With"/> and <see cref="Without"/> return a new mask rather than change this one. Each
 /// world interns its names the first time the mask reaches it. Declare a mask once, as a
-/// <c>static readonly</c> field. A mask a query uses keeps a slot in every world it reaches, and a
-/// mask built per query grows that table without bound. A mask only colliders and bodies use takes no
+/// <c>static readonly</c> field. A mask a query or a move takes keeps a slot in every world it reaches, and a
+/// mask built per call grows that table without bound. A mask set on a collider or a body takes no
 /// slot.
 /// </remarks>
 /// <example>
@@ -29,9 +30,6 @@ public sealed class CollisionMask
     private static readonly Lock Numbering = new();
     private static int QueryMasks;
 
-    // What a collider detects and a body is blocked or moved by until the game says otherwise.
-    internal static readonly CollisionMask Empty = new();
-
     private readonly string[] _names;
 
     private int _id = -1;
@@ -46,6 +44,15 @@ public sealed class CollisionMask
             return id >= 0 ? id : TakeId();
         }
     }
+
+    /// <summary>The mask that names no layer and matches nothing.</summary>
+    /// <example>
+    /// A body passes through everything for one move:
+    /// <code>
+    /// _body.Move(move, CollisionMask.None);
+    /// </code>
+    /// </example>
+    public static CollisionMask None { get; } = new();
 
     /// <summary>A mask matching every layer in <paramref name="names"/>.</summary>
     public CollisionMask(params ReadOnlySpan<string> names)

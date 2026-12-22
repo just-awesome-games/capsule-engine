@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Capsule.Localization;
 
 namespace Capsule.Tests.Localization;
@@ -41,6 +43,22 @@ public sealed class RunTextTests
         Assert.Contains("'hud.score' takes 1 argument(s), and 0 were passed", refused.Message, StringComparison.Ordinal);
     }
 
+    // The machine's culture never shows: a type that formats only to a string reads as the engine's own do.
+    [Fact]
+    public void GetText_FormatsATypeWithNoSpanFormInTheInvariantCulture()
+    {
+        CultureInfo machine = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            Assert.Equal("Score: <1.5, 2.5>", new Run().GetText(StringTableFixtures.Score, new Vector2(1.5f, 2.5f)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = machine;
+        }
+    }
+
     // An argument's formatting may call GetText on the same run, with arguments of its own. The inner call
     // fills its own arguments, and the outer one keeps its key and every argument around it.
     [Fact]
@@ -55,11 +73,11 @@ public sealed class RunTextTests
     }
 
     // A formatted argument has room up to its cap, and one that fits no room within it, a TryFormat refusing every
-    // size among them, is taken by its ToString rather than growing the buffer without end.
+    // size among them, is formatted as a string rather than growing the buffer without end.
     [Theory]
     [InlineData(KeyedText.MaxFormatted, 'a')]
     [InlineData(KeyedText.MaxFormatted + 1, 'b')]
-    public void GetText_FormatsAnArgumentWithinItsCap_AndTakesItsToStringPastIt(int length, char shown)
+    public void GetText_FormatsAnArgumentWithinItsCap_AndAsAStringPastIt(int length, char shown)
     {
         Run run = new();
 

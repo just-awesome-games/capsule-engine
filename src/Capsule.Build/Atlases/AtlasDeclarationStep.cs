@@ -2,10 +2,11 @@ using Capsule.Build.Configuration;
 
 namespace Capsule.Build.Atlases;
 
-/// <summary>Reads every <c>&lt;name&gt;.atlas.json</c> and sets <see cref="PipelinePass.Atlases"/>, every declared atlas by its name.</summary>
+/// <summary>Reads every <c>&lt;name&gt;.atlas.json</c>.</summary>
 internal static class AtlasDeclarationStep
 {
-    internal static void Run(PipelinePass pass)
+    /// <returns>Every declared atlas by its name.</returns>
+    internal static IReadOnlyDictionary<string, DeclaredAtlas> Run(PipelinePass pass)
     {
         // A defective file still declares its atlas with a null config. A texture naming it then
         // reads as declared, and the file reports only its own defect.
@@ -23,7 +24,7 @@ internal static class AtlasDeclarationStep
             try
             {
                 config = AssetConfigJsonContext.Read(pass.Full(file.Path), AssetConfigJsonContext.Default.AtlasConfigJson, AtlasConfigJson.Shape);
-                if (config.MaxSize is { } maxSize && (maxSize > AtlasConfigJson.LargestMaxSize || !int.IsPow2(maxSize)))
+                if (config.MaxSize is { } maxSize && (maxSize is < AtlasConfigJson.LeastMaxSize or > AtlasConfigJson.LargestMaxSize || !int.IsPow2(maxSize)))
                 {
                     throw new FormatException($"sets \"maxSize\" to {maxSize}. {AtlasConfigJson.Shape}");
                 }
@@ -37,6 +38,6 @@ internal static class AtlasDeclarationStep
             atlases.Add(name, new DeclaredAtlas(file.Path, config));
         }
 
-        pass.Atlases = atlases;
+        return atlases;
     }
 }

@@ -469,15 +469,38 @@ internal sealed class FixedStepScheduler
 
         _input.Advance(stepped);
         StepContext context = new(_stepSeconds, _input, Tick, Output);
-        if (before is null)
+        try
         {
-            simulation.Step(in context);
+            if (before is null)
+            {
+                simulation.Step(in context);
+            }
+            else
+            {
+                simulation.Step(in context, before);
+            }
         }
-        else
+        catch (Exception failure) when (Development.IsSupported && simulation is SceneHost scenes && ReferenceEquals(failure, scenes.TransitionFailure))
         {
-            simulation.Step(in context, before);
+            // Only the scene the run moved to failed. The one it was on stepped and still stands, and the step counts:
+            // the overlay reports the failure and plays on, and a replay of that run does too. The inner check of
+            // the switch lets a trimmed publish drop the replay.
+            Failure.CleanUp(failure, CompleteStep, "A scene change failed, and then the end of its step did.");
+            if (!Development.IsSupported || Replay?.Outlived(Tick) != true)
+            {
+                throw;
+            }
+
+            Log.Error($"replay repeated a scene change that failed: {failure}");
+
+            return;
         }
 
+        CompleteStep();
+    }
+
+    private void CompleteStep()
+    {
         StepCompleted?.Invoke();
         Tick++;
 

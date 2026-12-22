@@ -14,8 +14,9 @@ namespace Capsule.Build;
 /// An import's inputs are its source and every file it reads through
 /// <see cref="AssetImportContext.ReadAllBytes"/> or <see cref="AssetImportContext.ReadAllText"/> or probes
 /// through <see cref="AssetImportContext.Exists"/>. A run imports a source again when one of those inputs
-/// changed, appeared or was deleted, when an output it wrote is gone, or when the importer's assembly or
-/// the configured tile size changed. The build cannot see a file the importer reads any other way.
+/// changed, appeared or was deleted, when an output it wrote is gone or rewritten, or when the build project,
+/// an assembly it references, the configured tile size or the .NET runtime changed. The build cannot see a file
+/// or an environment variable the importer reads any other way.
 /// </para>
 /// <para>
 /// The build calls <see cref="Import"/> concurrently for different sources, and an importer keeps no mutable state between calls.

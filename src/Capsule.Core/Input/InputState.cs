@@ -13,7 +13,7 @@ public sealed class InputState
     // pixel of drift while a hand rests on a pad.
     private const float PointerActivationPixels = 2f;
 
-    private readonly ActionBindings _bindings;
+    private readonly InputConfiguration _bindings;
     private DeviceSnapshot _previous;
     private DeviceSnapshot _current;
     private InputDevice _activeDevice;
@@ -28,7 +28,7 @@ public sealed class InputState
     // Counts every layout installed. A label naming a button follows it.
     internal int KeyLayoutVersion { get; private set; }
 
-    internal InputState(ActionBindings bindings) => _bindings = bindings;
+    internal InputState(InputConfiguration bindings) => _bindings = bindings;
 
     /// <summary>
     /// Where the pointer sits this step, in canvas pixels from the canvas's top-left corner.
@@ -232,6 +232,7 @@ public sealed class InputState
     public float Axis(AxisAction action) => _bindings.AxisValue(action, _current);
 
     /// <summary>Whether <paramref name="action"/> went down on the edge into this step.</summary>
+    /// <remarks>A button released and pressed again between two steps reads as held throughout, and as no press.</remarks>
     public bool WasPressed(InputAction action) => Pressed(action, null);
 
     internal bool WasPressed(InputAction action, bool mouse) => Pressed(action, mouse);

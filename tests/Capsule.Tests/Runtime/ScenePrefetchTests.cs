@@ -38,13 +38,24 @@ public sealed class ScenePrefetchTests
         Assert.Equal(device ? ["shared,nested/second"] : [], warmed);
     }
 
-    // The step that opens a scene builds no second one. A prefetch asked for in it waits for the next step,
-    // whose scene asks for none.
-    [Fact]
-    public void APrefetchAskedForInTheStepThatOpensAScene_BuildsItsSceneAStepLater()
+    // The step that opens a scene builds no second one. A prefetch the leaving scene asked for in it, or asks for
+    // from its stop, goes with that scene. One the opened scene's start asks for waits for the next step.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APrefetchAskedForInTheStepThatOpensAScene_IsTheOpenedScenesAlone(bool openedAsks)
     {
         List<string> log = [];
-        using SceneHost host = new(ToScene<Gate>(), Resolver(log), new Run());
+        using SceneHost host = new(
+            ToScene<Gate>(),
+            (in SceneTransition target) =>
+            {
+                log.Add("resolve " + target.SceneType!.Name);
+                return target.SceneType == typeof(Gate) ? new Gate()
+                    : target.SceneType == typeof(Scene) ? new HookScene(openedAsks ? static scene => scene.Run.PrefetchScene<Arena>() : null)
+                    : new Arena(log);
+            },
+            new Run());
 
         host.Step(Step(0));
 
@@ -52,7 +63,7 @@ public sealed class ScenePrefetchTests
 
         host.Step(Step(1));
 
-        Assert.Equal(["resolve Gate", "resolve Scene", "resolve Arena", "arena built"], log);
+        Assert.Equal(openedAsks ? ["resolve Gate", "resolve Scene", "resolve Arena", "arena built"] : ["resolve Gate", "resolve Scene"], log);
     }
 
     [Fact]
@@ -158,9 +169,7 @@ public sealed class ScenePrefetchTests
     private static SceneResolver Resolver(List<string> log) => (in SceneTransition target) =>
     {
         log.Add("resolve " + target.SceneType!.Name);
-        return target.SceneType == typeof(Gate) ? new Gate()
-            : target.SceneType == typeof(Scene) ? new Scene()
-            : target.SceneType == typeof(Lobby) ? new Lobby(log)
+        return target.SceneType == typeof(Lobby) ? new Lobby(log)
             : new Arena(log);
     };
 
@@ -187,7 +196,7 @@ public sealed class ScenePrefetchTests
         public void Discard() => Discarded = true;
     }
 
-    // Opens a plain scene in the step it prefetches the arena.
+    // Opens a plain scene in the step it prefetches the arena, and prefetches the lobby as it stops.
     private sealed class Gate : Scene
     {
         protected override void OnStep(in StepContext context)
@@ -195,6 +204,8 @@ public sealed class ScenePrefetchTests
             Run.PrefetchScene<Arena>();
             Run.RequestScene<Scene>();
         }
+
+        protected override void OnStop() => Run.PrefetchScene<Lobby>();
     }
 
     private sealed class Lobby(List<string> log) : Scene

@@ -71,6 +71,6 @@ internal sealed class FileRecordJson
 [JsonSerializable(typeof(Anim))]
 [JsonSerializable(typeof(ShaderFacts))]
 [JsonSerializable(typeof(StringDocument))]
-[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(Dictionary<string, FileRecordJson>))]
 internal sealed partial class DerivationCacheJsonContext : JsonSerializerContext;

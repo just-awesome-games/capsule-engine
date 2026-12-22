@@ -23,7 +23,7 @@ internal static class SceneStep
         // A TileMap class added or removed changes the keys, and every document builds again once.
         string[] tileMaps = pass.Configuration.TileMaps ?? TileMapKeys.Built(pass.Full(pass.OutputDirectory));
         string settings = $"gzip={level};tiles={CompiledTiles.Version};tile-maps={string.Join(',', tileMaps)}";
-        foreach ((Source document, string[] attributes) in pass.Each(
+        foreach ((Source document, string attribute) in pass.Each(
             Step,
             pass.Of(AssetType.Scenes),
             source => Derivation.Of(source, settings),
@@ -33,13 +33,13 @@ internal static class SceneStep
                 SceneDocument document = SceneDocument.Parse(File.ReadAllText(pass.Full(source.Path)));
                 files.Write(source.Key + ShippedSceneDocument.Extension, path => ShippedSceneDocument.Write(CompiledTiles.Compile(document, tileMaps), path, level));
 
-                return SceneMembers.Attributes(document, source.Key);
+                return SceneMembers.Attribute(document, source.Key);
             },
-            DerivationCacheJsonContext.Default.StringArray))
+            DerivationCacheJsonContext.Default.String))
         {
             pass.Assets.Beside(GeneratedAttributes.SceneDocumentDeclaration);
             pass.Assets.Index.Scene(document);
-            pass.Declare(document, attributes, SceneMembers.Write);
+            pass.Declare(document, attribute, SceneMembers.Write);
         }
 
         return tileMaps;

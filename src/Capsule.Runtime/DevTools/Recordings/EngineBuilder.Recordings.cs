@@ -18,7 +18,7 @@ public sealed partial class EngineBuilder
             throw CommandLine.Refuse(_gameName, refusal);
         }
 
-        if (_headless)
+        if (_commandLine.Headless)
         {
             using RunTrace? trace = OpenTrace();
             using RunCapture? capture = OpenCapture();
@@ -26,16 +26,16 @@ public sealed partial class EngineBuilder
             return RunHeadless(in opening, driver: null, recording, watch: null, trace, capture).DivergedAt is null ? 0 : 1;
         }
 
-        RunRecorded(in opening, recording, RunHost);
+        RunHost(in opening, recording);
 
         return 0;
     }
 
     // The ticks a --trace or --capture names, refused here when they pass the flag's ceiling before the run.
     // A recording knows its last tick, and an open range over a driver halts the run at the ceiling instead.
-    private TickSelection Selected(string flag, TickRange[] ranges, int ceiling, bool force)
+    private TickSelection Selected(string flag, TickRange[] ranges, int ceiling)
     {
-        TickSelection ticks = new(flag, ranges, ceiling, force);
+        TickSelection ticks = new(flag, ranges, ceiling, _commandLine.Force);
 
         return ticks.Refusal(_commandLineReplay?.End.FinalTick) is { } refusal
             ? throw CommandLine.Refuse(_gameName, refusal)
@@ -45,14 +45,14 @@ public sealed partial class EngineBuilder
     // The file --trace names, opened before the run so a path it cannot write is refused at once.
     private RunTrace? OpenTrace()
     {
-        if (_commandLineTrace is not var (path, ticks, names))
+        if (_commandLine.TracePath is not { } path)
         {
             return null;
         }
 
         try
         {
-            return new RunTrace(path, ticks, names);
+            return new RunTrace(path, _traceTicks!, _commandLine.TraceNames!);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -64,14 +64,14 @@ public sealed partial class EngineBuilder
     // cannot write or a GPU that will not open is refused at once.
     private RunCapture? OpenCapture()
     {
-        if (_commandLineCapture is not var (directory, ticks))
+        if (_commandLine.CapturePath is not { } directory)
         {
             return null;
         }
 
         try
         {
-            return new RunCapture(this, directory, ticks);
+            return new RunCapture(this, directory, _captureTicks!);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -95,14 +95,14 @@ public sealed partial class EngineBuilder
         long finalTick = result.ExitRequested ? result.Steps - 1 : result.Steps;
         trace?.Finish(finalTick);
         capture?.Finish(finalTick);
-        if (_commandLineTrace is var (path, _, _) && trace?.Ticks.HaltedAt is not null)
+        if (trace?.Ticks.HaltedAt is not null)
         {
-            throw CommandLine.Refuse(_gameName, trace.Ticks.HaltMessage($"'{path}'"));
+            throw CommandLine.Refuse(_gameName, trace.Ticks.HaltMessage($"'{_commandLine.TracePath}'"));
         }
 
-        if (_commandLineCapture is var (directory, _) && capture?.Ticks.HaltedAt is not null)
+        if (capture?.Ticks.HaltedAt is not null)
         {
-            throw CommandLine.Refuse(_gameName, capture.Ticks.HaltMessage($"'{directory}'"));
+            throw CommandLine.Refuse(_gameName, capture.Ticks.HaltMessage($"'{_commandLine.CapturePath}'"));
         }
 
         return result;
@@ -114,7 +114,7 @@ public sealed partial class EngineBuilder
     {
         opening = default;
         RecordingHeader header = recording.Header;
-        if (Mismatch("fixed step", Hertz(header.StepSeconds), Hertz(StepSeconds)) is { } step)
+        if (Mismatch("fixed step", Hertz(header.StepSeconds), Hertz(1.0 / StepHertz)) is { } step)
         {
             return step;
         }
@@ -185,7 +185,38 @@ public sealed partial class EngineBuilder
 
     // Where the overlay saves recordings, and whose Recent holds the automatic ones.
     internal string RecordingsDirectory() =>
-        _recordingsDirectory ?? Path.Combine(LocalFolder.Resolve(_localFolderName), RecordingFiles.DirectoryName);
+        _commandLine.RecordingsPath ?? Path.Combine(LocalFolder.Resolve(_localFolderName), RecordingFiles.DirectoryName);
+
+    // Whether a recording of a run opening on opening can reproduce its payload. It holds the payload's class name
+    // alone, and a replay builds a new one. One whose values differ would replay another run, and is not recorded.
+    private bool RecordsPayload(in SceneTransition opening)
+    {
+        if (!Development.IsSupported || !_records || opening.Payload is not { } payload || ReferenceEquals(payload, _commandLinePayload))
+        {
+            return true;
+        }
+
+        string name = payload.GetType().Name;
+        string differs = $"does not equal a new {name}";
+        try
+        {
+            if (_payloads.TryCreate(name, out IScenePayload? replayed) && payload.Equals(replayed))
+            {
+                return true;
+            }
+        }
+        catch (Exception failure)
+        {
+            // The game's own constructor or equality. The run needs neither, and goes on without a recording.
+            differs = $"could not be compared with a new {name} ({failure.Message})";
+        }
+
+        Log.Warning(
+            $"this run is not recorded: it opens {Scenes.KeyOf(in opening)} with a {name} payload that {differs}, and a recording holds no payload's values. "
+            + $"To record it, open the scene with a default {name}, declared as a record with a public parameterless constructor, or name it with --payload.");
+
+        return false;
+    }
 
     // The recorder of a windowed run, with its boot state and the shell's settings as they stand before
     // the game's startup runs, or null when the shell turned recording off.
@@ -201,7 +232,7 @@ public sealed partial class EngineBuilder
             GameVersion = BuildIdentity.Version(System.Reflection.Assembly.GetEntryAssembly()),
             CapsuleVersion = BuildIdentity.Version(typeof(EngineBuilder).Assembly),
             Seed = seed,
-            StepSeconds = StepSeconds,
+            StepSeconds = 1.0 / StepHertz,
             Canvas = Canvas,
             RenderResolution = RenderResolution,
             OpensDocument = opening.Kind == SceneTransitionKind.Named,

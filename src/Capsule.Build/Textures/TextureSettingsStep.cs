@@ -4,12 +4,15 @@ using Capsule.Build.Configuration;
 namespace Capsule.Build.Textures;
 
 /// <summary>
-/// Reads every <c>.config.json</c> and sets <see cref="PipelinePass.TextureSettings"/>, each texture's
-/// settings resolved from the engine defaults, the folder files above it and its sidecar.
+/// Reads every <c>.config.json</c> and resolves each texture's settings from the engine defaults, the
+/// folder files above it and its sidecar.
 /// </summary>
 internal static class TextureSettingsStep
 {
-    internal static void Run(PipelinePass pass)
+    /// <param name="fontPages">The key of every texture a font names as its page.</param>
+    /// <param name="atlases">Every declared atlas by its name.</param>
+    /// <returns>Every texture's resolved settings by its key.</returns>
+    internal static IReadOnlyDictionary<string, ResolvedTexture> Run(PipelinePass pass, IReadOnlySet<string> fontPages, IReadOnlyDictionary<string, DeclaredAtlas> atlases)
     {
         // Every asset by its key and extension, which is how a sidecar keys the file it names.
         Dictionary<string, Source> files = pass.Keyed
@@ -22,7 +25,7 @@ internal static class TextureSettingsStep
         Dictionary<string, (string From, FolderConfigJson File)> sidecars = new(StringComparer.Ordinal);
 
         int failures = pass.Failures;
-        foreach ((Source config, FolderConfigJson file) in pass.Each(pass.Of(AssetType.Configs), source => Read(pass, source, files)))
+        foreach ((Source config, FolderConfigJson file) in pass.Each(pass.Of(AssetType.Configs), source => Read(pass, source, files, fontPages, atlases)))
         {
             string from = Keys.Below(pass.Requests.AssetRoot, config.Path);
             (IsFolderFile(config) ? folders : sidecars).Add(config.Key, (from, file));
@@ -35,7 +38,7 @@ internal static class TextureSettingsStep
         foreach (Source texture in pass.Of(AssetType.Textures))
         {
             ResolvedTexture settings = new();
-            bool page = pass.FontPages.Contains(texture.Key);
+            bool page = fontPages.Contains(texture.Key);
             // Every folder from Assets/ down to the texture's own, each ending at a separator.
             int end = 0;
             while (true)
@@ -75,7 +78,7 @@ internal static class TextureSettingsStep
         if (configsRead)
         {
             HashSet<string?> used = [.. resolved.Values.Select(static texture => texture.Atlas)];
-            foreach ((string name, DeclaredAtlas declared) in pass.Atlases)
+            foreach ((string name, DeclaredAtlas declared) in atlases)
             {
                 if (!used.Contains(name))
                 {
@@ -84,7 +87,7 @@ internal static class TextureSettingsStep
             }
         }
 
-        pass.TextureSettings = resolved;
+        return resolved;
     }
 
     private static bool IsFolderFile(Source config) => config.Key.Length == 0 || config.Key[^1] == '/';
@@ -119,7 +122,12 @@ internal static class TextureSettingsStep
     }
 
     // Parses a file, and checks a sidecar against the asset file it names and any atlas against the declared ones.
-    private static FolderConfigJson Read(PipelinePass pass, Source config, Dictionary<string, Source> files)
+    private static FolderConfigJson Read(
+        PipelinePass pass,
+        Source config,
+        Dictionary<string, Source> files,
+        IReadOnlySet<string> fontPages,
+        IReadOnlyDictionary<string, DeclaredAtlas> atlases)
     {
         FolderConfigJson file;
         if (IsFolderFile(config))
@@ -144,18 +152,18 @@ internal static class TextureSettingsStep
                 : throw new FormatException(
                     $"configures the {asset.Type.Suffix.ToLowerInvariant()} \"{named}\", and a {asset.Type.Suffix.ToLowerInvariant()} has no settings. {FolderConfigJson.Kinds} Delete this file.");
 
-            if (file.Texture?.Atlas is not null && pass.FontPages.Contains(asset.Key))
+            if (file.Texture?.Atlas is not null && fontPages.Contains(asset.Key))
             {
                 throw new FormatException("sets \"atlas\" for a font's page, which never packs. Remove \"atlas\" from this file.");
             }
 
-            if (file.Texture?.Compression is not null && pass.FontPages.Contains(asset.Key))
+            if (file.Texture?.Compression is not null && fontPages.Contains(asset.Key))
             {
                 throw new FormatException("sets \"compression\" for a font's page, which is never compressed. Remove \"compression\" from this file.");
             }
         }
 
-        if (file.Texture?.Atlas?.Name is { } atlas && !pass.Atlases.ContainsKey(atlas))
+        if (file.Texture?.Atlas?.Name is { } atlas && !atlases.ContainsKey(atlas))
         {
             throw new FormatException(
                 $"sets \"atlas\" to \"{atlas}\", and no \"{atlas}.atlas.json\" under Assets/ declares that atlas. Add that file, or name a declared atlas.");

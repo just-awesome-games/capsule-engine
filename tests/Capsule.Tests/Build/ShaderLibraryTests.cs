@@ -20,7 +20,7 @@ public sealed class ShaderLibraryTests
         const string Source = "shade-stone_2.fx";
         workspace.Write(Source, "float4 main() : SV_Target { return undeclared; }");
 
-        (byte[]? compiled, string messages) = Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, Source, "-spirv", "-T", "ps_6_0", "-E", "main");
+        (byte[]? compiled, string messages) = Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, Source, text: null, missing: null, "-spirv", "-T", "ps_6_0", "-E", "main");
 
         Assert.Null(compiled);
         Assert.StartsWith(Source + ":1:", messages, StringComparison.Ordinal);
@@ -31,11 +31,11 @@ public sealed class ShaderLibraryTests
             #line 1 "{{Named}}"
             float4 main() : SV_Target { return undeclared; }
             """);
-        (compiled, messages) = Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, Source, "-spirv", "-T", "ps_6_0", "-E", "main");
+        (compiled, messages) = Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, Source, text: null, missing: null, "-spirv", "-T", "ps_6_0", "-E", "main");
         Assert.Null(compiled);
         Assert.StartsWith(Named + ":1:", messages, StringComparison.Ordinal);
 
-        Assert.Throws<FormatException>(() => Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, "shade-é.fx", "-spirv", "-T", "ps_6_0", "-E", "main"));
+        Assert.Throws<FormatException>(() => Dxc.Compile(ToolWorkspace.ShaderTools, workspace.Root, "shade-é.fx", text: null, missing: null, "-spirv", "-T", "ps_6_0", "-E", "main"));
     }
 
     // A module SPIRV-Cross cannot read comes back as its error, read before the call frees it.

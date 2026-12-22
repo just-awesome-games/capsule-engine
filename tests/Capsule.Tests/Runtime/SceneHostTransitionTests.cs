@@ -89,6 +89,7 @@ public sealed class SceneHostTransitionTests
 
         using SceneHost host = new(ToScene<HookScene>(), Resolve, new Run());
         host.Step(Step(0));
+        Assert.IsType<RestartingScene>(host.Scene);
         host.Step(Step(1));
 
         Assert.Equal(
@@ -97,24 +98,41 @@ public sealed class SceneHostTransitionTests
         Assert.Equal("target-room", seen[^1].DocumentName);
     }
 
-    [Fact]
-    public void ANamedRequest_IsResolvedByDocumentNameAtTheHostBoundary()
+    // The opened scene's own start may ask for the next transition or for the exit. What the stopping scene asks for
+    // is dropped.
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("a scene", "ExitScene")]
+    [InlineData("the exit")]
+    public void ARequestFromASceneThatIsStopping_OpensNothing(string openedAsksFor, params string[] next)
     {
-        SceneTransition seen = default;
-        HookScene arrival = new();
+        List<string> opened = [];
+        Leaver leaver = new();
+        leaver.OnLeave = () =>
+        {
+            leaver.Run.RequestScene<Idle>();
+            leaver.Run.PrefetchScene<Idle>();
+        };
+        Action<Scene>? start = openedAsksFor switch
+        {
+            "a scene" => static scene => scene.Run.RequestScene<ExitScene>(),
+            "the exit" => static scene => scene.Run.RequestExit(),
+            _ => null,
+        };
 
         Scene Resolve(in SceneTransition target)
         {
-            seen = target;
-            return target.Kind == SceneTransitionKind.Scene ? new HookScene(step: RequestsNamedTarget) : arrival;
+            opened.Add(target.DocumentName ?? target.SceneType!.Name);
+            return target.DocumentName is not null ? new HookScene(start)
+                : target.SceneType == typeof(HookScene) ? new HookScene(start: scene => scene.Add(leaver), step: RequestsNamedTarget)
+                : new Idle();
         }
 
         using SceneHost host = new(ToScene<HookScene>(), Resolve, new Run());
         host.Step(Step(0));
+        host.Step(Step(1));
 
-        Assert.Equal(SceneTransitionKind.Named, seen.Kind);
-        Assert.Equal("target-room", seen.DocumentName);
-        Assert.Same(arrival, host.Scene);
+        Assert.Equal(["HookScene", "target-room", .. next], opened);
     }
 
     [Fact]

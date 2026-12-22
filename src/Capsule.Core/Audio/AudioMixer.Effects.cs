@@ -13,6 +13,9 @@ public sealed partial class AudioMixer
 
     private static readonly float HighestLog = DeterministicMath.Log2(AudioEffects.HighestHertz);
 
+    // At 1 an echo never dies away.
+    private static readonly float HighestFeedback = MathF.BitDecrement(1f);
+
     /// <summary>The effects this bus was last set or faded toward. An untouched bus reads none.</summary>
     /// <remarks>A fade's target reads here from the call that starts it.</remarks>
     public AudioEffects GetEffects(AudioBus bus)
@@ -73,7 +76,7 @@ public sealed partial class AudioMixer
     /// changed <see cref="AudioEcho.DelaySeconds"/> never fades: it takes effect on this call and cuts the
     /// repeats already ringing. A changed <see cref="AudioEcho.InvertLeft"/> takes effect on this call too,
     /// swinging the repeats' left side over a few milliseconds. A ramp does not move on this call. Its
-    /// first move lands on the next step.
+    /// first move lands on the next step. An ease that overshoots is held in each setting's range.
     /// </remarks>
     public void FadeEffects(AudioBus bus, in AudioEffects effects, float seconds, Ease ease = Ease.Linear)
     {
@@ -184,24 +187,14 @@ public sealed partial class AudioMixer
     // Moves every effect ramp on this bus to the current tick. Returns whether any value changed.
     private bool AdvanceEffects(ref EffectState state)
     {
-        bool moved = state.HighPass.Advance(_tick);
-        moved |= state.LowPass.Advance(_tick);
+        bool moved = state.HighPass.Advance(_tick, LowestLog, HighestLog);
+        moved |= state.LowPass.Advance(_tick, LowestLog, HighestLog);
         moved |= state.EchoVolume.Advance(_tick);
-        moved |= state.EchoFeedback.Advance(_tick);
-        moved |= state.EchoLowCut.Advance(_tick);
-        moved |= state.EchoHighCut.Advance(_tick);
+        moved |= state.EchoFeedback.Advance(_tick, highest: HighestFeedback);
+        moved |= state.EchoLowCut.Advance(_tick, LowestLog, HighestLog);
+        moved |= state.EchoHighCut.Advance(_tick, LowestLog, HighestLog);
 
         return SilenceEcho(ref state) | moved;
-    }
-
-    private void RebaseEffects(ref EffectState state, double oldStepSeconds, double newStepSeconds)
-    {
-        state.HighPass.Rebase(_tick, oldStepSeconds, newStepSeconds);
-        state.LowPass.Rebase(_tick, oldStepSeconds, newStepSeconds);
-        state.EchoVolume.Rebase(_tick, oldStepSeconds, newStepSeconds);
-        state.EchoFeedback.Rebase(_tick, oldStepSeconds, newStepSeconds);
-        state.EchoLowCut.Rebase(_tick, oldStepSeconds, newStepSeconds);
-        state.EchoHighCut.Rebase(_tick, oldStepSeconds, newStepSeconds);
     }
 
     private void RaiseEffects(int index)

@@ -23,7 +23,7 @@ public sealed class ColliderQueryTests
         Assert.Equal(CollisionFilter.None, prober.Collider.Filter);
         Assert.False(prober.Collider.Raycast(Vector2.UnitY, 40f, out _));
 
-        Assert.True(prober.Collider.Raycast(Vector2.UnitY, 40f, scene.Collision.CreateFilter("solid"), out RayHit2D named));
+        Assert.True(prober.Collider.Raycast(Vector2.UnitY, 40f, new CollisionMask("solid"), out RayHit2D named));
         Assert.Equal(FloorTop - prober.Collider.Bounds.Center.Y, named.Distance);
         Assert.Equal(new Vector2(0f, -1f), named.Normal);
 

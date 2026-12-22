@@ -49,6 +49,26 @@ public sealed class WorldPlacedTests
     }
 
     // On the screen layer the canvas snaps every renderer, and the layout keeps its fractions.
+    // An odd extent centres on a half unit, which a snap to whole units rounds one way or the other. Where the actor
+    // stands takes no part in it, or a plate would jump a unit as its actor walks.
+    [Fact]
+    public void AnOddPlateCentredOnAWalkingActor_KeepsItsPlaceOnTheActor()
+    {
+        SceneFixtures.Drifter actor = new(new Vector2(2.3f, 40.7f), new Vector2(0.37f, 0.11f));
+        ScreenEntity plate = new(Anchor.Center, Vector2.Zero) { Parent = actor, Size = new Vector2(5f, 3f) };
+        Scene scene = new();
+        scene.Add(actor);
+
+        using SimulationHost run = new(scene);
+        for (int step = 0; step < 200; step++)
+        {
+            run.Step();
+
+            Assert.Equal(new Vector2(-2f, -1f), plate.SpaceOrigin);
+            Assert.Equal(new Vector2(-2f, -1f), plate.PreviousSpaceOrigin);
+        }
+    }
+
     [Fact]
     public void ATreeUnderAPlainEntityInAScreenTree_StandsAtThatEntitysPointOnTheCanvas()
     {

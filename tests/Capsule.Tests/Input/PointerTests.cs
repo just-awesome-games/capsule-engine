@@ -61,7 +61,7 @@ public sealed class PointerTests
     [Fact]
     public void ThePointer_MovesOnTheEdgeIntoAStepAndThenRests()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Advance(DeviceSnapshot.Empty.WithPointer(new Vector2(10f, 10f)));
         input.Advance(DeviceSnapshot.Empty.WithPointer(new Vector2(4f, 25f)));
 
@@ -81,7 +81,7 @@ public sealed class PointerTests
     [Fact]
     public void ACanvasMovedUnderThePointer_IsNoMotionAndNoUseOfTheMouse()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Seed(InputDevice.Gamepad);
         input.Advance(DeviceSnapshot.Empty);
 
@@ -103,7 +103,7 @@ public sealed class PointerTests
     [Fact]
     public void TheWheel_ReadsTheStepItTurnedOnAndThenStills()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Advance(DeviceSnapshot.Empty.WithScroll(new Vector2(0f, 2f)));
 
         Assert.Equal(new Vector2(0f, 2f), input.Scroll);
@@ -116,7 +116,7 @@ public sealed class PointerTests
     [Fact]
     public void TheWheel_BindsAsAnAxisBesideAStickAndIsNotClampedAway()
     {
-        ActionBindings bindings = new ActionBindings()
+        InputConfiguration bindings = new InputConfiguration()
             .Bind(Zoom, MouseAxis.ScrollY)
             .Bind(Zoom, PadAxis.RightStickY);
 

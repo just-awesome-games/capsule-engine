@@ -57,7 +57,7 @@ public sealed class OverlayAllocationTests
         using OverlayRig rig = new(new SceneHost(
             SceneTransition.ToScene(typeof(Instrumented), null),
             static (in SceneTransition _) => new Instrumented(),
-            new Run()));
+            new Run(stepHertz: 10)));
 
         rig.OpenEntityPanel("Holder");
         Assert.Contains(rig.Overlay.Scene.ShownRows(), static row => row.StartsWith("Ticks", StringComparison.Ordinal));

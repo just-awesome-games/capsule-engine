@@ -163,26 +163,19 @@ public sealed class RumbleTests
         Assert.All(loud, handle => Assert.True(rumble.IsLive(handle)));
     }
 
-    // Four steps at 60 Hz spend a fifteenth of a second, the change arriving on the fourth. At 120 Hz
-    // the remaining thirtieth is four more steps. The pulse ends on tick 8 and not on the tick 6 a
-    // plain tick count would give.
+    // A tenth of a second is 12 steps at the run's 120 Hz, not the 6 of the default rate.
     [Fact]
-    public void AChangedStepLength_KeepsAPulsesRemainingSeconds()
+    public void APulseUnderANonDefaultRate_LastsItsOwnSeconds()
     {
-        Rumble rumble = new();
-        RumbleHandle pulse = rumble.Play(new RumblePulse(1f, 0f, Tenth) { Fade = RumbleFade.None });
+        Rumble rumble = new Run(stepHertz: 120).Rumble;
+        RumbleHandle pulse = rumble.Play(1f, 0f, Tenth);
 
-        Advance(rumble, 3);
-        Advance(rumble, 4, stepHertz: 120);
-        Advance(rumble, 7, stepHertz: 120);
+        Advance(rumble, 11);
         Assert.True(rumble.IsLive(pulse));
 
-        Advance(rumble, 8, stepHertz: 120);
+        Advance(rumble, 12);
         Assert.False(rumble.IsLive(pulse));
     }
 
     private static void Advance(Rumble rumble, long tick) => rumble.BeginStep(SceneFixtures.Step(tick));
-
-    private static void Advance(Rumble rumble, long tick, int stepHertz) =>
-        rumble.BeginStep(new StepContext(1.0 / stepHertz, new InputState(new ActionBindings()), tick));
 }

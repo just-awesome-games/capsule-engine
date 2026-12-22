@@ -11,7 +11,6 @@ public sealed partial class ParticleEmitter
     protected internal override void OnStep(in StepContext context)
     {
         float dt = context.DeltaSeconds;
-        _lastDeltaSeconds = dt;
 
         Transform2D current = RenderTransform;
         Entity entity = Entity!;
@@ -28,6 +27,13 @@ public sealed partial class ParticleEmitter
             if (PrewarmSeconds > 0f && Emitting && dt > 0f)
             {
                 int ticks = Math.Max(1, (int)MathF.Ceiling(PrewarmSeconds / dt));
+
+                // A burst asked for before this step counts as spawned in it, and no prewarm tick ages it.
+                foreach (ref Particle waited in _particles.AsSpan(0, _alive))
+                {
+                    waited.SpawnStep = entity.Scene.StepsBegun;
+                }
+
                 _prewarming = true;
                 for (int tick = 0; tick < ticks - 1; tick++)
                 {
@@ -209,10 +215,13 @@ public sealed partial class ParticleEmitter
         Vector2 centre = Space == ParticleSpace.Local ? LocalCentre(flipped, current) : current.TransformPoint(flipped);
         Transform2D launch = Launch(Turn(current), flip);
 
+        // An emitter that already started may join a scene that has no run yet.
+        float dt = (float)(Entity!.Scene.RunOrNull?.StepSeconds ?? (1.0 / StepContext.DefaultStepHertz));
+
         for (int index = 0; index < count; index++)
         {
             Vector2 sample = shape.SpreadsBursts ? shape.BurstPoint(spreadStart, index, count) : shape.Sample(_random);
-            SpawnOne(sample, centre, centre, Vector2.Zero, 0.5f, _lastDeltaSeconds, launch);
+            SpawnOne(sample, centre, centre, Vector2.Zero, 0.5f, dt, launch);
         }
     }
 
@@ -296,9 +305,9 @@ public sealed partial class ParticleEmitter
             CollisionWorld2D world = Entity!.Scene.Physics.World;
             if (Collide(world, Collider2D.ResolveFilter(world, mask), Collision, origin, ref position, ref velocity))
             {
-                if (!_prewarming && EmitOnDeath.Into is { } into)
+                if (!_prewarming && !_bursting && EmitOnDeath.Into is { } into)
                 {
-                    into.BurstAt(EmitOnDeath.Count, position);
+                    BurstOnce(into, position);
                 }
 
                 return;
@@ -324,6 +333,20 @@ public sealed partial class ParticleEmitter
         particle.SpawnStep = (Entity!.SceneOrNull?.StepsBegun ?? 0) - (_prewarming ? 1 : 0);
 
         ExtendBounds(particle.PreviousPosition, particle.Position);
+    }
+
+    // Bursts for a particle that died as it spawned. Any that this sets off in turn dies without one.
+    private void BurstOnce(ParticleEmitter into, Vector2 position)
+    {
+        _bursting = true;
+        try
+        {
+            into.BurstAt(EmitOnDeath.Count, position);
+        }
+        finally
+        {
+            _bursting = false;
+        }
     }
 
     // Keeps a particle that lives on through this step in its bounds.

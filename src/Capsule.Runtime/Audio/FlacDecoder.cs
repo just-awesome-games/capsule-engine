@@ -5,19 +5,16 @@ using Capsule.Audio;
 
 namespace Capsule.Runtime.Audio;
 
-// Decodes a shipped FLAC file (RFC 9639) whole into the samples PcmAudio.FromWav holds for a WAVE of
-// the same integers: 8- and 16-bit samples as 16-bit integers, 24- and 32-bit ones as floats. It
-// decodes every subframe type, Rice partitioning and stereo decorrelation the format defines, at 8,
-// 16, 24 and 32 bits per sample.
+// Decodes a shipped FLAC file (RFC 9639) whole: 8- and 16-bit samples as 16-bit integers, 24- and 32-bit
+// ones as floats. It decodes the forms the build's encoder writes and refuses the rest of the format by name.
 //
 // A load-time cost. It allocates the samples its STREAMINFO sizes and nothing per frame, and rents one
 // block of scratch per channel for the length of the decode.
 internal static class FlacDecoder
 {
-    // Channel assignments 8 to 10 code a stereo pair as left and side, side and right, or mid and side.
+    // The channel assignments of the two stereo codings the build does not write.
     private const int LeftSide = 8;
     private const int SideRight = 9;
-    private const int MidSide = 10;
 
     internal static PcmAudio Decode(ReadOnlySpan<byte> file, string clipName)
     {
@@ -188,12 +185,12 @@ internal static class FlacDecoder
             throw Malformed(clipName, "holds more samples than its FLAC STREAMINFO block declares");
         }
 
-        // A decorrelated pair codes its side channel one bit wider.
-        int side = header.Assignment switch { LeftSide or MidSide => 1, SideRight => 0, _ => -1 };
         BitReader reader = new(file, header.Length + start, clipName);
         for (int channel = 0; channel < info.Channels; channel++)
         {
-            Subframe(ref reader, scratch.AsSpan(channel * info.MaxBlock, header.Count), info.Bits + (channel == side ? 1 : 0), clipName);
+            // A mid-side pair codes its side one bit wider.
+            int bits = info.Bits + (header.MidSide && channel == 1 ? 1 : 0);
+            Subframe(ref reader, scratch.AsSpan(channel * info.MaxBlock, header.Count), bits, clipName);
         }
 
         reader.AlignToByte();
@@ -206,7 +203,10 @@ internal static class FlacDecoder
         }
 
         offset = end + 2;
-        Decorrelate(scratch, info.MaxBlock, header);
+        if (header.MidSide)
+        {
+            Decorrelate(scratch.AsSpan(0, header.Count), scratch.AsSpan(info.MaxBlock, header.Count));
+        }
 
         return header.Count;
     }
@@ -221,19 +221,21 @@ internal static class FlacDecoder
             throw Malformed(clipName, "carries no FLAC frame where one should begin");
         }
 
-        int sizeCode = file[at + 2] >> 4;
-        int rateCode = file[at + 2] & 0x0F;
-        int assignment = file[at + 3] >> 4;
-        int depthCode = (file[at + 3] >> 1) & 7;
-        if (sizeCode == 0 || rateCode == 15 || assignment > MidSide || FlacFormat.Depths[depthCode] < 0 || (file[at + 3] & 1) != 0)
+        if (file[at + 2] != FlacFormat.SizeAndRateCodes || (file[at + 3] & 0x0F) != 0)
         {
-            throw Malformed(clipName, "carries a FLAC frame header using a code the format reserves");
+            throw Malformed(clipName, "carries a FLAC frame header that names its own sample rate, bit depth or a listed block size, which Capsule does not read");
         }
 
-        int channels = assignment < LeftSide ? assignment + 1 : 2;
-        if (channels != info.Channels || (depthCode != 0 && FlacFormat.Depths[depthCode] != info.Bits))
+        int assignment = file[at + 3] >> 4;
+        if (assignment is LeftSide or SideRight)
         {
-            throw Malformed(clipName, "carries a FLAC frame whose channels or bit depth differ from its STREAMINFO block");
+            throw Malformed(clipName, "carries a FLAC frame coded as left-side or side-right stereo, which Capsule does not read");
+        }
+
+        bool midSide = assignment == FlacFormat.MidSide;
+        if ((midSide ? 1 : assignment) != info.Channels - 1)
+        {
+            throw Malformed(clipName, "carries a FLAC frame whose channels differ from its STREAMINFO block");
         }
 
         at += 4;
@@ -247,27 +249,16 @@ internal static class FlacDecoder
 
         at += lead == 0 ? 1 : lead;
 
-        // A block size or a rate the codes cannot name follows the number, then the header's CRC.
-        int sizeBytes = sizeCode switch { 6 => 1, 7 => 2, _ => 0 };
-        int rateBytes = rateCode switch { 12 => 1, 13 or 14 => 2, _ => 0 };
-        Need(file, at + sizeBytes + rateBytes + 1, clipName);
-
-        int count = sizeCode switch
-        {
-            1 => 192,
-            <= 5 => 576 << (sizeCode - 2),
-            6 => file[at] + 1,
-            7 => BinaryPrimitives.ReadUInt16BigEndian(file[at..]) + 1,
-            _ => 256 << (sizeCode - 8),
-        };
-
-        at += sizeBytes + rateBytes;
+        // The block size less one, then the header's CRC.
+        Need(file, at + 3, clipName);
+        int count = BinaryPrimitives.ReadUInt16BigEndian(file[at..]) + 1;
+        at += 2;
         if (file[at] != FlacFormat.Crc8(file[start..at]))
         {
             throw Malformed(clipName, "carries a FLAC frame header whose CRC does not match it, and the file is damaged");
         }
 
-        return new Header(count, assignment, at + 1 - start);
+        return new Header(count, midSide, at + 1 - start);
     }
 
     private static void Subframe(ref BitReader reader, Span<long> samples, int bits, string clipName)
@@ -412,7 +403,6 @@ internal static class FlacDecoder
         }
 
         int parameterBits = method == 0 ? 4 : 5;
-        uint escape = method == 0 ? 15u : 31u;
         int partitionOrder = (int)reader.Read(4);
         int length = samples.Length >> partitionOrder;
         if (length << partitionOrder != samples.Length || length < order)
@@ -424,20 +414,12 @@ internal static class FlacDecoder
         for (int partition = 0; partition < 1 << partitionOrder; partition++)
         {
             int end = (partition + 1) * length;
-            uint parameter = reader.Read(parameterBits);
-
-            if (parameter == escape)
+            int k = (int)reader.Read(parameterBits);
+            if (k == (1 << parameterBits) - 1)
             {
-                int width = (int)reader.Read(5);
-                for (; at < end; at++)
-                {
-                    samples[at] = reader.ReadSigned(width);
-                }
-
-                continue;
+                throw Malformed(clipName, "carries an escaped FLAC partition, which Capsule does not read");
             }
 
-            int k = (int)parameter;
             for (; at < end; at++)
             {
                 ulong folded = ((ulong)reader.Unary() << k) | reader.Read(k);
@@ -453,40 +435,20 @@ internal static class FlacDecoder
         }
     }
 
-    private static void Decorrelate(long[] scratch, int stride, in Header header)
+    // Turns a mid and side pair back into left and right. The side's low bit is the one the mid's halving dropped.
+    private static void Decorrelate(Span<long> first, Span<long> second)
     {
-        if (header.Assignment < LeftSide)
-        {
-            return;
-        }
-
-        Span<long> first = scratch.AsSpan(0, header.Count);
-        Span<long> second = scratch.AsSpan(stride, header.Count);
         for (int i = 0; i < first.Length; i++)
         {
-            long a = first[i];
-            long b = second[i];
-            switch (header.Assignment)
-            {
-                case LeftSide:
-                    second[i] = a - b;
-                    break;
-
-                case SideRight:
-                    first[i] = a + b;
-                    break;
-
-                default:
-                    long mid = (a << 1) | (b & 1);
-                    first[i] = (mid + b) >> 1;
-                    second[i] = (mid - b) >> 1;
-                    break;
-            }
+            long side = second[i];
+            long mid = (first[i] << 1) | (side & 1);
+            first[i] = (mid + side) >> 1;
+            second[i] = (mid - side) >> 1;
         }
     }
 
     // Writes the frame's 8- or 16-bit samples, channels interleaved. An 8-bit sample s is held as
-    // s << 8, as FromWav holds an unsigned 8-bit WAVE sample.
+    // s << 8.
     private static void Interleave(long[] scratch, in Declared info, int count, Span<short> samples)
     {
         int shift = 16 - info.Bits;
@@ -500,8 +462,7 @@ internal static class FlacDecoder
         }
     }
 
-    // Writes the frame's 24- or 32-bit samples as floats in [-1, 1), channels interleaved, at the
-    // scale FromWav reads a WAVE sample of the same width.
+    // Writes the frame's 24- or 32-bit samples as floats in [-1, 1), channels interleaved.
     private static void Interleave(long[] scratch, in Declared info, int count, Span<float> samples)
     {
         float scale = info.Bits == 24 ? 1f / 8388608f : 1f / 2147483648f;
@@ -533,8 +494,8 @@ internal static class FlacDecoder
     // samples per channel.
     private readonly record struct Declared(int MaxBlock, int Rate, int Channels, int Bits, long Total, bool DualMono = false);
 
-    // A frame header: its samples per channel, its channel assignment and its length in bytes.
-    private readonly record struct Header(int Count, int Assignment, int Length);
+    // A frame header: its samples per channel, whether it codes a pair as mid and side, and its length in bytes.
+    private readonly record struct Header(int Count, bool MidSide, int Length);
 
     // Bits read most significant first. The cache holds the next bits left-aligned, and the bits below
     // the count are zero.
@@ -571,11 +532,6 @@ internal static class FlacDecoder
         // Reads up to 33 bits as a two's-complement value. A side channel of 32-bit samples needs 33.
         internal long ReadSigned(int bits)
         {
-            if (bits == 0)
-            {
-                return 0;
-            }
-
             if (bits > 32)
             {
                 long high = ReadSigned(bits - 32);

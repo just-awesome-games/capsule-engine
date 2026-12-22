@@ -211,8 +211,8 @@ public sealed class FrameView
     // a scene holds an empty set.
     internal ShaderGlobals ShaderGlobals { get; set; } = new();
 
-    // The layer the Add overloads draw onto when none is named. The scene sets it to the running
-    // renderer's entity's layer before each Draw, and to the world outside a renderer.
+    // The layer every Add but a light's draws onto. The scene sets it to the running renderer's entity's layer
+    // before each Draw, and to the world outside a renderer.
     internal RenderSpace Space { get; set; }
 
     /// <summary>The colour behind world render intent. Black by default.</summary>
@@ -455,7 +455,7 @@ public sealed class FrameView
     // overload's per-sprite test.
     internal bool TryGetCullRegion(out Rect region)
     {
-        Route route = RouteOf(Space);
+        Route route = SpaceRoute;
         region = route.Bounds;
 
         return route.Culls;
@@ -465,7 +465,7 @@ public sealed class FrameView
     internal void AddUnculled(in SpriteIntent sprite)
     {
         _submitted++;
-        Store(RouteOf(Space), in sprite);
+        Store(SpaceRoute, in sprite);
     }
 
     // Makes room for up to count sprites with no bounds test, for a caller that tested its own bounds. The
@@ -473,7 +473,7 @@ public sealed class FrameView
     // in between.
     internal Span<SpriteIntent> Reserve(int count)
     {
-        List<SpriteIntent> sprites = RouteOf(Space).List.Sprites;
+        List<SpriteIntent> sprites = SpaceRoute.List.Sprites;
         int first = sprites.Count;
         CollectionsMarshal.SetCount(sprites, first + count);
 
@@ -484,7 +484,7 @@ public sealed class FrameView
     // they are stored under open here, at the first of them, and a caller that wrote none opens no run.
     internal void Keep(int reserved, int written)
     {
-        Route route = RouteOf(Space);
+        Route route = SpaceRoute;
         Layer layer = route.List;
         if (written > 0)
         {
@@ -514,7 +514,7 @@ public sealed class FrameView
     internal void AddTiles(in TileRun run, in Rect bounds)
     {
         _submitted++;
-        Route route = RouteOf(Space);
+        Route route = SpaceRoute;
         Layer layer = route.List;
         OpenMaterialRun(layer);
         Enter(route);
@@ -524,14 +524,11 @@ public sealed class FrameView
     }
 
     /// <summary>Adds a sprite. An unset camera or canvas disables culling.</summary>
-    public void Add(in SpriteIntent sprite) => Add(in sprite, Space);
-
-    /// <summary>Adds a sprite to <paramref name="space"/>'s list, culled as that space culls.</summary>
-    public void Add(in SpriteIntent sprite, RenderSpace space)
+    public void Add(in SpriteIntent sprite)
     {
         _submitted++;
 
-        Route route = RouteOf(space);
+        Route route = SpaceRoute;
         if (route.Culls)
         {
             bool bounded = sprite.TryGetSweptBounds(out Rect swept);
@@ -636,18 +633,17 @@ public sealed class FrameView
     /// extent draws nothing. A turned sprite tiles in its own frame, and the whole run turns about
     /// its pivot. At most 1024 copies are emitted per axis.
     /// </remarks>
-    public void Add(in SpriteIntent sprite, Vector2 tiling) => Add(in sprite, tiling, Space);
-
-    /// <summary>Adds <paramref name="sprite"/> repeated across <paramref name="tiling"/> onto <paramref name="space"/>'s list.</summary>
-    public void Add(in SpriteIntent sprite, Vector2 tiling, RenderSpace space)
+    public void Add(in SpriteIntent sprite, Vector2 tiling)
     {
+        // Nearly every sprite a scene draws comes through here untiled.
         if (tiling == Vector2.Zero)
         {
-            Add(in sprite, space);
-            return;
+            Add(in sprite);
         }
-
-        AddTiled(in sprite, tiling, space, WholeRun, FillFrom.Start);
+        else
+        {
+            Add(in sprite, tiling, WholeRun, FillFrom.Start);
+        }
     }
 
     // The share of a run that keeps all of it, on both axes.
@@ -660,15 +656,10 @@ public sealed class FrameView
     {
         if (tiling == Vector2.Zero)
         {
-            Add(in sprite, Space);
+            Add(in sprite);
             return;
         }
 
-        AddTiled(in sprite, tiling, Space, kept, from);
-    }
-
-    private void AddTiled(in SpriteIntent sprite, Vector2 tiling, RenderSpace space, Vector2 kept, FillFrom from)
-    {
         // Negated comparisons refuse a NaN extent along with the negative ones.
         if (!(tiling.X >= 0f) || !(tiling.Y >= 0f) || !sprite.TryGetSweptBounds(out Rect swept))
         {
@@ -678,7 +669,7 @@ public sealed class FrameView
         // Only the copies that reach the region are offered, and the rest have no account here.
         _offerUnbounded = true;
 
-        Route route = RouteOf(space);
+        Route route = SpaceRoute;
         if (sprite.PreviousRotation != 0f || sprite.Rotation != 0f)
         {
             AddTurnedTiled(in sprite, tiling, route, kept, from);
@@ -690,7 +681,7 @@ public sealed class FrameView
         TextureRegion region = sprite.Sprite.Region;
         TileRange columns = TileRange.ForAxis(tiling.X, sprite.Size.X, swept.Left, swept.Right, culls, against.Left, against.Right, kept.X, from, region.Width);
         TileRange rows = TileRange.ForAxis(tiling.Y, sprite.Size.Y, swept.Top, swept.Bottom, culls, against.Top, against.Bottom, kept.Y, from, region.Height);
-        EmitTiled(in sprite, route, space, (columns, rows), turned: false);
+        EmitTiled(in sprite, route, (columns, rows), turned: false);
     }
 
     // Tiles a turned sprite in its own frame, with the pivot at the origin, and turns the run about the pivot.
@@ -739,11 +730,11 @@ public sealed class FrameView
     }
 
     private void EmitTurned(in SpriteIntent sprite, Route route, (TileRange Columns, TileRange Rows) ranges, (TileRange Columns, TileRange Rows)? skip = null) =>
-        EmitTiled(in sprite, route, default, ranges, turned: true, skip);
+        EmitTiled(in sprite, route, ranges, turned: true, skip);
 
     // Stores the copies in ranges, passing over those skip already stored. An unturned copy sits at its own place in
-    // the run and is culled on its own in space. A turned copy shares the sprite's pivot and was culled with the run.
-    private void EmitTiled(in SpriteIntent sprite, Route route, RenderSpace space, (TileRange Columns, TileRange Rows) ranges, bool turned, (TileRange Columns, TileRange Rows)? skip = null)
+    // the run and is culled on its own. A turned copy shares the sprite's pivot and was culled with the run.
+    private void EmitTiled(in SpriteIntent sprite, Route route, (TileRange Columns, TileRange Rows) ranges, bool turned, (TileRange Columns, TileRange Rows)? skip = null)
     {
         TextureRegion region = sprite.Sprite.Region;
         Vector2 texelSize = new(sprite.Size.X / region.Width, sprite.Size.Y / region.Height);
@@ -798,7 +789,7 @@ public sealed class FrameView
 
                 if (!turned)
                 {
-                    Add(in copy, space);
+                    Add(in copy);
                     continue;
                 }
 
@@ -838,14 +829,11 @@ public sealed class FrameView
     }
 
     /// <summary>Adds a line, culled by the rect it covers as a sprite is.</summary>
-    public void Add(in LineIntent line) => Add(in line, Space);
-
-    /// <summary>Adds a line to <paramref name="space"/>'s list, culled as that space culls.</summary>
-    public void Add(in LineIntent line, RenderSpace space)
+    public void Add(in LineIntent line)
     {
         _submitted++;
 
-        Route route = RouteOf(space);
+        Route route = SpaceRoute;
         bool bounded = line.TryGetBounds(out Rect bounds);
         if (!bounded || (route.Culls && !bounds.Intersects(route.Bounds)))
         {
@@ -859,14 +847,11 @@ public sealed class FrameView
     }
 
     /// <summary>Adds a polygon, culled by the rect its outline sweeps as a sprite is.</summary>
-    public void Add(in PolygonIntent polygon) => Add(in polygon, Space);
-
-    /// <summary>Adds a polygon to <paramref name="space"/>'s list, culled as that space culls.</summary>
-    public void Add(in PolygonIntent polygon, RenderSpace space)
+    public void Add(in PolygonIntent polygon)
     {
         _submitted++;
 
-        Route route = RouteOf(space);
+        Route route = SpaceRoute;
         if (!TryStorePoints(in polygon, route, valid: true, out int first, out Rect swept))
         {
             return;
@@ -933,17 +918,14 @@ public sealed class FrameView
     /// Glyphs are added in reading order. Where two overlap, the later one covers the earlier. A run
     /// whose measured box is wholly outside the culled region is rejected before layout.
     /// </remarks>
-    public void Add(in TextIntent text) => Add(in text, Space);
-
-    /// <summary>Lays <paramref name="text"/> out onto <paramref name="space"/>'s list.</summary>
-    public void Add(in TextIntent text, RenderSpace space)
+    public void Add(in TextIntent text)
     {
         // Negated comparisons reject a NaN scale with the non-positive ones, and a non-positive visible count draws nothing.
         if (!(text.Scale.X > 0f)
             || !(text.Scale.Y > 0f)
             || text.VisibleCharacters <= 0
             || !text.TryPlace(out TextPlacement placed)
-            || Rejects(TextBox.Reach(text.PreviousPosition, text.Position, text.Size, text.Scale, placed.Font.Overhang, placed.Box), space))
+            || Rejects(TextBox.Reach(text.PreviousPosition, text.Position, text.Size, text.Scale, placed.Font.Overhang, placed.Box)))
         {
             return;
         }
@@ -980,16 +962,15 @@ public sealed class FrameView
                     new Vector2(glyph.Region.Width, glyph.Region.Height) * text.Scale,
                     FlipX: false,
                     FlipY: false,
-                    text.Color),
-                space);
+                    text.Color));
         }
     }
 
-    // Whether space's list culls and reach lies wholly outside what it keeps. A run is rejected whole,
-    // before any of its glyphs is built.
-    internal bool Rejects(in Rect reach, RenderSpace space)
+    // Whether the running renderer's space culls and reach lies wholly outside what it keeps. A run is rejected
+    // whole, before any of its glyphs is built.
+    internal bool Rejects(in Rect reach)
     {
-        Route route = RouteOf(space);
+        Route route = SpaceRoute;
         if (route.Culls && !reach.Intersects(route.Bounds))
         {
             Drop(route, bounded: true, in reach);
@@ -1007,10 +988,7 @@ public sealed class FrameView
     /// Slices are added left to right then top to bottom. A panel too small for its insets overlaps
     /// slices, and the later one covers the earlier.
     /// </remarks>
-    public void Add(in NineSliceIntent panel) => Add(in panel, Space);
-
-    /// <summary>Expands <paramref name="panel"/> onto <paramref name="space"/>'s list.</summary>
-    public void Add(in NineSliceIntent panel, RenderSpace space)
+    public void Add(in NineSliceIntent panel)
     {
         // Negated comparisons reject a NaN extent along with the non-positive ones. Corner slices keep
         // their own size whatever the target. Without this a panel of no extent would still draw them.
@@ -1062,8 +1040,7 @@ public sealed class FrameView
                         new Vector2(horizontal.TargetExtent, vertical.TargetExtent),
                         FlipX: false,
                         FlipY: false,
-                        panel.Color),
-                    space);
+                        panel.Color));
             }
         }
     }
@@ -1183,7 +1160,8 @@ public sealed class FrameView
 
     private Layer ScreenList => _screenRoute.Home;
 
-    private Route RouteOf(RenderSpace space) => space == RenderSpace.Screen ? _screenRoute : _worldRoute;
+    // Where the running renderer's intent lands.
+    private Route SpaceRoute => Space == RenderSpace.Screen ? _screenRoute : _worldRoute;
 
     // The region world intent is culled against: the camera's swept bounds, or the layer's when the
     // running entity carries a scroll factor or offset. A camera that spans nothing culls nothing, because a sliver

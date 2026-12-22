@@ -195,4 +195,25 @@ public sealed class RaycastTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => world.Raycast(Vector2.Zero, Vector2.UnitX, float.NaN, CollisionFilter.Everything, out _));
     }
+
+    // The squares of a long ray's own length are far coarser than the circle.
+    [Theory]
+    [InlineData(200f)]
+    [InlineData(10_000f)]
+    public void Raycast_MeetsACircleWhereItStands_HoweverFarOffTheRayStarts(float away)
+    {
+        CollisionWorld2D world = new();
+        world.Add(Shape2D.Circle(Vector2.Zero, 4f), Vector2.Zero, world.Layer("wall"));
+
+        for (int turn = 0; turn < 64; turn++)
+        {
+            (float sin, float cos) = MathF.SinCos(turn * 0.1f);
+            Vector2 direction = new(cos, sin);
+            Vector2 origin = (-direction * away) + (new Vector2(-sin, cos) * 3f);
+
+            Assert.True(world.Raycast(origin, direction, 2f * away, CollisionFilter.Everything, out RayHit2D hit));
+            Assert.Equal(4f, hit.Point.Length(), 0.05f);
+            Assert.Equal(away - MathF.Sqrt(7f), hit.Distance, 0.05f);
+        }
+    }
 }

@@ -14,6 +14,9 @@ namespace Capsule.Rendering;
 // against the view exactly. The arrays grow only when more renderers are filed than ever before.
 internal sealed class RestGrid
 {
+    // The most scroll factors renderers rest under.
+    internal const int Layers = 256;
+
     private const int None = -1;
 
     // Marks the large cell, which no position reaches.
@@ -22,7 +25,7 @@ internal sealed class RestGrid
     private Entry[] _entries = [];
     private int[] _buckets = [];
 
-    // Entries past this were never used. Below it, a freed entry heads a chain of free ones.
+    // Entries from this one on are unused. Below it, a freed entry heads a chain of free ones.
     private int _used;
     private int _free = None;
 
@@ -34,7 +37,7 @@ internal sealed class RestGrid
 
     internal int Offers { get; private set; }
 
-    // Every entry ever used. A free one holds no renderer.
+    // Every entry below the unused ones. A free one holds no renderer.
     internal ReadOnlySpan<Entry> Entries => _entries.AsSpan(0, _used);
 
     // Grows the arrays to hold this many renderers.
@@ -127,34 +130,23 @@ internal sealed class RestGrid
         }
     }
 
-    // Takes out every renderer under a layer.
-    internal void TakeLayer(int layer, List<Renderer> into)
+    // Takes out every renderer under a layer, or under any where none is given.
+    internal void TakeAll(List<Renderer> into, int? layer = null)
     {
         for (int slot = 0; slot < _used && Count > 0; slot++)
         {
-            ref Entry entry = ref _entries[slot];
-            if (entry.Renderer is not null && entry.Layer == layer)
-            {
-                into.Add(entry.Renderer);
-                Take(slot);
-            }
-        }
-    }
-
-    // Takes out every renderer filed.
-    internal void TakeAll(List<Renderer> into)
-    {
-        for (int slot = 0; slot < _used; slot++)
-        {
-            if (_entries[slot].Renderer is { } renderer)
+            if (_entries[slot].Renderer is { } renderer && (layer is null || _entries[slot].Layer == layer))
             {
                 into.Add(renderer);
                 Take(slot);
             }
         }
 
-        _used = 0;
-        _free = None;
+        if (Count == 0)
+        {
+            _used = 0;
+            _free = None;
+        }
     }
 
     // The cell a reach is filed in.

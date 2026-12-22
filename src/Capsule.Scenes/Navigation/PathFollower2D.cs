@@ -9,9 +9,10 @@ namespace Capsule.Navigation;
 /// <remarks>
 /// The path and <see cref="Speed"/> are in the space of the entity's <see cref="Entity.Position"/>, its parent's,
 /// and the points are relative to that position as the follower starts. Starting places the entity at
-/// <see cref="Offset"/> with no motion drawn between. The follower keeps its origin and <see cref="Offset"/> while
-/// its entity is out of a scene, and carries on from them when it returns. Code writing the entity's position
-/// elsewhere is overwritten on the follower's next move. A finished follower, or one at zero speed, makes none.
+/// <see cref="Offset"/> with no motion drawn between. A follower whose entity leaves its scene goes back to the
+/// <see cref="Offset"/> it started at, and starts again from where the entity stands once it returns. Code writing the
+/// entity's position elsewhere is overwritten on the follower's next move. A finished follower, or one at zero speed,
+/// makes none.
 /// <para>
 /// <see cref="LoopMode.Repeat"/> on a path that is not <see cref="Path2D.Closed"/> jumps from the last point to
 /// the first. The jump is drawn with no motion between.
@@ -31,6 +32,9 @@ namespace Capsule.Navigation;
 public sealed class PathFollower2D : Component
 {
     private float _offset;
+
+    // The offset the follower started at, which it goes back to as its entity leaves.
+    private float _startOffset;
 
     // Whether a PingPong is on its way back toward the first point.
     private bool _returning;
@@ -98,13 +102,31 @@ public sealed class PathFollower2D : Component
 
     /// <summary>
     /// Takes the entity's position, where its own scene hooks left it, as the origin and places the entity at
-    /// <see cref="Offset"/>.
+    /// <see cref="Offset"/>. It runs again each time the entity returns to a scene.
     /// </summary>
     /// <inheritdoc/>
     protected internal override void OnStart()
     {
         _origin = Entity!.Position;
+        _startOffset = _offset;
         Place(teleport: true);
+    }
+
+    /// <summary>Goes back to the <see cref="Offset"/> it started at. A reused entity follows the path from where it is placed next.</summary>
+    /// <inheritdoc/>
+    protected internal override void OnRemovedFromScene()
+    {
+        // One that never started keeps the offset it was given.
+        if (_origin is null)
+        {
+            return;
+        }
+
+        _origin = null;
+        _offset = _startOffset;
+        _returning = false;
+        StartAgain();
+        FollowSteps();
     }
 
     /// <inheritdoc/>

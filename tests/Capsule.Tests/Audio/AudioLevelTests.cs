@@ -152,7 +152,7 @@ public sealed class AudioLevelTests
 
     private static StepContext Focused(long tick, bool focused)
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         input.Advance(DeviceSnapshot.Empty.WithWindowFocus(focused));
 
         return new StepContext(1.0 / StepContext.DefaultStepHertz, input, tick);

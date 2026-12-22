@@ -10,11 +10,6 @@
       "description": "The URL of this file's JSON Schema, which gives an editor completion and hover. The build ignores its value.",
       "type": "string"
     },
-    "formatVersion": {
-      "description": "The document format's version, which must be one this build supports.",
-      "type": "integer",
-      "const": 1
-    },
     "sheet": {
       "description": "The path under Assets/ of the sheet whose frames and clips sprite keys name, extension included, as \"Sprites/door.sheet.json\". \"self\" or a part may name its own.",
       "type": "string"
@@ -768,7 +763,7 @@
       "type": "object",
       "properties": {
         "tool": {
-          "description": "The tool that derived the library.",
+          "description": "The tool that derived the file.",
           "type": "string"
         },
         "path": {
@@ -784,7 +779,6 @@
     }
   },
   "required": [
-    "formatVersion",
     "clips"
   ],
   "additionalProperties": false

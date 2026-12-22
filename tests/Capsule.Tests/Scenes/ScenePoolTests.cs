@@ -20,6 +20,7 @@ public sealed class ScenePoolTests : IDisposable
         { () => Armed(new LimitedScene(6, 3)), 3 },
         { () => Armed(new LimitedScene(20)), 7 },
         { () => Armed(new LimitedScene(4), new Gun(int.MaxValue)), 4 },
+        { () => Armed(new LimitedScene(4) { DeclaresFirst = 9 }), 4 },
         {
             () =>
             {
@@ -195,8 +196,16 @@ public sealed class ScenePoolTests : IDisposable
 
     private sealed class LimitedScene(params int[] limits) : Scene
     {
+        // How many shots the scene itself declares, ahead of its limits.
+        internal int DeclaresFirst { get; init; }
+
         protected internal override void CollectAssets(AssetCollection assets)
         {
+            if (DeclaresFirst > 0)
+            {
+                assets.Pool<Shot>(DeclaresFirst);
+            }
+
             foreach (int limit in limits)
             {
                 assets.PoolLimit<Shot>(limit);

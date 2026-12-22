@@ -57,16 +57,7 @@ public abstract class Renderer : Component
     public bool Visible
     {
         get;
-
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                Wake();
-                ScreenEntity.Remeasure(Entity);
-            }
-        }
+        set => Write(ref field, value, fits: true);
     } = true;
 
     /// <summary>
@@ -189,6 +180,23 @@ public abstract class Renderer : Component
         }
 
         _dropped = false;
+    }
+
+    // Writes a value Draw reads and wakes this renderer. fits says whether a screen entity's rect fits the value too.
+    // A write that changes nothing leaves a renderer at rest and a layout solved.
+    private protected void Write<T>(ref T held, T value, bool fits = false)
+    {
+        if (EqualityComparer<T>.Default.Equals(held, value))
+        {
+            return;
+        }
+
+        held = value;
+        Wake();
+        if (fits)
+        {
+            ScreenEntity.Remeasure(Entity);
+        }
     }
 
     private static Transform2D Placed(in Transform2D world, Entity entity) =>

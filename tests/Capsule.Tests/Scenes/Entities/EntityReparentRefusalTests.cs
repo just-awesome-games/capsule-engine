@@ -84,6 +84,7 @@ public sealed class EntityReparentRefusalTests
                 else if (refusal == Refusal.LandingParent)
                 {
                     Assert.Throws<InvalidOperationException>(() => outsider.Parent = home);
+                    Assert.Throws<InvalidOperationException>(() => new Entity(home));
                     hooked = true;
                 }
             },

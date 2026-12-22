@@ -10,7 +10,7 @@ public sealed class InputStateTests
     public static TheoryData<InputButton> OneOfEachKind => new() { Key.Space, PadButton.South, MouseButton.Left, StickDirection.LeftStickUp };
 
     private static InputState Bound(params ReadOnlySpan<InputButton> buttons) =>
-        new(new ActionBindings().Bind(Jump, buttons));
+        new(new InputConfiguration().Bind(Jump, buttons));
 
     // The whole edge walk, for a button of each kind bound beside the others: the press on the first step
     // down and never again while it stays down, held only while it does, the release on the first step up,
@@ -63,7 +63,7 @@ public sealed class InputStateTests
     [Fact]
     public void AWindowFocusLossAndRegain_EdgeOnceEachWay()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         DeviceSnapshot unfocused = DeviceSnapshot.Empty.WithWindowFocus(false);
 
         input.Advance(DeviceSnapshot.Empty);
@@ -134,7 +134,7 @@ public sealed class InputStateTests
     [Fact]
     public void Axis_ReadsTheCurrentStepOnly()
     {
-        InputState input = new(new ActionBindings().Bind(Move, PadAxis.LeftStickX));
+        InputState input = new(new InputConfiguration().Bind(Move, PadAxis.LeftStickX));
 
         Assert.Equal(0f, input.Axis(Move));
 
@@ -150,7 +150,7 @@ public sealed class InputStateTests
     [Fact]
     public void WasAnyPressed_ReadsTheEdgeAndTheDocumentedOrder()
     {
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
 
         input.Advance(DeviceSnapshot.Empty);
 

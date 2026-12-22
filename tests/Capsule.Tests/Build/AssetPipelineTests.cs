@@ -75,8 +75,8 @@ public sealed class AssetPipelineTests
     {
         using ToolWorkspace workspace = new();
         workspace.Configure = static build => build.AddImporter(new NoteImporter());
-        workspace.Write("Assets/Textures/hero.png", string.Empty);
-        workspace.Write("Assets/Textures/gone.png", string.Empty);
+        workspace.WritePng("Assets/Textures/hero.png", 1, 1);
+        workspace.WritePng("Assets/Textures/gone.png", 1, 1);
         workspace.Write("Assets/Scenes/old.note", ImportTests.Scene);
         workspace.Succeed();
 
@@ -98,9 +98,9 @@ public sealed class AssetPipelineTests
     public void AMarkedDirectory_ShipsOnlyOutsideAShippingRun(bool shipping)
     {
         using ToolWorkspace workspace = new();
-        workspace.Write("Assets/hero.png", string.Empty);
+        workspace.WritePng("Assets/hero.png", 1, 1);
         workspace.Write("Assets/Dev/.capsuleignore", string.Empty);
-        workspace.Write("Assets/Dev/scratch.png", string.Empty);
+        workspace.WritePng("Assets/Dev/scratch.png", 1, 1);
         workspace.Write("Assets/Dev/room.note", """{"entities": []}""");
         workspace.Configure = static build => build.AddImporter(new NoteImporter());
 
@@ -116,7 +116,7 @@ public sealed class AssetPipelineTests
     public void ARunThatChangesNoOutput_LeavesItsTimestampAlone()
     {
         using ToolWorkspace workspace = new();
-        workspace.Write("Assets/Textures/hero.png", string.Empty);
+        workspace.WritePng("Assets/Textures/hero.png", 1, 1);
         workspace.Write("Assets/Scenes/room.scene.json", """{"entities": []}""");
         workspace.Succeed();
         string[] outputs = ["CapsuleAssets.g.cs", "assets/textures/hero.png", "assets/scenes/room.scene.json.gz"];
@@ -134,7 +134,7 @@ public sealed class AssetPipelineTests
     public async Task ARunStartedWhileAnotherHoldsTheOutput_WaitsForItThenBuilds()
     {
         using ToolWorkspace workspace = new();
-        workspace.Write("Assets/Textures/hero.png", string.Empty);
+        workspace.WritePng("Assets/Textures/hero.png", 1, 1);
         Directory.CreateDirectory(workspace.Full(ToolWorkspace.Out));
         TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
         workspace.Watch = line =>
@@ -162,8 +162,7 @@ public sealed class AssetPipelineTests
     // An importer's output is part of the asset tree, whatever kind of file it writes. The sheet names
     // a texture authored under Assets/.
     [Theory]
-    [InlineData("Textures/hero.png", "")]
-    [InlineData("Sprites/prop.sheet.json", """{ "formatVersion": 1, "texture": "sprites/p.png", "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 } ] }""")]
+    [InlineData("Sprites/prop.sheet.json", """{ "texture": "sprites/p.png", "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 } ] }""")]
     [InlineData("Scenes/room.scene.json", """{"entities": []}""")]
     public void AnImportedFile_BuildsAsTheSameFileAuthored(string below, string text)
     {

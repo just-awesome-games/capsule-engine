@@ -151,8 +151,7 @@ public sealed class RendererRestTests
         Assert.Equal(fresh.Simulation.View.Metrics, rested.Simulation.View.Metrics);
     }
 
-    // A frame no wider than a line covers no area, which no view reaches, but a camera that culls nothing
-    // keeps it too.
+    // A frame with no texels has no rect for a view to reach, but a camera that culls nothing keeps it too.
     [Fact]
     public void ACameraThatCullsNothing_DrawsWhatWasAtRest()
     {
@@ -171,6 +170,35 @@ public sealed class RendererRestTests
         run.Step();
 
         Assert.Equal([1, 400, 400], Order(run.Simulation.View.Sprites));
+    }
+
+    // A renderer under one scroll factor more than the scene rests under never rests, and the view reaching the
+    // first and the last of them draws both.
+    [Fact]
+    public void ARendererPastTheMostScrollFactors_NeverRestsAndStillDraws()
+    {
+        Scene scene = new SceneFixtures.HookScene(SceneFixtures.Opens(SceneFixtures.Viewport / 2f));
+        SpriteRenderer[] sprites = [.. Enumerable.Range(0, RestGrid.Layers + 1).Select(_ => new SpriteRenderer(SceneFixtures.Frame(4, 4)))];
+        for (int index = 0; index < sprites.Length; index++)
+        {
+            SceneFixtures.Holder holder = new(new Vector2(400f, 90f), sprites[index]) { ScrollFactor = new Vector2(1f, 1f + (index / 1024f)) };
+            scene.Add(holder);
+        }
+
+        using SimulationHost run = new(scene);
+        for (int frame = 0; frame < 3; frame++)
+        {
+            run.Step();
+            _ = run.Simulation.View;
+        }
+
+        Assert.All(sprites[..^1], static sprite => Assert.True(sprite.Resting));
+        Assert.False(sprites[^1].Resting);
+
+        scene.Camera.Teleport(new Vector2(400f, 90f));
+        run.Step();
+
+        Assert.Equal(sprites.Length, run.Simulation.View.Sprites.Length);
     }
 
     // A sprite at rest under a scroll offset is filed where the offset draws it. A view that reaches there, and not

@@ -25,8 +25,7 @@ public sealed class SceneKeyGeneratorTests
         Assert.Empty(GeneratorHarness.Errors(diagnostics));
 
         Assembly assembly = GeneratorHarness.Loaded(compiled);
-        SceneRegistry registry = (SceneRegistry)assembly.GetType("Capsule.Generated.CapsuleScenes")!
-            .GetProperty("Registry")!.GetValue(null)!;
+        SceneRegistry registry = GeneratorHarness.Registry(assembly);
         Type playableRoom = assembly.GetType("Game.PlayableRoom")!;
 
         Scene nested = registry.Create(new SceneKey("scenes/a/b"), new SceneDocument([]));

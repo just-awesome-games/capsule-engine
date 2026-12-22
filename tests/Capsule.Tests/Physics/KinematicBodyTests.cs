@@ -241,6 +241,33 @@ public sealed class KinematicBodyTests
         Assert.Equal(new Vector2(28f, 24f), body.Position);
     }
 
+    // A move of no length is never stopped, even from inside a solid.
+    [Fact]
+    public void TestMove_OfNoLength_IsNotBlocked()
+    {
+        Scene scene = new Scene().Started();
+        scene.Add(new Block(Vector2.Zero, new Vector2(8f, 8f)));
+        SceneFixtures.Body body = new(new Vector2(4f, 4f), CollisionFixtures.Solid);
+        scene.Add(body);
+
+        Assert.False(body.Mover.TestMove(Vector2.Zero));
+    }
+
+    // The farther block holds the lower slot and is met within the same moment of a long sweep.
+    [Fact]
+    public void TestMove_WithAContact_ReportsTheNearerOfTwoSurfacesMetTogether()
+    {
+        Scene scene = new Scene().Started();
+        Block near = new(new Vector2(8f, 100f), new Vector2(8f, 8f));
+        scene.Add(new Block(new Vector2(0f, 100.05f), new Vector2(8f, 8f)));
+        scene.Add(near);
+        SceneFixtures.Body body = new(new Vector2(4f, 0f), CollisionFixtures.Solid);
+        scene.Add(body);
+
+        Assert.True(body.Mover.TestMove(new Vector2(0f, 1000f), out ColliderContact2D contact));
+        Assert.Same(near, contact.OtherEntity);
+    }
+
     // The rise comes back with the cell that cuts it short, described as a move's contact is, and the free rise from the
     // offset with no contact.
     [Fact]

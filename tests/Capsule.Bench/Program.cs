@@ -7,7 +7,7 @@ using Capsule.Runtime;
 
 namespace Capsule.Bench;
 
-// `suite` and `assets` are the bench's commands. Anything else is the engine's own command line plus
+// `suite`, `assets` and `latency` are the bench's commands. Anything else is the engine's own command line plus
 // `--soak-seconds <n>`.
 internal static class Program
 {

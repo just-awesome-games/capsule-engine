@@ -13,7 +13,7 @@ public sealed class SheetVariantToolTests
 {
     // Player's other look: idle-0 drawn from p.png, walk-0 drawn as nothing.
     private const string Hat = """
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
           "frames": [
             { "name": "idle-0", "x": 0, "y": 0, "width": 6, "height": 3, "pivot": [3, 10] },
             { "name": "walk-0" } ] }
@@ -40,13 +40,13 @@ public sealed class SheetVariantToolTests
     public void FlippedBaseFrames_AreTheirOwnSprites_AndAVariantDrawsEachItsOwnWay()
     {
         const string mirrored = """
-            { "formatVersion": 1, "texture": "p.png",
+            { "texture": "p.png",
               "frames": [
                 { "name": "left", "x": 0, "y": 0, "width": 4, "height": 4 },
                 { "name": "right", "x": 0, "y": 0, "width": 4, "height": 4, "flipX": true } ] }
             """;
         const string hat = """
-            { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/mirrored.sheet.json",
+            { "texture": "p.png", "variantOf": "Sprites/mirrored.sheet.json",
               "frames": [
                 { "name": "left", "x": 0, "y": 0, "width": 2, "height": 2 },
                 { "name": "right", "x": 0, "y": 0, "width": 2, "height": 2, "flipX": true } ] }
@@ -65,7 +65,7 @@ public sealed class SheetVariantToolTests
     public void AVariantDrawingNothing_MapsEveryBaseFrameToNothing()
     {
         const string bare = """
-            { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+            { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
               "frames": [ { "name": "idle-0" }, { "name": "walk-0" } ] }
             """;
         Assembly game = ToolWorkspace.Loaded(SheetToolTests.Emitted(("actors/player", SheetToolTests.Player), ("actors/player-bare", bare)));
@@ -78,28 +78,28 @@ public sealed class SheetVariantToolTests
 
     [Theory]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
           "frames": [ { "name": "idle-0" } ] }
         """, "has no frame \"walk-0\". A variant lists every frame of its base once. Add \"walk-0\"")]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
           "frames": [ { "name": "idle-0" }, { "name": "walk-0" }, { "name": "run-0" } ] }
         """, "which has no frame \"run-0\". A variant lists only its base's frames. Remove \"run-0\"")]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
           "frames": [ { "name": "idle-0", "x": 0, "y": 0, "width": 1, "height": 1, "sockets": { "muzzle": [1, 1] } }, { "name": "walk-0" } ] }
         """, "has frame \"idle-0\" setting a socket, and is a variant")]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player.sheet.json",
           "frames": [ { "name": "idle-0" }, { "name": "walk-0" } ],
           "clips": [ { "name": "idle", "frames": [ { "frame": "idle-0", "ticks": 1 } ] } ] }
         """, "declares \"clips\" and is a variant")]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/player-hat.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/player-hat.sheet.json",
           "frames": [ { "name": "idle-0" }, { "name": "walk-0" } ] }
         """, "which is itself a variant of \"sprites/actors/player.sheet.json\"")]
     [InlineData("""
-        { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/actors/nobody.sheet.json",
+        { "texture": "p.png", "variantOf": "Sprites/actors/nobody.sheet.json",
           "frames": [ { "name": "idle-0" } ] }
         """, "which this game does not ship")]
     public void AVariantTheBuildCannotDraw_FailsTheBuildNamingTheDefect(string json, string defect)
@@ -115,11 +115,11 @@ public sealed class SheetVariantToolTests
     public void AVariantDrawingOneSpriteTwoWays_FailsTheBuild()
     {
         string twins = """
-            { "formatVersion": 1, "texture": "p.png",
+            { "texture": "p.png",
               "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 }, { "name": "b", "x": 0, "y": 0, "width": 1, "height": 1 } ] }
             """;
         string variant = """
-            { "formatVersion": 1, "texture": "p.png", "variantOf": "Sprites/twins.sheet.json",
+            { "texture": "p.png", "variantOf": "Sprites/twins.sheet.json",
               "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 }, { "name": "b" } ] }
             """;
 

@@ -56,8 +56,9 @@ return CapsuleBuild.Configure(args)
 ```
 
 The run reuses what it derived before. A derivation runs again only when the content of a file it reads,
-its resolved settings, the code that derives it or the .NET runtime changed, or a file it shipped is gone
-or rewritten. `dotnet clean` clears the cache.
+its resolved settings, the code that derives it or the .NET runtime changed, or a file it wrote is gone
+or rewritten. An import also runs again when the build project changed, which sets its importer's options.
+`dotnet clean` clears the cache.
 
 ## Writing an importer
 

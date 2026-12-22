@@ -34,7 +34,8 @@ internal sealed class SceneDrawing
 
     // The scroll factors renderers have gone to rest under, which each names by its place here. One under a
     // scroll offset rests under its factor with its reach moved by the offset, and an offset write wakes it.
-    // A scene scrolls a handful of layers. Past a byte's worth, a renderer under a new factor does not rest.
+    // A scene scrolls a handful of layers. Past RestGrid.Layers of them, a renderer under a new factor draws every
+    // frame and never rests.
     private readonly List<Vector2> _restFactors = new(16);
     private List<Renderer> _renderers = [];
     private List<DrawKey> _keys = [];
@@ -230,7 +231,7 @@ internal sealed class SceneDrawing
     }
 
     // Takes back every renderer at rest that the view now reaches, and every one under a scroll factor the
-    // view does not cull. A reach of no area meets no region, but a view that culls nothing keeps it.
+    // view does not cull. An offer with no rect meets no region, but a view that culls nothing keeps it.
     private void RecallReached(FrameView view)
     {
         if (_rests.Count == 0)
@@ -246,7 +247,7 @@ internal sealed class SceneDrawing
             }
             else
             {
-                _rests.TakeLayer(layer, _returning);
+                _rests.TakeAll(_returning, layer);
             }
         }
     }
@@ -270,11 +271,11 @@ internal sealed class SceneDrawing
         }
     }
 
-    // A scroll factor's place among those renderers rest under, added where it is new, or -1 past a byte's worth.
+    // A scroll factor's place among those renderers rest under, added where it is new, or -1 past RestGrid.Layers.
     private static int LayerOf(Vector2 scrollFactor, List<Vector2> factors)
     {
         int layer = factors.IndexOf(scrollFactor);
-        if (layer < 0 && factors.Count <= byte.MaxValue)
+        if (layer < 0 && factors.Count < RestGrid.Layers)
         {
             layer = factors.Count;
             factors.Add(scrollFactor);

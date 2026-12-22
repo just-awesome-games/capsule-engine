@@ -38,17 +38,15 @@ internal static class RecordingFiles
         return path;
     }
 
-    // An automatic save into Recent, then the prune. Returns the path, or null when the write failed, which
-    // is logged and never masks how the run ended.
+    // An automatic save into Recent, then the prune. Returns the path, or null when the write failed. Either
+    // failure is logged and never masks how the run ended.
     internal static string? SaveRecent(Recorder recorder, string directory, string sceneName, bool crashed)
     {
+        string recent = Path.Combine(directory, RecentName);
+        string path;
         try
         {
-            string recent = Path.Combine(directory, RecentName);
-            string path = Save(recorder, recent, sceneName, DateTime.Now, crashed);
-            Prune(recent);
-
-            return path;
+            path = Save(recorder, recent, sceneName, DateTime.Now, crashed);
         }
         catch (Exception failure)
         {
@@ -56,6 +54,17 @@ internal static class RecordingFiles
 
             return null;
         }
+
+        try
+        {
+            Prune(recent);
+        }
+        catch (Exception failure)
+        {
+            Log.Warning($"the older recordings under {recent} could not be pruned: {failure.Message}");
+        }
+
+        return path;
     }
 
     // Keeps the newest RecentKept recordings in recent by write time.

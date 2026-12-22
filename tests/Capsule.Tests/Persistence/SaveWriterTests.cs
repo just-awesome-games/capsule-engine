@@ -112,6 +112,55 @@ public sealed class SaveWriterTests : IDisposable
         Assert.Equal("1", storage.Documents["visits"]);
     }
 
+    // A batch refused after its interval is tried again at once. The drain that waited on it wakes to nothing pending
+    // and a try in flight, which this medium holds past the timeout.
+    [Fact]
+    public void ARetryStillInFlight_IsNotTakenForLanded()
+    {
+        using ManualResetEventSlim released = new();
+        int tries = 0;
+        MemorySaveStorage storage = new() { RefusesPersist = true };
+        storage.Persisting = () =>
+        {
+            if (++tries == 1)
+            {
+                Thread.Sleep(50);
+            }
+            else
+            {
+                released.Wait(TimeSpan.FromSeconds(5));
+            }
+        };
+        SaveWriter writer = new(storage, TimeSpan.Zero, TimeSpan.FromMilliseconds(300));
+        Submit(writer, 1);
+
+        writer.Dispose();
+
+        Assert.Contains(_log.Entries, static entry => entry.Message.Contains("may not have landed", StringComparison.Ordinal));
+        released.Set();
+    }
+
+    // A file another program holds for a moment as the run ends is written once it is free, and one the medium still
+    // refuses at the timeout is warned of as lost, though the name's failure was logged before.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMediumThatRefusesAsTheRunEnds_IsTriedAgainUntilTheTimeout_AndALossIsReported(bool forGood)
+    {
+        MemorySaveStorage storage = new() { RefusesPersist = true };
+        SaveWriter writer = new(storage, Held, forGood ? TimeSpan.FromMilliseconds(100) : null);
+        Submit(writer, 1);
+        Assert.False(writer.Drain());
+        _log.Clear();
+
+        Submit(writer, 2);
+        storage.Persisting = () => storage.RefusesPersist = forGood || !storage.Persisted.Contains("2");
+        writer.Dispose();
+
+        Assert.Equal(forGood ? null : "2", storage.Documents.GetValueOrDefault("visits"));
+        Assert.Equal(forGood ? 1 : 0, _log.Entries.Count(static entry => entry.Message.Contains("may not have landed", StringComparison.Ordinal)));
+    }
+
     // The end of a run waits for a hung medium only up to its timeout, and warns. The writer still finishes what the
     // end of the run handed it once the medium returns, and then stops.
     [Fact]

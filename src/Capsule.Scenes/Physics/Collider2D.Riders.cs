@@ -30,7 +30,7 @@ public abstract partial class Collider2D
                 + "Move in OnStep or use Teleport for an intentional jump");
         }
 
-        bool moves = _riders.Count > 0 || (_scene!.Physics.MovedByLayers & (1UL << _layerIndex)) != 0;
+        bool moves = _riders.Count > 0 || _scene!.Physics.LayersMovedBy(_layerIndex) != 0;
 
         // A move made from inside this collider's own carry, by a Crushed handler, only follows the
         // entity. Carrying again would reuse the buffer the outer carry is reading.
@@ -48,13 +48,14 @@ public abstract partial class Collider2D
             return;
         }
 
+        int unregisters = Unregisters;
         _pushing = true;
         try
         {
             CarryRiders(motion);
 
-            // A handler raised during the carry may have disabled or detached this collider.
-            if (_world is not null)
+            // A handler raised during the carry may have taken this collider out of the world.
+            if (Unregisters == unregisters)
             {
                 ShoveBodies(world, from, motion);
             }
@@ -79,8 +80,9 @@ public abstract partial class Collider2D
     // once. A body that lands here mid-carry waits for the next move.
     private void CarryRiders(Vector2 motion)
     {
+        int unregisters = Unregisters;
         int count = _riders.Count;
-        for (int index = 0; index < count && _world is not null; index++)
+        for (int index = 0; index < count && Unregisters == unregisters; index++)
         {
             if (_riders[index] is not { } rider || !rider.IsMovedBy(_layerIndex) || MovesWith(rider.Entity))
             {
@@ -96,7 +98,9 @@ public abstract partial class Collider2D
     // checked. The move is swept from where the collider was. A body thinner than the move is still met.
     private void ShoveBodies(CollisionWorld2D world, Vector2 from, Vector2 motion)
     {
-        if ((_scene!.Physics.MovedByLayers & (1UL << _layerIndex)) == 0)
+        ScenePhysics physics = _scene!.Physics;
+        ulong layers = physics.LayersMovedBy(_layerIndex);
+        if (layers == 0)
         {
             return;
         }
@@ -104,33 +108,21 @@ public abstract partial class Collider2D
         // A body resting on its center stands below the pose it sweeps. The reach extends down to it.
         Aabb2D path = _local.Translated(from).Bounds.Union(world.WorldShapeOf(_handle).Bounds)
             .Expanded(CollisionTolerance.ContactSkin);
-        Aabb2D reach = new(path.Min, path.Max + new Vector2(0f, _scene.Physics.DeepestSink));
+        Aabb2D reach = new(path.Min, path.Max + new Vector2(0f, physics.DeepestSink));
 
-        // The bodies gathered sit in the scene's shared buffer from start on. A shove a handler raises
-        // gathers past them, and each shove gives its entries back as it ends.
-        ScenePhysics physics = _scene.Physics;
+        // The shove moves the bodies there as it begins, each checked again when its turn comes. One a
+        // handler adds arrives after the pusher has moved, and was never in its path. The bodies gathered sit
+        // in the scene's shared buffer from start on. A shove a handler raises gathers past them, and each
+        // shove gives its entries back as it ends.
         int start = physics.ShovedUsed;
-        int judgedStart = physics.JudgedUsed;
-        bool regathered = false;
+        int unregisters = Unregisters;
         try
         {
-            int changes = physics.BodyChanges;
-            int layer = _layerIndex;
-            int count = GatherNear(world, physics, start, reach, physics.LayersMovedBy(layer));
+            int count = GatherNear(world, physics, start, reach, layers);
 
-            for (int index = 0; index < count && _world is not null; index++)
+            for (int index = 0; index < count && Unregisters == unregisters; index++)
             {
                 ColliderHandle near = physics.Shoved[start + index];
-                if (regathered)
-                {
-                    if (physics.Judged.AsSpan(judgedStart..physics.JudgedUsed).Contains(near))
-                    {
-                        continue;
-                    }
-
-                    AppendJudged(physics, new ReadOnlySpan<ColliderHandle>(in near));
-                }
-
                 if (!world.Contains(near)
                     || world.UserDataOf(near) is not Collider2D { Body: { } body }
                     || !body.IsMovedBy(_layerIndex)
@@ -151,46 +143,16 @@ public abstract partial class Collider2D
 
                 // The sweep reports the body's normal. The pusher's surface faces the other way.
                 body.Shove(this, motion * (1f - fraction), -normal, point);
-
-                // A handler the shove raised may have changed which bodies this collider moves, or the layer
-                // it is on. The bodies are gathered again as they now stand, and the ones already judged are
-                // passed over by handle, because a body spawned meanwhile may take a lower slot.
-                if (_scene is { } scene && (scene.Physics.BodyChanges != changes || _layerIndex != layer))
-                {
-                    if (!regathered)
-                    {
-                        AppendJudged(physics, physics.Shoved.AsSpan(start, index + 1));
-                        regathered = true;
-                    }
-
-                    changes = scene.Physics.BodyChanges;
-                    layer = _layerIndex;
-                    reach = new Aabb2D(path.Min, path.Max + new Vector2(0f, scene.Physics.DeepestSink));
-                    count = GatherNear(world, physics, start, reach, scene.Physics.LayersMovedBy(layer));
-                    index = -1;
-                }
             }
         }
         finally
         {
             physics.ShovedUsed = start;
-            physics.JudgedUsed = judgedStart;
         }
     }
 
-    // Claims the next entries of the scene's judged buffer for `handles`. A nested shove gives its own back
-    // before this one reads the buffer again.
-    private static void AppendJudged(ScenePhysics physics, ReadOnlySpan<ColliderHandle> handles)
-    {
-        int used = physics.JudgedUsed;
-        Grow(ref physics.Judged, used + handles.Length);
-        handles.CopyTo(physics.Judged.AsSpan(used));
-        physics.JudgedUsed = used + handles.Length;
-    }
-
     // Fills the scene's shove buffer from `start` with the colliders on `layers` whose boxes meet
-    // `reach`, in slot order, claims those entries and returns how many there are. The judged buffer grows
-    // with it, which a re-gather of as many bodies then fits.
+    // `reach`, in slot order, claims those entries and returns how many there are.
     private int GatherNear(CollisionWorld2D world, ScenePhysics physics, int start, in Aabb2D reach, ulong layers)
     {
         ref ColliderHandle[] near = ref physics.Shoved;
@@ -198,7 +160,6 @@ public abstract partial class Collider2D
         if (start + count > near.Length)
         {
             Grow(ref near, start + count);
-            Grow(ref physics.Judged, near.Length);
             count = world.CollidersNear(reach, layers, _handle, near.AsSpan(start));
         }
 

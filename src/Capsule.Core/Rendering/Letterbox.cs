@@ -8,7 +8,7 @@ internal readonly record struct Letterbox(int X, int Y, int Width, int Height, f
     // Fits content measured in its own units, such as a camera's world extent, into a surface. The scale
     // takes whatever the binding axis allows, because a world unit answers to no pixel grid.
     internal static Letterbox Fit(float contentWidth, float contentHeight, int containerWidth, int containerHeight) =>
-        FitAt(contentWidth, contentHeight, containerWidth, containerHeight, UniformScale(contentWidth, contentHeight, containerWidth, containerHeight));
+        FitAt(contentWidth, contentHeight, containerWidth, containerHeight, MathF.Min(containerWidth / contentWidth, containerHeight / contentHeight));
 
     // Fits content at a stated scale instead of the largest that fits. It is for content whose grown
     // axis is already a whole number of container pixels at that scale. The scale is not recomputed
@@ -22,14 +22,6 @@ internal readonly record struct Letterbox(int X, int Y, int Width, int Height, f
             return default;
         }
 
-        return Place(contentWidth, contentHeight, containerWidth, containerHeight, scale);
-    }
-
-    private static float UniformScale(float contentWidth, float contentHeight, int containerWidth, int containerHeight) =>
-        MathF.Min(containerWidth / contentWidth, containerHeight / contentHeight);
-
-    private static Letterbox Place(float contentWidth, float contentHeight, int containerWidth, int containerHeight, float scale)
-    {
         // The clamp absorbs float error. At the fractional scale the binding axis multiplies back to
         // the container's extent.
         int width = Math.Min(containerWidth, (int)MathF.Round(contentWidth * scale));

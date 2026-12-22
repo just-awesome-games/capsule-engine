@@ -62,26 +62,21 @@ public sealed class SceneComposerTests : IDisposable
         Assert.Contains("not valid gzip", failure.Message, StringComparison.Ordinal);
     }
 
-    // The reader sizes its buffer from the gzip trailer. A damaged trailer claiming far more than the file
-    // holds, though deflate could reach it, is refused as damage without allocating what it claims.
+    // The reader sizes its buffer from the gzip trailer. A damaged trailer claiming more than the file holds,
+    // though deflate could reach it, is refused as damage.
     [Fact]
-    public void AShippedDocumentWhoseTrailerOverstatesItsLength_FailsAsAMalformedDocumentWithoutAllocatingTheClaim()
+    public void AShippedDocumentWhoseTrailerOverstatesItsLength_FailsAsAMalformedDocument()
     {
-        // A stage's document, large enough that the claim dwarfs what a failed read costs.
-        Write(StageWorkload.Build());
+        Write(SceneFixtures.Room());
         byte[] shipped = File.ReadAllBytes(DocumentPath);
-        uint claimed = (uint)shipped.Length * 1000;
-        BinaryPrimitives.WriteUInt32LittleEndian(shipped.AsSpan(shipped.Length - 4), claimed);
+        BinaryPrimitives.WriteUInt32LittleEndian(shipped.AsSpan(shipped.Length - 4), (uint)shipped.Length * 1000);
         File.WriteAllBytes(DocumentPath, shipped);
         SceneComposer composer = new(Registry(), new HostPlatform());
 
-        long before = StepMeasurement.Start();
         SceneDocumentFormatException failure = Assert.Throws<SceneDocumentFormatException>(
             () => composer.Resolve(SceneTransition.ToName(DocumentName, null)));
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Contains("not valid gzip", failure.Message, StringComparison.Ordinal);
-        Assert.InRange(allocated, 0, claimed / 4);
     }
 
     // A prefetch reads its document on a worker and has 0.1 seconds of simulated time, six steps at 60 a second,

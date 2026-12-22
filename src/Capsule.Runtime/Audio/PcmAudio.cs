@@ -12,8 +12,7 @@ internal sealed class PcmAudio : IDisposable
     // The scale from a 16-bit sample to [-1, 1). A power of two, which keeps the conversion exact.
     internal const float Pcm16Scale = 1f / 32768f;
 
-    // The WAVE format tags read: integer PCM, IEEE float, and an extensible chunk naming either.
-    private const int Pcm = 1;
+    // The WAVE format tags read: IEEE float, and an extensible chunk naming it.
     private const int IeeeFloat = 3;
     private const int Extensible = 0xFFFE;
 
@@ -59,8 +58,7 @@ internal sealed class PcmAudio : IDisposable
     }
 
     // Decodes a WAVE file already in memory, which leaves the bytes with the caller. A shipped WAVE is
-    // 32-bit IEEE float, because the build ships integer samples as FLAC. It also reads 8-bit unsigned
-    // and 16-, 24- and 32-bit PCM, and FlacDecoder holds the same samples for the same integers.
+    // 32-bit IEEE float, because the build ships integer samples as FLAC.
     internal static PcmAudio FromWav(ReadOnlySpan<byte> bytes, string clipName)
     {
         if (bytes.Length < 12 || !bytes[..4].SequenceEqual("RIFF"u8) || !bytes[8..12].SequenceEqual("WAVE"u8))
@@ -111,46 +109,16 @@ internal sealed class PcmAudio : IDisposable
                 $"Audio clip '{clipName}' is {channels}-channel. Capsule plays mono and stereo.");
         }
 
-        return Decode(data, tag, bits, channels, rate, clipName);
-    }
-
-    private static PcmAudio Decode(ReadOnlySpan<byte> data, int tag, int bits, int channels, int rate, string clipName)
-    {
-        int width = bits / 8;
-        bool admitted = tag == IeeeFloat ? bits == 32 : tag == Pcm && bits is (8 or 16 or 24 or 32);
-        if (!admitted)
+        if (tag != IeeeFloat || bits != 32)
         {
             throw new NotSupportedException(
-                $"Audio clip '{clipName}' is WAVE format {tag} at {bits} bits. Capsule plays 8-, 16-, 24- and 32-bit PCM and 32-bit float. Re-encode it as 16-bit PCM.");
+                $"Audio clip '{clipName}' is WAVE format {tag} at {bits} bits, and only 32-bit float ships as WAVE. Rebuild the game to ship it again.");
         }
 
-        int count = data.Length / width;
-        count -= count % channels;
-
-        if (tag == Pcm && bits <= 16)
-        {
-            short[] pcm = new short[count];
-            for (int i = 0; i < pcm.Length; i++)
-            {
-                pcm[i] = bits == 8
-                    ? (short)((data[i] - 128) << 8)
-                    : BinaryPrimitives.ReadInt16LittleEndian(data[(i * 2)..]);
-            }
-
-            return new PcmAudio(pcm, channels, rate);
-        }
-
-        float[] samples = new float[count];
+        float[] samples = new float[data.Length / sizeof(float) / channels * channels];
         for (int i = 0; i < samples.Length; i++)
         {
-            ReadOnlySpan<byte> sample = data.Slice(i * width, width);
-
-            samples[i] = (tag, bits) switch
-            {
-                (Pcm, 24) => (sample[0] | (sample[1] << 8) | ((sbyte)sample[2] << 16)) / 8388608f,
-                (Pcm, 32) => BinaryPrimitives.ReadInt32LittleEndian(sample) / 2147483648f,
-                _ => BinaryPrimitives.ReadSingleLittleEndian(sample),
-            };
+            samples[i] = BinaryPrimitives.ReadSingleLittleEndian(data[(i * sizeof(float))..]);
         }
 
         return new PcmAudio(samples, channels, rate);

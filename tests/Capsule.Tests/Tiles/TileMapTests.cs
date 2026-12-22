@@ -347,7 +347,7 @@ public sealed class TileMapTests
             Shape2D.Box(Aabb2D.FromCorner(new Vector2(16f, 36f), new Vector2(8f, 8f))),
             Vector2.Zero,
             new Vector2(20f, 0f),
-            scene.Collision.CreateFilter("solid"),
+            scene.Collision.Intern("solid"),
             default);
 
         Assert.True(swept.Blocked);

@@ -21,11 +21,10 @@ internal static class Records
 
     internal static string Timestamp(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
-    // Under results/ beside this source, then any subdirectory, named for the UTC time the run started.
-    // Returns the record's path.
+    // Named for the UTC time the run started, where Git ignores it. Returns the record's path.
     internal static string Save<T>(T record, DateTime started, string subdirectory = "")
     {
-        string path = Path.Combine(SourceDirectory(), "results", subdirectory, started.ToString("yyyy-MM-dd'T'HH-mm-ss'Z'", CultureInfo.InvariantCulture) + ".json");
+        string path = Path.Combine("artifacts/bench/records", subdirectory, started.ToString("yyyy-MM-dd'T'HH-mm-ss'Z'", CultureInfo.InvariantCulture) + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using FileStream stream = File.Create(path);
         // The contract is RecordJson's generated one, which a NativeAOT publish of the bench needs.
@@ -34,7 +33,7 @@ internal static class Records
         return path;
     }
 
-    // Beside this source file wherever the bench is run from. A record lands where it is committed.
+    // Beside this source file wherever the bench is run from.
     internal static string SourceDirectory([CallerFilePath] string source = "") => Path.GetDirectoryName(source)!;
 }
 

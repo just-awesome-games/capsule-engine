@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Capsule.Assets;
+using Capsule.Build.Configuration;
 using Capsule.Build.Schemas;
 
 namespace Capsule.Build.Sheets;
@@ -15,13 +16,10 @@ internal sealed class SheetJson
     internal const string Members = "member";
 
     /// <summary>Every member a sheet and its parts may hold, as a refusal lists them.</summary>
-    internal const string Shape = "A sheet holds \"formatVersion\", \"texture\" and \"frames\", and may hold \"variantOf\", \"sockets\", \"boxes\", \"events\", \"clips\" and \"source\". "
+    internal const string Shape = "A sheet holds \"texture\" and \"frames\", and may hold \"variantOf\", \"sockets\", \"boxes\", \"events\", \"clips\" and \"source\". "
         + "A frame holds \"name\", \"x\", \"y\", \"width\" and \"height\", and may hold \"pivot\", \"flipX\", \"flipY\", \"sockets\" and \"boxes\". A variant's frame that draws nothing holds only \"name\". A frame's box holds \"x\", \"y\", \"width\" and \"height\". "
         + "A clip holds \"name\" and \"frames\", each a \"frame\" and its \"ticks\", and may hold \"loop\". An entry may hold \"events\". "
         + "A socket, a box or an event holds \"name\", and \"source\" holds \"tool\", \"path\" and \"hash\".";
-
-    /// <summary>The document format version this build reads.</summary>
-    internal const int SupportedFormat = 1;
 
     /// <summary>The fewest characters or items a value the format requires to be non-empty holds.</summary>
     internal const int NonEmpty = 1;
@@ -45,11 +43,6 @@ internal sealed class SheetJson
     [JsonPropertyName(SchemaKeyConverter.Key)]
     [JsonConverter(typeof(SchemaKeyConverter))]
     public string? Schema { get; set; }
-
-    [Description("The document format's version, which must be one this build supports.")]
-    [Required]
-    [AllowedValues(SupportedFormat)]
-    public int? FormatVersion { get; set; }
 
     [Description("The key of the texture every frame is cut from, extension included, with forward slashes and no empty, \".\" or \"..\" segment. Any spelling of the key reads.")]
     [Required]
@@ -81,7 +74,7 @@ internal sealed class SheetJson
 }
 
 [Description("A named point the frames set, such as a muzzle or a hand.")]
-internal sealed class SocketJson
+internal sealed class SocketJson : INamed
 {
     [Description("The socket's name, unique among the sockets. Letters, digits, '-' and '_', not starting with a digit.")]
     [Required]
@@ -90,7 +83,7 @@ internal sealed class SocketJson
 }
 
 [Description("A named rect the frames set, such as a hurtbox or a spike strip.")]
-internal sealed class BoxJson
+internal sealed class BoxJson : INamed
 {
     [Description("The box's name, unique among the boxes. Letters, digits, '-' and '_', not starting with a digit.")]
     [Required]
@@ -99,7 +92,7 @@ internal sealed class BoxJson
 }
 
 [Description("A named moment the clip entries raise, such as a footstep or a swing.")]
-internal sealed class EventJson
+internal sealed class EventJson : INamed
 {
     [Description("The event's name, unique among the events. Letters, digits, '-' and '_', not starting with a digit.")]
     [Required]
@@ -108,7 +101,7 @@ internal sealed class EventJson
 }
 
 [Description("One region of the sheet's texture, with the pivot, flips, sockets and boxes it carries. A variant's frame carries no sockets or boxes, and one giving only its name draws nothing.")]
-internal sealed class FrameJson
+internal sealed class FrameJson : INamed
 {
     [Description("The frame's name, unique among the frames. Letters, digits, '-' and '_', not starting with a digit.")]
     [Required]
@@ -173,7 +166,7 @@ internal sealed class FrameBoxJson
 }
 
 [Description("One animation played over the sheet's own frames.")]
-internal sealed class ClipJson
+internal sealed class ClipJson : INamed
 {
     [Description("The clip's name, unique among the clips. Letters, digits, '-' and '_', not starting with a digit.")]
     [Required]
@@ -205,19 +198,6 @@ internal sealed class ClipFrameJson
 
     [Description("The declared events this entry raises as it starts, each listed once. Absent is none.")]
     public List<string>? Events { get; set; }
-}
-
-[Description("What a derived sheet came from: the tool, the source's path and its hash.")]
-internal sealed class SourceJson
-{
-    [Description("The tool that derived the sheet.")]
-    public string? Tool { get; set; }
-
-    [Description("The source's path.")]
-    public string? Path { get; set; }
-
-    [Description("The source's hash.")]
-    public string? Hash { get; set; }
 }
 
 // Reflection-based serialization is off solution-wide. A member the format does not declare fails the sheet.

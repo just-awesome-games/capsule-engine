@@ -204,7 +204,7 @@ public sealed class ViewportFitTests
         FrameView view = new() { Canvas = Canvas, PixelPerfect = true, Camera = camera };
         Vector2 window = new(windowWidth, windowHeight);
 
-        Assert.Equal((grownPixels, null), FrameLayout.GrownPixels(camera, (320, 180), camera.ResolveSpan(window), 3f, windowWidth, windowHeight));
+        Assert.Equal((grownPixels, null), FrameLayout.GrownPixels(camera, (320, 180), camera.ResolveSpan(window), windowWidth, windowHeight));
 
         ScreenLayout layout = Layout((320, 180), view, windowWidth, windowHeight);
         int surfaceWidth = Math.Max(320, grownPixels);
@@ -239,7 +239,7 @@ public sealed class ViewportFitTests
         float scale = 320f / sizeX;
 
         Assert.Equal(scale, FrameLayout.PixelsPerUnit((320, 180), camera));
-        Assert.Equal((grownPixels, null), FrameLayout.GrownPixels(camera, (320, 180), camera.ResolveSpan(window), scale, windowWidth, windowHeight));
+        Assert.Equal((grownPixels, null), FrameLayout.GrownPixels(camera, (320, 180), camera.ResolveSpan(window), windowWidth, windowHeight));
 
         ScreenLayout layout = Layout((320, 180), view, windowWidth, windowHeight);
 

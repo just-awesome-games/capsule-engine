@@ -69,7 +69,7 @@ public sealed class ColliderCastTests
     // The per-move filter is for the step, not for the mover: what it blocks on afterwards is
     // whatever BlockedBy last said.
     [Fact]
-    public void Move_WithABlockingFilter_HonoursItOverBlockedByAndLeavesTheStandingFilterAlone()
+    public void Move_WithABlockingMask_HonoursItOverBlockedByAndLeavesTheStandingFilterAlone()
     {
         Scene scene = SceneFixtures.Terrain("....", "....", "####").Started();
         Body body = new(new Vector2(8f, 8f));
@@ -80,7 +80,7 @@ public sealed class ColliderCastTests
 
         // Blocking on nothing for this call alone: the floor the mover normally stops on is not
         // there as far as this move is concerned.
-        MoveResult2D through = body.Mover.Move(new Vector2(0f, 60f), CollisionFilter.None);
+        MoveResult2D through = body.Mover.Move(new Vector2(0f, 60f), CollisionMask.None);
 
         Assert.False(through.Blocked);
         Assert.Equal(68f, body.Position.Y, CollisionFixtures.Tolerance);
@@ -185,7 +185,7 @@ public sealed class ColliderCastTests
         Assert.Equal(CollisionFilter.None, prober.Collider.Filter);
         Assert.False(prober.Collider.Cast(new Vector2(0f, 40f), out _));
 
-        Assert.True(prober.Collider.Cast(new Vector2(0f, 40f), scene.Collision.CreateFilter("solid"), out ShapeCastHit2D hit));
+        Assert.True(prober.Collider.Cast(new Vector2(0f, 40f), new CollisionMask("solid"), out ShapeCastHit2D hit));
         Assert.Equal(new Vector2(0f, -1f), hit.Normal);
     }
 }

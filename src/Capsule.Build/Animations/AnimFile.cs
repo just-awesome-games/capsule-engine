@@ -1,7 +1,7 @@
 using System.Globalization;
 using Capsule.Animation;
-using Capsule.Assets;
 using Capsule.Build.Configuration;
+using Capsule.Build.Sheets;
 
 namespace Capsule.Build.Animations;
 
@@ -43,28 +43,11 @@ internal static class AnimFile
 
         internal Anim Read()
         {
-            if (json.FormatVersion is not { } format)
-            {
-                throw new FormatException($"has no formatVersion. This build supports formatVersion {AnimJson.SupportedFormat}. Set \"formatVersion\": {AnimJson.SupportedFormat}.");
-            }
-
-            if (format != AnimJson.SupportedFormat)
-            {
-                throw new FormatException(
-                    $"declares formatVersion {format}, which is unsupported. This build supports formatVersion {AnimJson.SupportedFormat}. Write the library in that version.");
-            }
-
-            string? sheet = json.Sheet is { } path ? SheetKey(path, "sheet") : null;
+            string? sheet = json.Sheet is { } path ? SheetFile.KeyOf(path, $"has sheet \"{path}\"") : null;
             List<PartJson> parts = json.Parts ?? [];
             _sheets = new string?[parts.Count + 1];
             _eases = new KeyEase[parts.Count + 1];
-            _parts = new string[parts.Count];
-            Names partNames = new(AnimMembers.PartsClass);
-            for (int i = 0; i < parts.Count; i++)
-            {
-                PartJson part = parts[i] ?? throw new FormatException($"has parts[{i}] as null. Every part is an object. Write the part, or remove the null.");
-                _parts[i] = partNames.Read(part.Name, $"parts[{i}]");
-            }
+            _parts = Names.Of(parts, AnimMembers.PartsClass, "parts");
 
             Target(0, json.Self, sheet, "self");
             for (int i = 0; i < parts.Count; i++)
@@ -73,7 +56,7 @@ internal static class AnimFile
             }
 
             ReadChannels(json.Channels ?? []);
-            _events = ReadNames(json.Events?.ConvertAll(static raised => raised?.Name), AnimMembers.EventsClass, "events");
+            _events = Names.Of(json.Events, AnimMembers.EventsClass, "events");
             _raised = new bool[_events.Length];
 
             if (json.Clips is not { Count: >= AnimJson.NonEmpty } clips)
@@ -81,13 +64,8 @@ internal static class AnimFile
                 throw new FormatException("has no clips. A library plays at least one. Add a clip to \"clips\", as { \"name\": \"Open\", \"duration\": 24 }.");
             }
 
-            Names clipNames = new(AnimMembers.ClipsClass);
-            AnimClip[] read = new AnimClip[clips.Count];
-            for (int i = 0; i < clips.Count; i++)
-            {
-                ClipJson clip = clips[i] ?? throw new FormatException($"has clips[{i}] as null. Every clip is an object. Write the clip, or remove the null.");
-                read[i] = Clip(clip, clipNames.Read(clip.Name, $"clips[{i}]"));
-            }
+            string[] clipNames = Names.Of(clips, AnimMembers.ClipsClass, "clips");
+            AnimClip[] read = [.. clips.Select((clip, i) => Clip(clip, clipNames[i]))];
 
             int unraised = Array.IndexOf(_raised, false);
             if (unraised >= 0)
@@ -108,7 +86,7 @@ internal static class AnimFile
         // A target's sheet and ease, and the rest pose it declares.
         private void Target(int target, SelfJson? rest, string? sheet, string who)
         {
-            _sheets[target] = rest?.Sheet is { } path ? SheetKey(path, $"{who} sheet") : sheet;
+            _sheets[target] = rest?.Sheet is { } path ? SheetFile.KeyOf(path, $"has {who} sheet \"{path}\"") : sheet;
             _eases[target] = rest?.Ease ?? KeyEase.Linear;
             if (rest is null)
             {
@@ -168,15 +146,12 @@ internal static class AnimFile
 
         private void ReadChannels(List<ChannelJson> channels)
         {
-            Names named = new(AnimMembers.ChannelsClass);
-            _channels = new string[channels.Count];
+            _channels = Names.Of(channels, AnimMembers.ChannelsClass, "channels");
             _channelEases = new KeyEase[channels.Count];
             for (int i = 0; i < channels.Count; i++)
             {
-                ChannelJson channel = channels[i] ?? throw new FormatException($"has channels[{i}] as null. Every channel is an object. Write the channel, or remove the null.");
-                _channels[i] = named.Read(channel.Name, $"channels[{i}]");
-                _channelEases[i] = channel.Ease ?? KeyEase.Linear;
-                _owned[(i, AnimationProperty.Channel)] = [Finite(channel.Value ?? 0f, $"channel \"{_channels[i]}\" value")];
+                _channelEases[i] = channels[i].Ease ?? KeyEase.Linear;
+                _owned[(i, AnimationProperty.Channel)] = [Finite(channels[i].Value ?? 0f, $"channel \"{_channels[i]}\" value")];
             }
         }
 
@@ -240,7 +215,7 @@ internal static class AnimFile
                 }
 
                 Track(tracks, index, AnimationProperty.Channel, channel.Value, _channelEases[index], clip, where, static (key, at) =>
-                    [Finite(((StepKeyJson<float?>)key).Value ?? throw Missing(at), at)]);
+                    [Finite(key.Value ?? throw Missing(at), at)]);
             }
 
             List<(int At, int Name)> raised = [];
@@ -271,40 +246,41 @@ internal static class AnimFile
             string where = $"clip \"{clip.Name}\" {who}";
             KeyEase ease = _eases[target];
             Track(tracks, target, AnimationProperty.Tint, keys.Tint, ease, clip, where, static (key, at) =>
-                Color(((StepKeyJson<string>)key).Value ?? throw Missing(at), at));
+                Color(key.Value ?? throw Missing(at), at));
             Track(tracks, target, AnimationProperty.Visible, keys.Visible, ease, clip, where, static (key, at) =>
-                [Flag(((StepKeyJson<bool?>)key).Value ?? throw Missing(at))]);
+                [Flag(key.Value ?? throw Missing(at))]);
             Track(tracks, target, AnimationProperty.ZIndex, keys.ZIndex, ease, clip, where, static (key, at) =>
-                [ZIndex(((StepKeyJson<int?>)key).Value ?? throw Missing(at), at)]);
+                [ZIndex(key.Value ?? throw Missing(at), at)]);
             Track(tracks, target, AnimationProperty.Sprite, keys.Sprite, ease, clip, where, (key, at) =>
-                [Sprite(target, ((SpriteKeyJson)key).Frame, ((SpriteKeyJson)key).Clip, at)]);
+                [Sprite(target, key.Frame, key.Clip, at)]);
             Track(tracks, target, AnimationProperty.FlipX, keys.FlipX, ease, clip, where, static (key, at) =>
-                [Flag(((StepKeyJson<bool?>)key).Value ?? throw Missing(at))]);
+                [Flag(key.Value ?? throw Missing(at))]);
             Track(tracks, target, AnimationProperty.FlipY, keys.FlipY, ease, clip, where, static (key, at) =>
-                [Flag(((StepKeyJson<bool?>)key).Value ?? throw Missing(at))]);
+                [Flag(key.Value ?? throw Missing(at))]);
             if (keys is not ClipPartJson part)
             {
                 return;
             }
 
             Track(tracks, target, AnimationProperty.Position, part.Position, ease, clip, where, static (key, at) =>
-                Point(((StepKeyJson<float[]>)key).Value ?? throw Missing(at), at));
+                Point(key.Value ?? throw Missing(at), at));
             Track(tracks, target, AnimationProperty.Rotation, part.Rotation, ease, clip, where, static (key, at) =>
-                [Radians(((StepKeyJson<float?>)key).Value ?? throw Missing(at), at)]);
+                [Radians(key.Value ?? throw Missing(at), at)]);
             Track(tracks, target, AnimationProperty.Scale, part.Scale, ease, clip, where, static (key, at) =>
-                Point(((StepKeyJson<float[]>)key).Value ?? throw Missing(at), at));
+                Point(key.Value ?? throw Missing(at), at));
         }
 
         // One property's keys: on ticks inside the clip, ascending, each holding a value of the property's width.
-        private void Track(
+        private void Track<TKey>(
             List<AnimTrack> tracks,
             int target,
             AnimationProperty property,
-            IReadOnlyList<KeyBaseJson?>? keys,
+            List<TKey>? keys,
             KeyEase ease,
             ClipSpan clip,
             string who,
-            Func<KeyBaseJson, string, float[]> read)
+            Func<TKey, string, float[]> read)
+            where TKey : KeyBaseJson
         {
             if (keys is null)
             {
@@ -324,7 +300,7 @@ internal static class AnimFile
             for (int i = 0; i < keys.Count; i++)
             {
                 string at = $"{where} key {i}";
-                KeyBaseJson key = keys[i] ?? throw new FormatException($"has {at} as null. Every key is an object. Write the key, or remove the null.");
+                TKey key = keys[i] ?? throw new FormatException($"has {at} as null. Every key is an object. Write the key, or remove the null.");
                 ticks[i] = Tick(key.At, clip, at);
                 if (i > 0 && ticks[i] <= ticks[i - 1])
                 {
@@ -366,31 +342,6 @@ internal static class AnimFile
 
             return index;
         }
-    }
-
-    // A sheet is named by its path under Assets/ as a texture is, and reached by its key however it is spelled.
-    private static string SheetKey(string path, string what)
-    {
-        string suffix = AssetType.Sheets.Extensions[0];
-        if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) || !AssetPaths.TrySplit(path, out _, out _))
-        {
-            throw new FormatException(
-                $"has {what} \"{path}\". A sheet is named by its path under Assets/, extension included, as \"Sprites/door.sheet.json\", with forward slashes and no empty, \".\" or \"..\" segment.");
-        }
-
-        return Keys.Of(path[..^suffix.Length], $"has {what} \"{path}\"");
-    }
-
-    private static string[] ReadNames(List<string?>? declared, string reserved, string list)
-    {
-        Names named = new(reserved);
-        string[] names = new string[declared?.Count ?? 0];
-        for (int i = 0; i < names.Length; i++)
-        {
-            names[i] = named.Read(declared![i], $"{list}[{i}]");
-        }
-
-        return names;
     }
 
     // A key's tick lies in its clip: before the duration of one that loops, and up to it otherwise.

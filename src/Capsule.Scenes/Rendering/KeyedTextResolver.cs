@@ -26,7 +26,7 @@ internal sealed class KeyedTextResolver
     {
         InputState input = run.InputState;
         (InputDevice, PadFamily, int, int) inputs = Text.NamesButtons
-            ? (input.ActiveDevice, input.PadFamily, run.Input.Bindings.Version, input.KeyLayoutVersion)
+            ? (input.ActiveDevice, input.PadFamily, run.Input.BindingVersion, input.KeyLayoutVersion)
             : default;
         bool sameFont = font == _font || !PseudoLanguage.Shows(run.ActiveLanguage);
         if (run == _run && run.LanguageVersion == _languageVersion && sameFont && inputs == _inputs)

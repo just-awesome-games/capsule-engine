@@ -79,7 +79,6 @@ public class ScrollContainer : ScreenEntity
             }
 
             _offset = Vector2.Max(value, Vector2.Zero);
-            InvalidateOrigins();
         }
     }
 
@@ -116,12 +115,21 @@ public class ScrollContainer : ScreenEntity
         Add(new ScrollWheel());
     }
 
+    // The offset as written, unclamped, in the step `previous` names. The one before is the current offset where no
+    // write has happened since that step began.
+    internal Vector2 OffsetIn(bool previous)
+    {
+        int step = SceneOrNull?.StepsBegun ?? 0;
+
+        return previous && step != 0 && step == _writtenInStep ? _previousOffset : _offset;
+    }
+
     // The corner of `child`'s slot and its extent, under the width cap `cap` this container hands its
     // children. The offset is clamped to what the content allows now.
     internal Vector2 Place(ScreenEntity child, Vector2 extent, float cap, bool previous, out Vector2 slot)
     {
         Vector2 inside = Padding.Inside(extent);
-        Vector2 offset = Vector2.Clamp(previous ? PreviousOffset : _offset, Vector2.Zero, MaxFor(inside, cap));
+        Vector2 offset = Vector2.Clamp(OffsetIn(previous), Vector2.Zero, MaxFor(inside, cap));
         slot = Grown(child, inside, cap);
 
         return new Vector2(Padding.Left, Padding.Top) - offset;
@@ -226,17 +234,6 @@ public class ScrollContainer : ScreenEntity
         if (delta != Vector2.Zero)
         {
             ContentOffset += delta;
-        }
-    }
-
-    // The previous step's offset, or the current one where no write has happened since that step began.
-    private Vector2 PreviousOffset
-    {
-        get
-        {
-            int step = SceneOrNull?.StepsBegun ?? 0;
-
-            return step != 0 && step == _writtenInStep ? _previousOffset : _offset;
         }
     }
 

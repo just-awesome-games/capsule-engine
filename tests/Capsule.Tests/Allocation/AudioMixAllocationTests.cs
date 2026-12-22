@@ -19,7 +19,7 @@ public sealed class AudioMixAllocationTests
     {
         (VoiceMixer mixer, AudioRing<MixCommand> commands, _) = OnBus(out _);
         EffectLevels effects = new(120f, 6000f, 0.05f, 0.6f, 0.7f, 300f, 8000f);
-        commands.TryWrite(new MixCommand(MixCommandKind.SetBusEffects, 0, 0) { Bus = 1, Effects = effects, Line = new float[2400 * VoiceMixer.Channels] });
+        commands.TryWrite(new MixCommand(BusCommand(AudioCommandKind.SetBusEffects, 1, 0f, effects)) { Line = new float[2400 * VoiceMixer.Channels] });
 
         PcmAudio[] clips =
         [
@@ -38,20 +38,17 @@ public sealed class AudioMixAllocationTests
         using AudioStreamer streamer = new();
         AudioStream stream = streamer.Play(_ => new SampleSource(new float[2 * 20_000], 2, 44_100), new AudioClip("hum", ".ogg", 1.0), loop: true);
         Assert.True(SpinWait.SpinUntil(() => stream.Armed, TimeSpan.FromSeconds(10)), "the worker did not open the stream in time");
-        commands.TryWrite(new MixCommand(MixCommandKind.Play, AudioMixer.MaxVoices - 1, 1, 1f, 1.1f) { Stream = stream });
+        commands.TryWrite(Play(stream, slot: AudioMixer.MaxVoices - 1, gain: 1f, pitch: 1.1f));
 
         float[] block = new float[VoiceMixer.BlockFrames * VoiceMixer.Channels];
 
         Assert.Equal(0, StepMeasurement.Bytes(
             index =>
             {
-                commands.TryWrite(new MixCommand(MixCommandKind.SetGain, index % (AudioMixer.MaxVoices - 1), 1, Gain: 0.25f + ((index % 3) * 0.25f)));
-                commands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 0.5f + ((index % 2) * 0.5f)) { Bus = 1 });
-                commands.TryWrite(new MixCommand(MixCommandKind.SetBusEffects, 0, 0)
-                {
-                    Bus = 1,
-                    Effects = effects with { LowPassHertz = 500f + ((index % 7) * 900f), EchoVolume = (index % 5) * 0.2f, EchoHighCutHertz = 2000f + (index % 3 * 3000f) },
-                });
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetGain, Slot(index % (AudioMixer.MaxVoices - 1), 1), gain: 0.25f + ((index % 3) * 0.25f))));
+                commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0.5f + ((index % 2) * 0.5f), bus: 1)));
+                EffectLevels faded = effects with { LowPassHertz = 500f + ((index % 7) * 900f), EchoVolume = (index % 5) * 0.2f, EchoHighCutHertz = 2000f + (index % 3 * 3000f) };
+                commands.TryWrite(new MixCommand(BusCommand(AudioCommandKind.SetBusEffects, 1, 0f, faded)));
                 mixer.Mix(block);
             },
             warmup: 20,

@@ -130,7 +130,7 @@ public sealed class SceneJoinTests
 
         using SceneSimulation simulation = new(scene);
 
-        CollisionFilter all = scene.Collision.CreateFilter(CollisionWorld2D.DefaultLayerName);
+        CollisionFilter all = scene.Collision.Intern(CollisionWorld2D.DefaultLayerName);
         Assert.True(scene.Collision.Raycast(new Vector2(0f, -32f), Vector2.UnitY, 64f, all, out _));
     }
 
@@ -174,6 +174,43 @@ public sealed class SceneJoinTests
         Assert.Same(root, child.Parent);
         Assert.Empty(scene.Entities.ToArray());
         Assert.Empty(log);
+    }
+
+    // The walk goes on from the entity just joined. One that rejoins at the end or takes a waiting one under it sends
+    // the walk back to the first still waiting.
+    [Theory]
+    [InlineData(false, "a+", "b+", "c+")]
+    [InlineData(true, "c+", "a+", "b+")]
+    public void AJoinHookThatMovesAnEntity_LeavesNoneUnjoined(bool adopts, params string[] expected)
+    {
+        List<string> log = [];
+        Recorder a = new("a", log);
+        Recorder b = new("b", log);
+        Recorder c = new("c", log);
+        bool moved = false;
+        Meddler? first = null;
+        first = new Meddler(scene =>
+        {
+            if (moved)
+            {
+                return;
+            }
+
+            moved = true;
+            if (adopts)
+            {
+                c.Parent = first;
+            }
+            else
+            {
+                scene.Remove(first!);
+                scene.Add(first!);
+            }
+        });
+
+        using SceneSimulation simulation = Simulation(new Scene(), first, a, b, c);
+
+        Assert.Equal(expected, log);
     }
 
     [Fact]

@@ -156,7 +156,8 @@ public sealed class MaterialTests
     private static void Store(FrameView view, Material? material, RenderSpace space)
     {
         view.Material = material;
-        view.Add(SpriteFixtures.Drawn(SceneFixtures.Frame(1, 1), Vector2.Zero, Vector2.Zero), space);
+        view.Space = space;
+        view.Add(SpriteFixtures.Drawn(SceneFixtures.Frame(1, 1), Vector2.Zero, Vector2.Zero));
     }
 
     private sealed class Figure() : Entity(Vector2.Zero);

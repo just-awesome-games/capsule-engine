@@ -317,32 +317,18 @@ public sealed class SceneStepOrderTests
         Assert.Null(fleeting.SceneOrNull);
     }
 
-    // A routine has no step context. It moves by the length its scene reads for the step it runs in.
+    // A scene reads the run's step length from its start on, before any step has run. Before it has a run it
+    // refuses the read, as its other run members do.
     [Fact]
-    public void StepSeconds_IsZeroBeforeTheFirstStep_ThenTheLengthOfTheStepRunning()
+    public void StepSeconds_IsTheRunsFromTheScenesStartOn()
     {
-        Sequence beats = new();
-        List<float> read = [];
+        float atStart = 0f;
+        SceneFixtures.HookScene scene = new(start: started => atStart = started.StepSeconds);
+        Assert.Throws<InvalidOperationException>(() => scene.StepSeconds);
 
-        async Routine Read(Scene scene)
-        {
-            while (true)
-            {
-                await Wait.Ticks(1);
-                read.Add(scene.StepSeconds);
-            }
-        }
+        using SceneSimulation simulation = new(scene, run: new Run(stepHertz: 30));
 
-        SceneFixtures.HookScene scene = new(step: (Scene _, in StepContext _) => beats.Step());
-        SceneSimulation simulation = Simulation(scene);
-        float before = scene.StepSeconds;
-        beats.Start(Read(scene));
-
-        simulation.Step(SceneFixtures.Step(0, seconds: 1.0 / 30.0));
-        simulation.Step(SceneFixtures.Step(1, seconds: 1.0 / 60.0));
-
-        Assert.Equal(0f, before);
-        Assert.Equal([(float)(1.0 / 30.0), (float)(1.0 / 60.0)], read);
+        Assert.Equal(1f / 30f, atStart);
     }
 
     private sealed class Idle() : Entity(Vector2.Zero);

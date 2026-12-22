@@ -60,7 +60,6 @@ public sealed partial class ParticleEmitter : Renderer
     // The top byte is set. A particle stream then never collides with a stream a game mints from its own
     // small integer domain.
     private const ulong ParticleStreamBase = 0xFF00_0000_0000_0000UL;
-    private const float DefaultDeltaSeconds = 1f / StepContext.DefaultStepHertz;
 
     private readonly Particle[] _particles;
     // A particle's frames: a clip's, whose timing FrameMode reads, or still pictures, which play as a looping clip a
@@ -77,6 +76,9 @@ public sealed partial class ParticleEmitter : Renderer
     private int _alive;
     private bool _prewarmed;
     private bool _prewarming;
+
+    // Whether a particle that died as it spawned is bursting. Two emitters bursting into each other end here.
+    private bool _bursting;
     private bool _started;
 
     // Set from joining a scene to leaving it. A queued add can give the entity its scene before this.
@@ -97,7 +99,6 @@ public sealed partial class ParticleEmitter : Renderer
 
     // The frame the next particle takes under FrameMode.InOrderAtSpawn, from the first in each life.
     private int _nextFrame;
-    private float _lastDeltaSeconds = DefaultDeltaSeconds;
     private float _rateAccumulator;
     private float _distanceAccumulator;
 
@@ -227,9 +228,10 @@ public sealed partial class ParticleEmitter : Renderer
     /// <remarks>
     /// A particle dies when its life runs out, in the <see cref="KillZone"/> or on a <see cref="ParticleCollision.Kill"/>,
     /// and the burst is centred on the world point it died at. <see cref="Clear"/>, a full pool's replacement,
-    /// leaving the scene and the prewarm burst nothing. A burst into an emitter that has not started or is out of a
-    /// scene is dropped. When the burst's emitter shares this emitter's entity, this one finishes only once that one
-    /// has nothing alive.
+    /// leaving the scene and the prewarm burst nothing. Two emitters may burst into each other, but a
+    /// death at spawn never sets off another in the same emitter. A burst into an emitter that has not started or is
+    /// out of a scene is dropped. When the burst's emitter shares this emitter's entity, this one finishes only once
+    /// that one has nothing alive.
     /// </remarks>
     /// <exception cref="ArgumentException">The burst is into this emitter.</exception>
     public SubEmission EmitOnDeath
@@ -590,7 +592,6 @@ public sealed partial class ParticleEmitter : Renderer
         _measured = false;
         _nextFrame = 0;
         _prewarmed = false;
-        _lastDeltaSeconds = DefaultDeltaSeconds;
         _noiseDrift = Vector2.Zero;
     }
 

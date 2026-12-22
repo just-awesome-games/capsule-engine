@@ -110,46 +110,13 @@ internal sealed class VorbisDecoder : IPcmSource
         while (written < frames && Fill())
         {
             int run = Math.Min(frames - written, _pcmEnd - _pcmStart);
-            Span<float> output = target.Slice(written * channels, run * channels);
-            if (channels == 1)
-            {
-                _pcm[0].AsSpan(_pcmStart, run).CopyTo(output);
-            }
-            else
-            {
-                ReadOnlySpan<float> left = _pcm[0].AsSpan(_pcmStart, run);
-                ReadOnlySpan<float> right = _pcm[1].AsSpan(_pcmStart, run);
-                for (int i = 0; i < run; i++)
-                {
-                    output[2 * i] = left[i];
-                    output[(2 * i) + 1] = right[i];
-                }
-            }
-
-            _pcmStart += run;
-            written += run;
-        }
-
-        return written * channels;
-    }
-
-    // As Read, at 16 bits. A sample past full scale saturates.
-    internal int Read(Span<short> target)
-    {
-        ObjectDisposedException.ThrowIf(_pooled, this);
-        int channels = Channels;
-        int frames = target.Length / channels;
-        int written = 0;
-        while (written < frames && Fill())
-        {
-            int run = Math.Min(frames - written, _pcmEnd - _pcmStart);
             for (int channel = 0; channel < channels; channel++)
             {
                 ReadOnlySpan<float> samples = _pcm[channel].AsSpan(_pcmStart, run);
                 int at = (written * channels) + channel;
                 for (int i = 0; i < run; i++, at += channels)
                 {
-                    target[at] = (short)Math.Clamp(MathF.Round(samples[i] * 32768f), short.MinValue, short.MaxValue);
+                    target[at] = samples[i];
                 }
             }
 

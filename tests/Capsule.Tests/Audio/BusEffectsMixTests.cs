@@ -25,7 +25,7 @@ public sealed class BusEffectsMixTests
 
         float[] output = new float[4 * Block * 2];
         mixer.Mix(output.AsSpan(0, Block * 2));
-        commands.TryWrite(new MixCommand(MixCommandKind.Stop, 0, 1));
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.Stop, Slot(0, 1))));
         mixer.Mix(output.AsSpan(Block * 2));
 
         float[] expected = new float[output.Length];
@@ -76,7 +76,7 @@ public sealed class BusEffectsMixTests
 
         float[] block = new float[Block * 2];
         mixer.Mix(block);
-        commands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 0f) { Bus = 1 });
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0f, bus: 1)));
         mixer.Mix(block);
 
         for (int i = 0; i < 4; i++)
@@ -85,7 +85,7 @@ public sealed class BusEffectsMixTests
             Assert.All(block, static sample => Assert.Equal(0f, sample));
         }
 
-        commands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 1f) { Bus = 1 });
+        commands.TryWrite(new MixCommand(Command(AudioCommandKind.SetBusGain, Voice.None, gain: 1f, bus: 1)));
         mixer.Mix(block);
         mixer.Mix(block);
         Assert.Contains(block, static sample => sample != 0f);
@@ -100,7 +100,7 @@ public sealed class BusEffectsMixTests
         (VoiceMixer heard, AudioRing<MixCommand> heardCommands, _) = OnBus(out _);
         (VoiceMixer muted, AudioRing<MixCommand> mutedCommands, _) = OnBus(out MixBus bus);
         heardCommands.TryWrite(Play(clip, 1.37f, loop: true, bus: 1));
-        mutedCommands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 0f) { Bus = 1 });
+        mutedCommands.TryWrite(new MixCommand(Command(AudioCommandKind.SetBusGain, Voice.None, gain: 0f, bus: 1)));
         mutedCommands.TryWrite(Play(clip, 1.37f, loop: true, bus: 1));
 
         float[] heardBlock = new float[Block * 2];
@@ -112,7 +112,7 @@ public sealed class BusEffectsMixTests
         }
 
         Assert.True(bus.Muted);
-        mutedCommands.TryWrite(new MixCommand(MixCommandKind.SetBusGain, 0, 0, Gain: 1f) { Bus = 1 });
+        mutedCommands.TryWrite(new MixCommand(Command(AudioCommandKind.SetBusGain, Voice.None, gain: 1f, bus: 1)));
         heard.Mix(heardBlock);
         muted.Mix(mutedBlock);
         heard.Mix(heardBlock);
@@ -286,10 +286,8 @@ public sealed class BusEffectsMixTests
 
     // A mixer with one bus besides the master, at index 1.
     private static MixCommand Effects(in EffectLevels levels, int lineFrames = 0) =>
-        new(MixCommandKind.SetBusEffects, 0, 0)
+        new(BusCommand(AudioCommandKind.SetBusEffects, 1, 0f, levels))
         {
-            Bus = 1,
-            Effects = levels,
             Line = lineFrames > 0 ? new float[lineFrames * VoiceMixer.Channels] : null,
         };
 

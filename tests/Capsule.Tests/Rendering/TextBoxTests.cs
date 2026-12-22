@@ -1,5 +1,6 @@
 using System.Numerics;
 using Capsule.Rendering;
+using Capsule.Tests.Scenes;
 
 namespace Capsule.Tests.Rendering;
 
@@ -25,6 +26,23 @@ public sealed class TextBoxTests
         Assert.Equal(
             new Vector2(FontFixtures.WordWidth, 2 * FontFixtures.LineHeight),
             FontFixtures.Font().Measure(TwoWords, boxWidth));
+    }
+
+    // Many of these scales lose the last bit of the box's width when it is scaled and divided back into font pixels.
+    [Fact]
+    public void ARunAsWideAsItsBox_StaysOnOneLineAtAnyScale()
+    {
+        Vector2 box = new(FontFixtures.TwoWordsWidth, 0f);
+        for (int percent = 50; percent <= 150; percent++)
+        {
+            Vector2 scale = new(percent / 100f);
+            TextIntent intent = Text(TwoWords) with { Scale = scale, Size = box * scale, Wrap = TextWrap.Word };
+            Label label = new(FontFixtures.Font(), TwoWords) { Size = box, Wrap = TextWrap.Word };
+            _ = new SceneFixtures.Holder(Vector2.Zero, label) { Scale = scale };
+
+            Assert.Equal(FontFixtures.LineHeight * scale.Y, intent.Bounds.Size.Y);
+            Assert.Equal(1, label.LineCount);
+        }
     }
 
     [Fact]

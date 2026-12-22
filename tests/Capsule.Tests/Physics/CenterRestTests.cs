@@ -299,13 +299,13 @@ public sealed class CenterRestTests
         Assert.Equal(reached[0], reached[1], CollisionFixtures.Tolerance);
     }
 
-    private static CollisionFilter Solid(Scene scene) => scene.Collision.CreateFilter("solid");
+    private static CollisionFilter Solid(Scene scene) => scene.Collision.Intern("solid");
 
     internal static Vector2 Center(SceneFixtures.Body body) => body.Position + new Vector2(Edge / 2f, Edge);
 
     internal static void AssertOnCenterFloor(Scene scene, SceneFixtures.Body body, string layer = "solid")
     {
-        Assert.True(scene.Collision.Raycast(Center(body) - new Vector2(0f, 64f), Vector2.UnitY, 128f, scene.Collision.CreateFilter(layer), out RayHit2D ground));
+        Assert.True(scene.Collision.Raycast(Center(body) - new Vector2(0f, 64f), Vector2.UnitY, 128f, scene.Collision.Intern(layer), out RayHit2D ground));
         Assert.Equal(ground.Point.Y, Center(body).Y, CollisionTolerance.ContactSkin);
     }
 
@@ -314,7 +314,7 @@ public sealed class CenterRestTests
     {
         float inset = CollisionFixtures.Tolerance;
         Aabb2D box = CollisionFixtures.Box(body.Position.X + inset, body.Position.Y - allowance + inset, Edge - (2f * inset), Edge - (2f * inset));
-        int overlaps = scene.Collision.OverlapBoxAll(box, scene.Collision.CreateFilter(layer), default);
+        int overlaps = scene.Collision.OverlapBoxAll(box, scene.Collision.Intern(layer), default);
         Assert.True(overlaps == 0, $"the box at {body.Position} overlaps {overlaps} surfaces");
     }
 

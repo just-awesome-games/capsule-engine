@@ -71,8 +71,8 @@ contributes and reads back its own part.
 A step never waits for the disk. After each step the host hands its writes to a writer thread, which starts at most
 one batch a second. Writes in between coalesce: only a document's latest version lands, and once a document has been
 read or written, writing what it already holds writes nothing. A slider may write the settings document on every
-change. When the run ends, the host makes one last attempt at everything pending and waits up to four seconds for it.
-A medium that fails logs one warning and retries with each batch.
+change. A medium that fails logs one warning and retries with each batch. When the run ends, the host writes everything
+pending at once and keeps trying for up to four seconds, then warns if any of it may not have landed.
 
 ## On disk
 
@@ -94,11 +94,12 @@ under `document` and can be edited by hand:
 
 A save written by an older build still loads, as `SaveKey<T>` states.
 
-A file that is not JSON is set aside as `<name>.save.json.corrupt` when the run boots. A document that is JSON its type
-cannot hold, such as an enum member the type lacks, is set aside at its first read. Either way the backup takes its place,
-or with no backup that reads the document is absent, and a warning names it. An absent document reads as the key's
-fallback, `TryRead` reports it, and a key with no fallback throws `KeyNotFoundException` from `Read`. A game never
-catches `JsonException` from reading a document the run restored.
+A file that is not valid UTF-8 JSON is set aside as `<name>.save.json.corrupt` when the run boots. A document that is
+JSON its type cannot hold, such as an enum member the type lacks or a value a setter throws on, is set aside at its
+first read. Either way the backup takes its place, or with no backup that reads the document is absent, and a warning
+names it. An absent document reads as the key's fallback, `TryRead` reports it, and a key with no fallback throws
+`KeyNotFoundException` from `Read`. A game catches no exception for a restored document that does not read. The one that
+propagates is a `NotSupportedException`, which the serializer throws for a type it cannot build.
 
 ## Where the files go
 

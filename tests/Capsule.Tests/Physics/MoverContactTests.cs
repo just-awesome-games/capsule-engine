@@ -138,7 +138,7 @@ public sealed class MoverContactTests
         ColliderHandle[] boxes = new ColliderHandle[3];
         foreach (int box in order)
         {
-            boxes[box] = world.Add(Shape2D.Box(Vector2.Zero, Vector2.One), new Vector2(stops[box], 0f), world.FindLayer(CollisionWorld2D.DefaultLayerName));
+            boxes[box] = world.Add(Shape2D.Box(Vector2.Zero, Vector2.One), new Vector2(stops[box], 0f), world.Layer(CollisionWorld2D.DefaultLayerName));
         }
 
         CollisionFixtures.Rearrange(world, boxes, order);

@@ -92,9 +92,9 @@ only the picture.
 
 ## Renderers
 
-Each renderer carries an `Offset` from the entity's position, a `Color`, and a `ZIndex` of its own within
-the entity's band. A sprite's pivot is its region's top-left texel unless one is given. Pass the centre for
-a sprite that turns or flips in place.
+Each renderer carries a `Color` and a `ZIndex` of its own within the entity's band, and all but the two
+polygons an `Offset` from the entity's position. A sprite's pivot is its region's top-left texel unless one
+is given. Pass the centre for a sprite that turns or flips in place.
 
 | Renderer | Draws |
 | --- | --- |

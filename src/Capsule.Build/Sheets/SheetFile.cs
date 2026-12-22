@@ -24,44 +24,35 @@ internal static class SheetFile
 
     private static Sheet Validate(SheetJson json)
     {
-        if (json.FormatVersion is not { } format)
-        {
-            throw new FormatException($"has no formatVersion. This build supports formatVersion {SheetJson.SupportedFormat}. Set \"formatVersion\": {SheetJson.SupportedFormat}.");
-        }
-
-        if (format != SheetJson.SupportedFormat)
-        {
-            throw new FormatException(
-                $"declares formatVersion {format}, which is unsupported. This build supports formatVersion {SheetJson.SupportedFormat}. Write the sheet in that version.");
-        }
-
         (string key, string extension) = Texture(json.Texture);
         if (json.VariantOf is { } variantOf)
         {
-            return new Sheet(key, extension, [], [], [], VariantFrames(json), [], BaseSheet(variantOf));
+            return new Sheet(key, extension, [], [], [], VariantFrames(json), [], KeyOf(variantOf, $"is a variant of \"{variantOf}\""));
         }
 
         // Sockets, boxes and events each have their own name space. One may share a name with a frame,
         // a clip or a member of another list.
-        string[] sockets = Declared(json.Sockets?.ConvertAll(static socket => socket?.Name), SheetMembers.SocketsClass, "sockets");
-        string[] boxes = Declared(json.Boxes?.ConvertAll(static box => box?.Name), SheetMembers.BoxesClass, "boxes");
-        string[] events = Declared(json.Events?.ConvertAll(static raised => raised?.Name), SheetMembers.EventsClass, "events");
+        string[] sockets = Names.Of(json.Sockets, SheetMembers.SocketsClass, "sockets");
+        string[] boxes = Names.Of(json.Boxes, SheetMembers.BoxesClass, "boxes");
+        string[] events = Names.Of(json.Events, SheetMembers.EventsClass, "events");
         SheetFrame[] frames = Frames(json.Frames, sockets, boxes);
 
         return new Sheet(key, extension, sockets, boxes, events, frames, Clips(json.Clips, frames, events), VariantOf: null);
     }
 
-    // The base is named by its path under Assets/ as a texture is, and reached by its key however it is spelled.
-    private static string BaseSheet(string path)
+    /// <summary>The key of the sheet at <paramref name="path"/> under <c>Assets/</c>, however the path is spelled.</summary>
+    /// <param name="subject">What a refusal says of the document naming it, as <c>has sheet "x"</c>.</param>
+    /// <exception cref="FormatException">The path names no sheet.</exception>
+    internal static string KeyOf(string path, string subject)
     {
         string suffix = AssetType.Sheets.Extensions[0];
         if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) || !AssetPaths.TrySplit(path, out _, out _))
         {
             throw new FormatException(
-                $"is a variant of \"{path}\". A base sheet is named by its path under Assets/, extension included, as \"Sprites/avatar.sheet.json\", with forward slashes and no empty, \".\" or \"..\" segment.");
+                $"{subject}. A sheet is named by its path under Assets/, extension included, as \"Sprites/avatar.sheet.json\", with forward slashes and no empty, \".\" or \"..\" segment.");
         }
 
-        return Keys.Of(path[..^suffix.Length], $"is a variant of \"{path}\"");
+        return Keys.Of(path[..^suffix.Length], subject);
     }
 
     // A variant draws its base's frames from its own texture. The clips, events and marks are the base's.
@@ -84,18 +75,13 @@ internal static class SheetFile
                 $"has no frames and is a variant of \"{json.VariantOf}\". A variant lists every frame of its base once. Add each base frame to \"frames\".");
         }
 
-        SheetFrame[] frames = new SheetFrame[declaredFrames.Count];
-        Names named = new(SheetMembers.FramesClass);
+        string[] names = Names.Of(declaredFrames, SheetMembers.FramesClass, "frames");
+        SheetFrame[] frames = new SheetFrame[names.Length];
 
-        for (int i = 0; i < declaredFrames.Count; i++)
+        for (int i = 0; i < names.Length; i++)
         {
-            if (declaredFrames[i] is not { } frame)
-            {
-                throw new FormatException($"has frames[{i}] as null. Every frame is an object. Write the frame, or remove the null.");
-            }
-
-            string name = named.Read(frame.Name, $"frames[{i}]");
-
+            FrameJson frame = declaredFrames[i];
+            string name = names[i];
             if (frame.Sockets is { Count: > 0 } || frame.Boxes is { Count: > 0 })
             {
                 throw new FormatException(
@@ -110,6 +96,7 @@ internal static class SheetFile
 
         return frames;
     }
+
     private static (string Key, string Extension) Texture(string? path)
     {
         if (path is not { Length: >= SheetJson.NonEmpty })
@@ -128,24 +115,6 @@ internal static class SheetFile
         return (Keys.Of(name, $"has texture \"{path}\""), extension);
     }
 
-    private static string[] Declared(List<string?>? declared, string reserved, string list)
-    {
-        if (declared is not { Count: > 0 })
-        {
-            return [];
-        }
-
-        Names named = new(reserved);
-        string[] names = new string[declared.Count];
-
-        for (int i = 0; i < declared.Count; i++)
-        {
-            names[i] = named.Read(declared[i], $"{list}[{i}]");
-        }
-
-        return names;
-    }
-
     private static SheetFrame[] Frames(List<FrameJson>? declared, string[] sockets, string[] boxes)
     {
         if (declared is not { Count: >= SheetJson.NonEmpty })
@@ -153,19 +122,15 @@ internal static class SheetFile
             throw new FormatException("has no frames. A sheet names at least one region of its texture. Add a frame to \"frames\".");
         }
 
-        SheetFrame[] frames = new SheetFrame[declared.Count];
-        Names named = new(SheetMembers.FramesClass);
+        string[] names = Names.Of(declared, SheetMembers.FramesClass, "frames");
+        SheetFrame[] frames = new SheetFrame[names.Length];
         bool[] set = new bool[sockets.Length];
         bool[] boxesSet = new bool[boxes.Length];
 
-        for (int i = 0; i < declared.Count; i++)
+        for (int i = 0; i < names.Length; i++)
         {
-            if (declared[i] is not { } frame)
-            {
-                throw new FormatException($"has frames[{i}] as null. Every frame is an object. Write the frame, or remove the null.");
-            }
-
-            string name = named.Read(frame.Name, $"frames[{i}]");
+            FrameJson frame = declared[i];
+            string name = names[i];
             frames[i] = Region(
                 frame,
                 name,
@@ -256,7 +221,7 @@ internal static class SheetFile
         return [.. marks];
     }
 
-    private static SheetSocket Socket(float[] point, string frame, string socket)
+    private static SheetSocket Socket(float[]? point, string frame, string socket)
     {
         (float x, float y) = Point(point, frame, $"socket \"{socket}\"");
 
@@ -308,19 +273,14 @@ internal static class SheetFile
     {
         HashSet<string> frameNames = frames.Select(static frame => frame.Name).ToHashSet(StringComparer.Ordinal);
 
-        SheetClip[] clips = new SheetClip[declared.Count];
-
         // Frames and clips are separate name spaces. A frame and a clip may share a name.
-        Names named = new(SheetMembers.ClipsClass);
+        string[] names = Names.Of(declared, SheetMembers.ClipsClass, "clips");
+        SheetClip[] clips = new SheetClip[names.Length];
 
-        for (int i = 0; i < declared.Count; i++)
+        for (int i = 0; i < names.Length; i++)
         {
-            if (declared[i] is not { } clip)
-            {
-                throw new FormatException($"has clips[{i}] as null. Every clip is an object. Write the clip, or remove the null.");
-            }
-
-            string name = named.Read(clip.Name, $"clips[{i}]");
+            ClipJson clip = declared[i];
+            string name = names[i];
 
             if (clip.Frames is not { Count: >= SheetJson.NonEmpty } played)
             {
@@ -397,12 +357,12 @@ internal static class SheetFile
 
     // A pivot or a socket: [x, y] in texels of the frame from its top-left corner. A JSON number too
     // large for a float reads as an infinity, which is no texel offset.
-    private static (float X, float Y) Point(float[] point, string frame, string what)
+    private static (float X, float Y) Point(float[]? point, string frame, string what)
     {
-        if (point.Length != SheetJson.PointLength)
+        if (point is not { Length: SheetJson.PointLength })
         {
             throw new FormatException(
-                $"has frame \"{frame}\" with {what} of {point.Length} components. A point on a frame is written [x, y] in texels from its top-left corner. Write it as two numbers.");
+                $"has frame \"{frame}\" with {what} of {point?.Length ?? 0} components. A point on a frame is written [x, y] in texels from its top-left corner. Write it as two numbers.");
         }
 
         return float.IsFinite(point[0]) && float.IsFinite(point[1])

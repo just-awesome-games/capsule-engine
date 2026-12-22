@@ -70,7 +70,7 @@ public sealed class CollisionMaskTests
         Assert.Equal(22f / 40f, hit.Fraction, 3);
     }
 
-    // A refused query throws what its filter form throws and leaves the world's layers alone, even
+    // A refused query throws for its argument and leaves the world's layers alone, even
     // in a world with no room left for the mask's name.
     [Fact]
     public void AnInvalidQueryByMask_ThrowsItsArgumentErrorAndInternsNothing()
@@ -96,7 +96,8 @@ public sealed class CollisionMaskTests
     }
 
     // A mask built per entity for Detects, BlockedBy and MovedBy takes no query slot. A query mask
-    // built after heavy entity churn still fits a small table in a new world.
+    // built after heavy entity churn still fits a small table in a new world. A query by a mask with no names
+    // takes no slot either.
     [Fact]
     public void MasksOnlyEntitiesUse_TakeNoSlotInAWorldsQueryTable()
     {
@@ -113,6 +114,7 @@ public sealed class CollisionMaskTests
             body.Mover.MovedBy = new(CollisionFixtures.Climb);
             scene.Add(body);
             scene.Remove(body);
+            before.Raycast(Vector2.Zero, Vector2.UnitX, 1f, new CollisionMask(), out _);
         }
 
         CollisionWorld2D after = new();

@@ -32,11 +32,7 @@ public sealed class PolygonLight : Renderer
     public float Intensity
     {
         get;
-        set
-        {
-            field = Guard.NonNegative(value, nameof(value));
-            Wake();
-        }
+        set => Write(ref field, Guard.NonNegative(value, nameof(value)));
     } = 1f;
 
     /// <summary>A light with no points, which adds nothing until <see cref="SetPoints"/> gives it an outline.</summary>

@@ -488,7 +488,7 @@ public readonly struct AuthoredMembers
     internal T KeepWhole<T>(T built)
         where T : class => IsOwn ? (T)_members!.KeepWhole(built) : built;
 
-    // An entity constructor's refusal of what the entry authors, as the failure naming the entry.
+    // The refusal by an entity's constructor or a scene's setter of what the owner authors, as the failure naming the owner.
     internal SceneDocumentFormatException Refused(Exception defect) =>
         new($"{OwnerName} cannot be built: {defect.Message}", defect);
 

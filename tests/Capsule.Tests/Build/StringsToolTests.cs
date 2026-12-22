@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
@@ -175,6 +176,33 @@ public sealed class StringsToolTests
         Assert.Equal("capsule-string-table", text.ToString());
     }
 
+    // A key or a folder may take the name of a member every class inherits.
+    [Fact]
+    public void ANameEveryClassInherits_IsDeclared()
+    {
+        using ToolWorkspace workspace = Authored("en", """{ "to-string": "T", "buttons": { "keys": { "equals": "Equals" } } }""");
+        workspace.WritePng("Assets/Equals/hero.png", 1, 1);
+
+        workspace.Succeed();
+
+        Type keys = Loaded(workspace).GetType("Capsule.Generated.CapsuleStrings+Buttons+Keys")!;
+        Assert.Equal("buttons.keys.equals", keys.GetProperty("Equals")!.GetValue(null)!.ToString());
+    }
+
+    // C# ends a comment's line at either of these.
+    [Theory]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    public void ATextHoldingALineSeparator_Compiles(char separator)
+    {
+        using ToolWorkspace workspace = Authored("en", $$"""{ "title": "one\u{{(int)separator:x4}}two" }""");
+
+        workspace.Succeed();
+
+        TextKey title = (TextKey)Loaded(workspace).GetType("Capsule.Generated.CapsuleStrings")!.GetProperty("Title")!.GetValue(null)!;
+        Assert.Equal([$"one{separator}two"], Texts(title.Table, 0));
+    }
+
     // A scene document's key path finds its text by the UTF-8 order the build sorts the paths in, which here
     // differs from the key order. A path that only prefixes another, or names a group, finds none.
     [Fact]
@@ -200,12 +228,12 @@ public sealed class StringsToolTests
         {
             foreach (PluralCategory category in Enum.GetValues<PluralCategory>())
             {
-                wrong.AddRange(rules.Samples(category).Where(n => rules.Select(n) != category).Select(n => $"{rules.Locale} {n}: {rules.Select(n)}, not {category}"));
+                wrong.AddRange(Samples(rules, category).Where(n => rules.Select(n) != category).Select(n => $"{rules.Locale} {n}: {rules.Select(n)}, not {category}"));
             }
         }
 
         Assert.Empty(wrong);
-        Assert.Contains(PluralRules.All.Values, static rules => rules.Samples(PluralCategory.Few).Any());
+        Assert.Contains(PluralRules.All.Values, static rules => Samples(rules, PluralCategory.Few).Any());
     }
 
     // The generated code selects each sample's category in languages of distinct rule shapes. French may
@@ -233,11 +261,30 @@ public sealed class StringsToolTests
             PluralRules rules = PluralRules.For(languages[language])!;
             foreach (PluralCategory category in Enum.GetValues<PluralCategory>())
             {
-                wrong.AddRange(rules.Samples(category).Where(n => table.Category(language, n) != category).Select(n => $"{languages[language]} {n}: {table.Category(language, n)}, not {category}"));
+                wrong.AddRange(Samples(rules, category).Where(n => table.Category(language, n) != category).Select(n => $"{languages[language]} {n}: {table.Category(language, n)}, not {category}"));
             }
         }
 
         Assert.Empty(wrong);
+    }
+
+    // Each listed value and each value of a listed range. A sample in compact notation, as 1c6, carries an exponent the
+    // integer model holds at zero, and is left out.
+    private static IEnumerable<ulong> Samples(PluralRules rules, PluralCategory category)
+    {
+        foreach (string sample in rules.Samples.GetValueOrDefault(category, []))
+        {
+            if (sample.Contains('c', StringComparison.Ordinal) || sample.Contains('e', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            ulong[] ends = [.. sample.Split('~').Select(static end => ulong.Parse(end, CultureInfo.InvariantCulture))];
+            for (ulong value = ends[0]; value <= ends[^1]; value++)
+            {
+                yield return value;
+            }
+        }
     }
 
     private static string[] Texts(StringTable table, int language) =>

@@ -38,6 +38,10 @@ internal sealed class DebugDrawBuffer
     private readonly HashSet<string> _channels = new(StringComparer.Ordinal);
     private long _tick;
 
+    // Held so that settling allocates nothing.
+    private readonly Predicate<DebugDrawSegment> _segmentExpired;
+    private readonly Predicate<DebugDrawLabel> _labelExpired;
+
     // The host stamps the owner of the draws that follow, typed as an object because Core does not know the
     // scene's types. Game code cannot read it.
     internal object? Owner { get; set; }
@@ -53,6 +57,12 @@ internal sealed class DebugDrawBuffer
     // long.MinValue while nothing has emitted. A host reads it to learn whether the settled frame's step
     // already drew into this buffer.
     internal long EmittedTick { get; private set; } = long.MinValue;
+
+    internal DebugDrawBuffer()
+    {
+        _segmentExpired = segment => segment.ExpiresAtTick < _tick;
+        _labelExpired = label => label.ExpiresAtTick < _tick;
+    }
 
     internal void Segment(string channel, Vector2 a, Vector2 b, ColorRgba? color, int steps, Vector2 motion)
     {
@@ -74,31 +84,8 @@ internal sealed class DebugDrawBuffer
     internal void Settle(long tick)
     {
         _tick = tick;
-
-        // Compacted in place. The lists keep their capacity and a warm buffer allocates nothing.
-        Span<DebugDrawSegment> segments = CollectionsMarshal.AsSpan(_segments);
-        int keptSegments = 0;
-        for (int index = 0; index < segments.Length; index++)
-        {
-            if (segments[index].ExpiresAtTick >= tick)
-            {
-                segments[keptSegments++] = segments[index];
-            }
-        }
-
-        _segments.RemoveRange(keptSegments, segments.Length - keptSegments);
-
-        Span<DebugDrawLabel> labels = CollectionsMarshal.AsSpan(_labels);
-        int keptLabels = 0;
-        for (int index = 0; index < labels.Length; index++)
-        {
-            if (labels[index].ExpiresAtTick >= tick)
-            {
-                labels[keptLabels++] = labels[index];
-            }
-        }
-
-        _labels.RemoveRange(keptLabels, labels.Length - keptLabels);
+        _segments.RemoveAll(_segmentExpired);
+        _labels.RemoveAll(_labelExpired);
     }
 
     // Drops every draw and the owner they carry, as the scene that drew them is left. The channels stay

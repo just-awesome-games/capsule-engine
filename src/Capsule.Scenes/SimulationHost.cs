@@ -12,9 +12,6 @@ public sealed class SimulationHost : IDisposable
     /// <summary>The simulation being advanced, for the lifetime of this host.</summary>
     public SceneSimulation Simulation { get; }
 
-    /// <summary>Simulated seconds per step, the reciprocal of the host's step rate and constant for its life.</summary>
-    public double StepSeconds { get; }
-
     /// <summary>The input state every step of this host advances, the run's own, which its labels read.</summary>
     public InputState Input { get; }
 
@@ -28,31 +25,27 @@ public sealed class SimulationHost : IDisposable
     /// constructor.
     /// </summary>
     /// <param name="scene">The scene to start and advance, under <see cref="SceneSimulation"/>'s rules. Disposing the host stops it.</param>
-    /// <param name="stepHertz">Simulation steps per second of simulated time. Positive, 60 by default.</param>
-    /// <param name="run">The run to install on the scene. Omit it for a new run with default settings.</param>
-    public SimulationHost(
-        Scene scene,
-        int stepHertz = StepContext.DefaultStepHertz,
-        Run? run = null)
-        : this(Start(scene, stepHertz, run), stepHertz)
+    /// <param name="run">The run to install on the scene, stepped at its own rate. Omit it for a new run with default settings.</param>
+    public SimulationHost(Scene scene, Run? run = null)
+        : this(new SceneSimulation(scene, run: run))
     {
     }
 
     /// <summary>Runs <paramref name="simulation"/> from tick 0 and takes over disposing it.</summary>
     /// <param name="simulation">The simulation to advance. <see cref="Dispose"/> disposes it.</param>
-    /// <param name="stepHertz">Simulation steps per second of simulated time. Positive, 60 by default.</param>
-    public SimulationHost(SceneSimulation simulation, int stepHertz = StepContext.DefaultStepHertz)
+    public SimulationHost(SceneSimulation simulation)
     {
         ArgumentNullException.ThrowIfNull(simulation);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stepHertz);
 
         Simulation = simulation;
-        StepSeconds = 1.0 / stepHertz;
         Input = simulation.Run.InputState;
     }
 
     /// <summary>The run shared by the simulation's scenes.</summary>
     public Run Run => Simulation.Run;
+
+    /// <summary>The run's <see cref="Run.StepSeconds"/>.</summary>
+    public double StepSeconds => Run.StepSeconds;
 
     /// <summary>The scene the simulation is running.</summary>
     public Scene Scene => Simulation.Scene;
@@ -153,13 +146,4 @@ public sealed class SimulationHost : IDisposable
     /// <remarks>It does not stop the run's game scene, which another host may still step. <see cref="End"/> ends the run.</remarks>
     /// <exception cref="AggregateException">More than one stop hook failed. Each failure is an inner exception.</exception>
     public void Dispose() => Simulation.Dispose();
-
-    // Checks every argument before building the simulation. Building it starts the scene, and a rejected
-    // host would leave a started scene with nothing to stop it.
-    private static SceneSimulation Start(Scene scene, int stepHertz, Run? run)
-    {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stepHertz);
-        return new SceneSimulation(scene, run: run);
-    }
 }

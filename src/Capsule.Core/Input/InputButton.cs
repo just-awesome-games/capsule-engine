@@ -133,7 +133,7 @@ public readonly struct InputButton : IEquatable<InputButton>, IParsable<InputBut
 
     /// <summary>Tries to parse the form <see cref="ToString"/> writes.</summary>
     /// <remarks>
-    /// Matching is ordinal and case-sensitive. Numeric enum strings, null and empty all fail.
+    /// Matching is exact and case-sensitive. A number, a list of names, a space beside a name, null and empty all fail.
     /// </remarks>
     public static bool TryParse(string? s, out InputButton result)
     {
@@ -173,10 +173,10 @@ public readonly struct InputButton : IEquatable<InputButton>, IParsable<InputBut
     static bool IParsable<InputButton>.TryParse(string? s, IFormatProvider? provider, out InputButton result) =>
         TryParse(s, out result);
 
-    // Ordinal and exact: a numeric string Enum.TryParse accepts but IsDefined does not is rejected.
+    // Enum.TryParse also takes a number, a list and spaces around a name, none of which is the name itself.
     private static bool TryParseDefined<T>(string name, out T value)
         where T : struct, Enum =>
-        Enum.TryParse(name, ignoreCase: false, out value) && Enum.IsDefined(value);
+        Enum.TryParse(name, ignoreCase: false, out value) && Enum.GetName(value) == name;
 
     /// <summary>Whether both name the same device constant.</summary>
     public static bool operator ==(InputButton left, InputButton right) => left.Equals(right);

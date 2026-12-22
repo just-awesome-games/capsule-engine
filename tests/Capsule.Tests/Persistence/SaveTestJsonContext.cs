@@ -4,10 +4,18 @@ using Capsule.Input;
 namespace Capsule.Tests.Persistence;
 
 // A game's settings as a spec sees them: a mutable class. A test can mutate what it wrote and
-// what it read and prove neither reaches the store.
+// what it read and prove neither reaches the store. The volume's setter refuses a negative one.
 public sealed class Settings
 {
-    public int Volume { get; set; } = 7;
+    public int Volume
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 7;
 
     public string Name { get; set; } = "";
 }

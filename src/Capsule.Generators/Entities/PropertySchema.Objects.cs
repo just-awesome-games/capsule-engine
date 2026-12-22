@@ -79,9 +79,9 @@ internal static partial class PropertySchema
             : ObjectConstruction.Accessor;
     }
 
-    // Whether generated code can name the class.
-    private static bool Named(INamedTypeSymbol type, Compilation compilation) =>
-        !type.IsFileLocal && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
+    // Whether generated code can name the type.
+    private static bool Named(ITypeSymbol type, Compilation compilation) =>
+        type is not INamedTypeSymbol { IsFileLocal: true } && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
 
     // Whether the class or a base declares an [Authorable] member, or a subclass the game declares does.
     private static bool Authors(INamedTypeSymbol type, Compilation compilation)

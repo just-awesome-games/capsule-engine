@@ -1,20 +1,17 @@
 using System.Text;
 using System.Text.Json.Serialization.Metadata;
-using Capsule.Build.Atlases;
 using Capsule.Build.Caching;
-using Capsule.Build.Fonts;
 using Capsule.Build.Registry;
-using Capsule.Build.Textures;
 using Capsule.Scenes;
 
 namespace Capsule.Build;
 
 /// <summary>
-/// What every step of one run reads and writes. The values one step hands the next are properties set
-/// once by the step named on each.
+/// What every step of one run reads and writes. The values the run's start hands every step are properties set
+/// once by what is named on each.
 /// </summary>
 /// <remarks>
-/// Reading one before that step ran throws.
+/// Reading one before it is set throws.
 /// </remarks>
 internal sealed class PipelinePass(string project, string outputDirectory, CapsuleBuild configuration, TextWriter output, TextWriter error)
 {
@@ -33,14 +30,6 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     private IReadOnlyList<Source>? _keyed;
 
     private IReadOnlyDictionary<string, Source>? _textures;
-
-    private IReadOnlySet<string>? _fontPages;
-
-    private IReadOnlyDictionary<string, DeclaredAtlas>? _atlases;
-
-    private IReadOnlyDictionary<string, ResolvedTexture>? _textureSettings;
-
-    private TextureMapBuilder? _textureMap;
 
     private DerivationCache? _cache;
 
@@ -112,34 +101,6 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     {
         get => Ran(_textures, nameof(Textures), nameof(Keys) + "." + nameof(Keys.Derive));
         set => _textures = value;
-    }
-
-    /// <summary>The key of every texture a font names as its page. Set by <see cref="FontStep"/>.</summary>
-    internal IReadOnlySet<string> FontPages
-    {
-        get => Ran(_fontPages, nameof(FontPages), nameof(FontStep));
-        set => _fontPages = value;
-    }
-
-    /// <summary>Every declared atlas by its name. Set by <see cref="AtlasDeclarationStep"/>.</summary>
-    internal IReadOnlyDictionary<string, DeclaredAtlas> Atlases
-    {
-        get => Ran(_atlases, nameof(Atlases), nameof(AtlasDeclarationStep));
-        set => _atlases = value;
-    }
-
-    /// <summary>Every texture's resolved settings by its key. Set by <see cref="TextureSettingsStep"/>.</summary>
-    internal IReadOnlyDictionary<string, ResolvedTexture> TextureSettings
-    {
-        get => Ran(_textureSettings, nameof(TextureSettings), nameof(TextureSettingsStep));
-        set => _textureSettings = value;
-    }
-
-    /// <summary>The texture map the pipeline ships. Set by <see cref="AtlasStep"/>, and added to by <see cref="TextureStep"/>.</summary>
-    internal TextureMapBuilder TextureMap
-    {
-        get => Ran(_textureMap, nameof(TextureMap), nameof(AtlasStep));
-        set => _textureMap = value;
     }
 
     /// <summary>Whether <paramref name="exception"/> is a defect of the input or the disk, reported against its source.</summary>
@@ -307,7 +268,7 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
     }
 
     /// <summary>Derives every item as the overload handing on facts does, for a step whose later work reads nothing of the result.</summary>
-    internal List<T> Each<T>(string step, IEnumerable<T> items, Func<T, Derivation> describe, Action<T, DerivedFiles> derive) =>
+    internal List<T> Each<T>(string step, IEnumerable<T> items, Func<T, Derivation> describe, Action<T, DerivedFiles> derive, OutputFiles? written = null) =>
         [
             .. Each<T, bool>(
                 step,
@@ -319,7 +280,8 @@ internal sealed class PipelinePass(string project, string outputDirectory, Capsu
 
                     return true;
                 },
-                facts: null)
+                facts: null,
+                written)
                 .Select(static derived => derived.Item),
         ];
 

@@ -147,13 +147,12 @@ public sealed class AtlasToolTests
         Assert.Equal((0, 0), (page.Width % 4, page.Height % 4));
     }
 
-    // A compressed texture that holds no PNG fails its own derivation, naming it.
+    // No atlas decodes it, and only its own derivation can refuse it.
     [Fact]
-    public void ACompressedTextureThatIsNoPng_FailsNamingIt()
+    public void ATextureThatIsNoPng_FailsNamingIt()
     {
         using ToolWorkspace workspace = new();
         workspace.Write("Assets/sky.png", NotAPng);
-        workspace.Write("Assets/sky.png.config.json", """{ "compression": "bc7" }""");
 
         Assert.Contains("Assets/sky.png: is not a PNG. Export it again as a PNG.", workspace.Fail(), StringComparison.Ordinal);
     }

@@ -355,14 +355,14 @@ public sealed class FixedStepSchedulerTests
         const double Sixty = 1.0 / 60.0;
         const long AnHourOfTicks = 216_000;
 
-        StepContext context = new(Sixty, new InputState(new ActionBindings()), AnHourOfTicks);
+        StepContext context = new(Sixty, new InputState(new InputConfiguration()), AnHourOfTicks);
 
         Assert.Equal(AnHourOfTicks * Sixty, context.TotalSeconds);
         Assert.NotEqual(AnHourOfTicks * (double)(float)Sixty, context.TotalSeconds);
     }
 
     private static FixedStepScheduler CreateScheduler(int maxStepsPerFrame = 5, Func<long>? timestamp = null) =>
-        new(StepSeconds, maxStepsPerFrame, new InputState(new ActionBindings().Bind(Jump, Key.Space)), timestamp: timestamp);
+        new(StepSeconds, maxStepsPerFrame, new InputState(new InputConfiguration().Bind(Jump, Key.Space)), timestamp: timestamp);
 
     private static void AssertStep(in RecordedStep step, long tick)
     {

@@ -45,10 +45,9 @@ namespace Capsule.UI;
 /// </example>
 public class ScreenEntity : Entity
 {
-    // Bumped by every layout write and every scroll offset write, in any scene. A cached extent or origin read
-    // under an older version recomputes. A write then takes effect on the next read, with no layout pass between.
+    // Bumped by every layout write, in any scene. A cached extent or origin read under an older version recomputes.
+    // A write then takes effect on the next read, with no layout pass between.
     private protected static long LayoutVersion = 1;
-    private static long OriginVersion = 1;
 
     // The last Measure result and the inputs it read.
     private MeasureKey _measureKey;
@@ -384,9 +383,6 @@ public class ScreenEntity : Entity
         }
     }
 
-    // Announces a scroll offset write, which moves children without changing any rect's extent.
-    internal static void InvalidateOrigins() => Interlocked.Increment(ref OriginVersion);
-
     // Reflows what reads `entity`'s fit after a write that changes it: the entity itself where it fits its
     // children, as a container and a scroll container do, and its parent otherwise.
     internal static void Remeasure(Entity? entity)
@@ -424,8 +420,7 @@ public class ScreenEntity : Entity
     // about the anchor point.
     private Vector2 Origin(bool previous, out Vector2 extent, out float given)
     {
-        Scene? scene = SceneOrNull;
-        Run? run = scene?.RunOrNull;
+        Run? run = SceneOrNull?.RunOrNull;
         Vector2 canvas = run?.Canvas ?? Vector2.Zero;
         ScreenEntity? parent = Parent as ScreenEntity;
         Vector2 outer = Vector2.Zero;
@@ -438,8 +433,9 @@ public class ScreenEntity : Entity
             : Parent is null ? Vector2.Zero
             : previous ? Parent.PreviousSpaceOrigin : Parent.SpaceOrigin;
 
-        OriginKey key = new(Volatile.Read(ref LayoutVersion), Volatile.Read(ref OriginVersion), run, canvas, run?.TextVersion ?? 0,
-            previous ? scene?.StepsBegun ?? 0 : 0, Parent, above, outer, cap, placed.Rotation, placed.Scale, own.Rotation, own.Scale);
+        Vector2 scrolled = parent is ScrollContainer scroll ? scroll.OffsetIn(previous) : Vector2.Zero;
+        OriginKey key = new(Volatile.Read(ref LayoutVersion), run, canvas, run?.TextVersion ?? 0, Parent, scrolled, above, outer, cap,
+            placed.Rotation, placed.Scale, own.Rotation, own.Scale);
         ref OriginCache cache = ref previous ? ref _previousOrigin : ref _origin;
         if (key == cache.Key)
         {
@@ -454,7 +450,7 @@ public class ScreenEntity : Entity
         {
             given = float.PositiveInfinity;
             Vector2 room = Parent is null ? canvas : Vector2.Zero;
-            origin = above + Anchor.Place(Vector2.Zero, room, Within(room, given), out extent) - Lean(previous, extent);
+            origin = above + Anchor.Place(Vector2.Zero, room, Within(room, given), out extent) - own.TransformOffset(Anchor.Pivot(extent));
         }
         else
         {
@@ -462,9 +458,8 @@ public class ScreenEntity : Entity
             given = parent.Inner(cap);
             Vector2 point = Anchor.Place(corner, slot, Within(slot, given), out extent);
 
-            // The anchor point is in the parent's units. The parent's turn and scale carry it onto the canvas, and
-            // the lean is already in canvas pixels.
-            origin = above + placed.TransformPoint(point) - placed.Position - Lean(previous, extent);
+            // The anchor point is in the parent's units, and the parent's turn and scale carry it onto the canvas.
+            origin = above + placed.TransformOffset(point) - own.TransformOffset(Anchor.Pivot(extent));
         }
 
         cache = new OriginCache(key, origin, extent, given);
@@ -472,21 +467,12 @@ public class ScreenEntity : Entity
         return origin;
     }
 
-    // The anchor point's offset from the rect's top-left corner after this entity's world turn and scale,
-    // which is the transform its renderers draw by.
-    private Vector2 Lean(bool previous, Vector2 extent)
-    {
-        ref readonly Transform2D own = ref previous ? ref PreviousWorld : ref World;
-
-        return own.TransformPoint(Anchor.Pivot(extent)) - own.Position;
-    }
-
     // Everything a Measure reads that no Reflow announces. A default key matches no read, because the versions start at one.
     private readonly record struct MeasureKey(long Layout, Run? Run, Vector2 Canvas, int Text, Entity? Parent, Vector2 Scale);
 
-    // Everything an Origin reads that no Reflow announces. Steps is zero for the current step's read.
+    // Everything an Origin reads that no Reflow announces.
     private readonly record struct OriginKey(
-        long Layout, long Scroll, Run? Run, Vector2 Canvas, int Text, int Steps, Entity? Parent, Vector2 ParentOrigin,
+        long Layout, Run? Run, Vector2 Canvas, int Text, Entity? Parent, Vector2 ParentScrolled, Vector2 ParentOrigin,
         Vector2 ParentExtent, float ParentGiven, float ParentRotation, Vector2 ParentScale, float OwnRotation, Vector2 OwnScale);
 
     private readonly record struct OriginCache(OriginKey Key, Vector2 Origin, Vector2 Extent, float Given);

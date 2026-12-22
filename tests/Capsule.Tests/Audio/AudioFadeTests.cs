@@ -1,3 +1,4 @@
+using Capsule.Animation;
 using Capsule.Audio;
 using static Capsule.Tests.Audio.AudioMixerFixtures;
 
@@ -199,35 +200,22 @@ public sealed class AudioFadeTests
         Assert.Equal(0.6f, landing.Gain);
     }
 
+    // Ease.InOutBack draws back below its start and overshoots its target.
     [Fact]
-    public void AStepLengthChangeMidFade_LandsOnTheSameWallClockSeconds()
+    public void AnOvershootingFade_HoldsTheVolumeInItsRange()
     {
         AudioMixer mixer = new();
-        Voice voice = mixer.Play(new AudioPlayback(Theme) { Loop = true });
+        Voice voice = mixer.Play(new AudioPlayback(Theme) { Volume = 0f, Loop = true });
+        mixer.SetVolume(Music, 0f);
+        mixer.FadeVolume(Music, 1f, 1f, Ease.InOutBack);
+        mixer.FadeVolume(voice, 1f, 1f, Ease.InOutBack);
 
-        // A 1 s fade at 60 Hz is 60 ticks. Changed to 30 Hz on tick 30, it lands on tick 45.
-        mixer.FadeVolume(voice, 1f, 1f);
-
-        for (long tick = 1; tick < 30; tick++)
+        for (long tick = 1; tick <= Ticks(1.0); tick++)
         {
             Advance(mixer, tick);
+            Assert.InRange(mixer.GetVolume(Music), 0f, 1f);
+            Assert.InRange(mixer.GetVolume(voice), 0f, 1f);
         }
-
-        Advance(mixer, 30, 30);
-
-        for (long tick = 31; tick < 45; tick++)
-        {
-            Advance(mixer, tick, 30);
-            Assert.Equal(AudioCommandKind.SetGain, Assert.Single(mixer.Commands.ToArray()).Kind);
-        }
-
-        Advance(mixer, 45, 30);
-        AudioCommand landing = Assert.Single(mixer.Commands.ToArray());
-        Assert.Equal(AudioCommandKind.SetGain, landing.Kind);
-        Assert.Equal(1f, landing.Gain);
-
-        Advance(mixer, 46, 30);
-        Assert.Empty(mixer.Commands.ToArray());
     }
 
     [Fact]

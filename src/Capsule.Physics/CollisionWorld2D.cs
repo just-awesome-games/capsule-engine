@@ -10,13 +10,12 @@ namespace Capsule.Physics;
 /// </summary>
 /// <remarks>
 /// A world detects collision only, with no dynamics and no solver. A scene's colliders and its
-/// <c>TileMapCollider2D</c> register in it. A world is single-threaded, and a query by filter
-/// allocates nothing. The same colliders under the same handles give the same results in the same
-/// order.
+/// <c>TileMapCollider2D</c> register in it. A world is single-threaded, and a query allocates nothing
+/// once its mask has been used in the world. The same colliders under the same handles give the same
+/// results in the same order.
 /// <para>
-/// A world accepts only the handles, layers and filters it issued, and
-/// <see cref="CollisionFilter.None"/> and <see cref="CollisionFilter.Everything"/> anywhere. A query
-/// matches by the filter it is given, never by a collider's own.
+/// A world accepts only the handles and layers it issued. A query matches by the mask it is given, never
+/// by what a collider detects.
 /// </para>
 /// </remarks>
 public sealed partial class CollisionWorld2D
@@ -28,15 +27,6 @@ public sealed partial class CollisionWorld2D
 
     /// <summary>How many distinct layers one world may intern.</summary>
     public const int MaxLayers = 64;
-
-    // How many candidates a collider's list holds once it reports contacts. A larger crowd doubles it.
-    private const int StartingCandidates = 8;
-
-    // The longest appended run a merge copies onto the stack, 3 KB of handles. Only a crowd arriving at
-    // one collider in one pass runs longer.
-    private const int MergeOnStack = 256;
-
-    private static readonly Comparison<ColliderHandle> BySlot = static (left, right) => left.Index.CompareTo(right.Index);
 
     // How many colliders the slot table and the shove gather hold before either first grows.
     private const int StartingSlots = 16;
@@ -53,35 +43,8 @@ public sealed partial class CollisionWorld2D
     private readonly List<int> _freeSlots = [];
     private readonly DynamicTree2D _tree = new();
 
-    // The slots whose proxy was inserted or reinserted since contacts last settled, each listed once.
-    private readonly List<int> _moved = [];
-
-    // The slots the running FindNewPairs has appended unsorted candidates to, each listed once, and
-    // the scratch that merges a run longer than MergeOnStack into its list's sorted head, sized for the
-    // longest such run. A world whose runs all fit on the stack never allocates it.
-    private readonly List<int> _appended = [];
-    private ColliderHandle[] _mergeScratch = [];
-
-    // Candidate lists no reporter holds. A collider takes one as its contact filter turns non-empty and
-    // returns it as the filter empties or the collider leaves. _lentLists counts those taken.
-    private readonly Stack<ColliderHandle[]> _spareLists = new();
-    private int _lentLists;
-
-    // The slots the running CollidersNear query has met, in the order it met them. It is sized with
-    // the slot table, which no gather outgrows.
+    // The slots the last SlotsNear query met. It is sized with the slot table, which no gather outgrows.
     private readonly List<int> _near = new(StartingSlots);
-
-    // The slot of each contact a query sorts, the keys its contacts move with. It is sized with the slot
-    // table, which no query's colliders outnumber.
-    private int[] _sortKeys = new int[StartingSlots];
-
-    // Indexed by layer: every layer that holds a collider whose contact filter names that layer, which
-    // the pair query adds to its mask. A bit is set exactly while its count below is above zero.
-    private readonly ulong[] _detectorsOf = new ulong[MaxLayers];
-
-    // Indexed by detected layer times MaxLayers plus detector layer: how many colliders on the detector
-    // layer have a contact filter naming the detected layer.
-    private readonly int[] _detectorCounts = new int[MaxLayers * MaxLayers];
 
     private ColliderSlot[] _slots = new ColliderSlot[StartingSlots];
     private int _slotsUsed;
@@ -109,10 +72,6 @@ public sealed partial class CollisionWorld2D
     // ones included. No query result depends on it.
     internal long GridCellsTested { get; private set; }
 
-    // How many proxies the pair query has visited since the last ResetDiagnostics, whether or not
-    // either side's filter admitted the pair. No query result depends on it.
-    internal long PairProxiesVisited { get; private set; }
-
     // A world holding nothing, with only DefaultLayerName interned.
     internal CollisionWorld2D() => Layer(DefaultLayerName);
 
@@ -122,12 +81,9 @@ public sealed partial class CollisionWorld2D
     // The collision grids the world holds, in slot order. Every grid walk visits them in this order.
     internal ReadOnlySpan<CollisionGrid2D> Grids => CollectionsMarshal.AsSpan(_grids);
 
-    /// <summary>
-    /// Declares the layer <paramref name="name"/>, interning it the first time it is seen. The same
-    /// registration order yields the same indices.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The world already holds <see cref="MaxLayers"/> layers.</exception>
-    public CollisionLayer Layer(string name)
+    // The layer `name` interned to, interning it the first time it is seen. The same order of names gives the
+    // same indices. A world that already holds MaxLayers throws.
+    internal CollisionLayer Layer(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -148,33 +104,6 @@ public sealed partial class CollisionWorld2D
         return layer;
     }
 
-    /// <summary>The layer <paramref name="name"/> was declared as, without declaring it.</summary>
-    /// <exception cref="ArgumentException">No layer of that name has been declared.</exception>
-    public CollisionLayer FindLayer(string name) =>
-        TryFindLayer(name, out CollisionLayer layer)
-            ? layer
-            : throw new ArgumentException($"No collision layer is named '{name}'. Declare it with Layer first.", nameof(name));
-
-    /// <summary>Looks up the layer <paramref name="name"/> was interned under, without interning it.</summary>
-    /// <returns>
-    /// Whether the name was interned. <paramref name="layer"/> is that layer, or the default value,
-    /// which belongs to no world and every filter rejects.
-    /// </returns>
-    public bool TryFindLayer(string name, out CollisionLayer layer)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
-        if (_layerIndices.TryGetValue(name, out int index))
-        {
-            layer = new CollisionLayer(_id, index);
-            return true;
-        }
-
-        layer = default;
-
-        return false;
-    }
-
     /// <summary>The name <paramref name="layer"/> was interned under.</summary>
     /// <exception cref="ArgumentException">The layer was interned by no world, or by another one.</exception>
     public string NameOf(CollisionLayer layer)
@@ -184,15 +113,47 @@ public sealed partial class CollisionWorld2D
         return _layerNames[layer.Index];
     }
 
-    /// <summary>A filter matching every layer in <paramref name="names"/>, each already declared.</summary>
-    /// <returns>A filter of this world matching those layers. <see cref="CollisionFilter.None"/> for no names.</returns>
-    /// <exception cref="ArgumentException">A name is null or blank, or names no declared layer.</exception>
-    public CollisionFilter CreateFilter(params ReadOnlySpan<string> names)
+    // The filter a mask stands for in this world. The first call per mask interns its names and
+    // stores the result. Later calls read it back by index. Every query validates its other arguments
+    // first. A refused query then interns nothing. A mask that outgrows the room left throws partway
+    // and may leave its earlier names interned.
+    internal CollisionFilter Resolve(CollisionMask mask)
+    {
+        ArgumentNullException.ThrowIfNull(mask);
+
+        // A mask with no names needs no slot in the table.
+        if (mask.Names.IsEmpty)
+        {
+            return CollisionFilter.None;
+        }
+
+        int id = mask.Id;
+        if (id < _masks.Length && _masks[id] is { } resolved)
+        {
+            return resolved;
+        }
+
+        // Intern before growing the table. A name the world has no room for leaves the table as it was.
+        CollisionFilter filter = Intern(mask.Names);
+        if (id >= _masks.Length)
+        {
+            Array.Resize(ref _masks, Math.Max(id + 1, _masks.Length * 2));
+        }
+
+        _masks[id] = filter;
+
+        return filter;
+    }
+
+    // Resolves layer names to a filter of this world, interning each name as it goes. A name the
+    // world has no room for throws here. Queries, Collider2D.Detects and KinematicBody2D's masks all
+    // resolve names through this.
+    internal CollisionFilter Intern(params ReadOnlySpan<string> names)
     {
         CollisionFilter filter = CollisionFilter.None;
         foreach (string name in names)
         {
-            filter = filter.With(FindLayer(name));
+            filter |= CollisionFilter.Of(Layer(name));
         }
 
         return filter;
@@ -283,11 +244,6 @@ public sealed partial class CollisionWorld2D
 
         _freeSlots.EnsureCapacity(_slots.Length);
         _near.EnsureCapacity(_slots.Length);
-        if (_sortKeys.Length < _slots.Length)
-        {
-            _sortKeys = new int[_slots.Length];
-        }
-
         _moved.EnsureCapacity(colliders);
         _appended.EnsureCapacity(colliders);
         _tree.Reserve(colliders);
@@ -533,9 +489,24 @@ public sealed partial class CollisionWorld2D
     /// world units, passing through <paramref name="ignore"/>, typically the caster's own collider.
     /// Any non-zero <paramref name="direction"/> works.
     /// </summary>
+    /// <remarks>A ray running exactly along any edge of a box or a solid tile hits it.</remarks>
     /// <returns>Whether the ray met anything. <paramref name="hit"/> is the nearest when it did.</returns>
-    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public bool Raycast(
+        Vector2 origin,
+        Vector2 direction,
+        float distance,
+        CollisionMask mask,
+        out RayHit2D hit,
+        ColliderHandle ignore = default)
+    {
+        Vector2 unit = RequireRayQuery(origin, direction, distance, ignore);
+
+        return RaycastWalk(origin, unit, distance, Resolve(mask), ignore, out hit);
+    }
+
+    internal bool Raycast(
         Vector2 origin,
         Vector2 direction,
         float distance,
@@ -543,7 +514,7 @@ public sealed partial class CollisionWorld2D
         out RayHit2D hit,
         ColliderHandle ignore = default)
     {
-        Vector2 unit = RequireRayQuery(origin, direction, distance, filter, ignore);
+        Vector2 unit = RequireRayQuery(origin, direction, distance, ignore);
 
         return RaycastWalk(origin, unit, distance, filter, ignore, out hit);
     }
@@ -569,7 +540,8 @@ public sealed partial class CollisionWorld2D
     }
 
     // Whether a segment could meet anything: a collider on the filter's layers whose box it reaches, or a
-    // grid cell other than one empty cell holding the whole segment.
+    // grid cell other than one empty cell holding the whole segment. A segment along the cell's left or top
+    // line touches the cell beyond it too.
     private bool MayMeet(Vector2 from, Vector2 to, CollisionFilter filter)
     {
         if (_tree.Holds(filter.Bits) && _tree.Overlaps(new Aabb2D(Vector2.Min(from, to), Vector2.Max(from, to)), filter.Bits))
@@ -587,7 +559,11 @@ public sealed partial class CollisionWorld2D
             int size = grid.CellSize;
             int x = CollisionGrid2D.FloorDiv(from.X, size);
             int y = CollisionGrid2D.FloorDiv(from.Y, size);
-            if (x != CollisionGrid2D.FloorDiv(to.X, size) || y != CollisionGrid2D.FloorDiv(to.Y, size) || grid.StateAt(x, y) != CellState2D.None)
+            if (x != CollisionGrid2D.FloorDiv(to.X, size)
+                || y != CollisionGrid2D.FloorDiv(to.Y, size)
+                || grid.StateAt(x, y) != CellState2D.None
+                || (from.X == to.X && from.X == x * size)
+                || (from.Y == to.Y && from.Y == y * size))
             {
                 return true;
             }
@@ -598,13 +574,27 @@ public sealed partial class CollisionWorld2D
 
     /// <summary>
     /// The nearest things a ray meets, cast as
-    /// <see cref="Raycast(Vector2, Vector2, float, CollisionFilter, out RayHit2D, ColliderHandle)"/>
+    /// <see cref="Raycast(Vector2, Vector2, float, CollisionMask, out RayHit2D, ColliderHandle)"/>
     /// casts it and written into <paramref name="hits"/> nearest first. A span of <c>n</c> receives
     /// the <c>n</c> nearest hits.
     /// </summary>
     /// <returns>How many hits were written, at most the length of <paramref name="hits"/>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public int RaycastAll(
+        Vector2 origin,
+        Vector2 direction,
+        float distance,
+        CollisionMask mask,
+        Span<RayHit2D> hits,
+        ColliderHandle ignore = default)
+    {
+        Vector2 unit = RequireRayQuery(origin, direction, distance, ignore);
+
+        return RaycastAllWalk(origin, unit, distance, Resolve(mask), hits, ignore);
+    }
+
+    internal int RaycastAll(
         Vector2 origin,
         Vector2 direction,
         float distance,
@@ -612,7 +602,7 @@ public sealed partial class CollisionWorld2D
         Span<RayHit2D> hits,
         ColliderHandle ignore = default)
     {
-        Vector2 unit = RequireRayQuery(origin, direction, distance, filter, ignore);
+        Vector2 unit = RequireRayQuery(origin, direction, distance, ignore);
 
         return RaycastAllWalk(origin, unit, distance, filter, hits, ignore);
     }
@@ -630,8 +620,22 @@ public sealed partial class CollisionWorld2D
     /// reports a shape that starts inside it.
     /// </remarks>
     /// <returns>Whether the sweep met anything. <paramref name="hit"/> is the nearest when it did.</returns>
-    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public bool ShapeCast(
+        in Shape2D shape,
+        Vector2 origin,
+        Vector2 translation,
+        CollisionMask mask,
+        out ShapeCastHit2D hit,
+        ColliderHandle ignore = default)
+    {
+        RequireCastQuery(shape, origin, translation, ignore);
+
+        return ShapeCastSweep(shape, origin, translation, Resolve(mask), ignore, true, out hit);
+    }
+
+    internal bool ShapeCast(
         in Shape2D shape,
         Vector2 origin,
         Vector2 translation,
@@ -639,7 +643,7 @@ public sealed partial class CollisionWorld2D
         out ShapeCastHit2D hit,
         ColliderHandle ignore = default)
     {
-        RequireCastQuery(shape, origin, translation, filter, ignore);
+        RequireCastQuery(shape, origin, translation, ignore);
 
         return ShapeCastSweep(shape, origin, translation, filter, ignore, true, out hit);
     }
@@ -685,26 +689,47 @@ public sealed partial class CollisionWorld2D
     /// How many overlaps were written, at most the span's length. The span holds the first that fit, in
     /// that order, and a full span means there may have been more.
     /// </returns>
-    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public int OverlapAll(
+        in Shape2D shape,
+        Vector2 origin,
+        CollisionMask mask,
+        Span<Contact2D> contacts,
+        ColliderHandle ignore = default)
+    {
+        RequireOverlapQuery(shape, origin, ignore);
+
+        return FindContacts(shape.Translated(origin), Resolve(mask), 0f, ignore, contacts);
+    }
+
+    internal int OverlapAll(
         in Shape2D shape,
         Vector2 origin,
         CollisionFilter filter,
         Span<Contact2D> contacts,
         ColliderHandle ignore = default)
     {
-        RequireOverlapQuery(shape, origin, filter, ignore);
+        RequireOverlapQuery(shape, origin, ignore);
 
         return FindContacts(shape.Translated(origin), filter, 0f, ignore, contacts);
     }
 
     /// <summary>
     /// Everything an axis-aligned box, already placed, is inside or touching. The box form of
-    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionFilter, Span{Contact2D}, ColliderHandle)"/>.
+    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionMask, Span{Contact2D}, ColliderHandle)"/>.
     /// </summary>
     /// <returns>How many overlaps were written, at most the span's length. A full span means there may have been more.</returns>
-    /// <exception cref="ArgumentException">The box is one <see cref="Shape2D.Box(in Aabb2D)"/> refuses, or <paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException">The box is one <see cref="Shape2D.Box(in Aabb2D)"/> refuses, or <paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public int OverlapBoxAll(
+        in Aabb2D box,
+        CollisionMask mask,
+        Span<Contact2D> contacts,
+        ColliderHandle ignore = default) =>
+        OverlapAll(Shape2D.Box(box), Vector2.Zero, mask, contacts, ignore);
+
+    internal int OverlapBoxAll(
         in Aabb2D box,
         CollisionFilter filter,
         Span<Contact2D> contacts,
@@ -713,50 +738,57 @@ public sealed partial class CollisionWorld2D
 
     /// <summary>
     /// Everything that contains <paramref name="point"/> or has it on an edge. The point form of
-    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionFilter, Span{Contact2D}, ColliderHandle)"/>.
+    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionMask, Span{Contact2D}, ColliderHandle)"/>.
     /// </summary>
     /// <returns>How many overlaps were written, at most the span's length. A full span means there may have been more.</returns>
-    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException"><paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public int OverlapPointAll(
         Vector2 point,
-        CollisionFilter filter,
+        CollisionMask mask,
         Span<Contact2D> contacts,
         ColliderHandle ignore = default)
     {
-        RequirePointQuery(point, filter, ignore);
+        RequirePointQuery(point, ignore);
 
-        return FindContacts(Shape2D.OfPoint(point), filter, 0f, ignore, contacts);
+        return FindContacts(Shape2D.OfPoint(point), Resolve(mask), 0f, ignore, contacts);
     }
 
     /// <summary>
     /// Everything a registered collider is touching, meaning anything within
-    /// <see cref="CollisionTolerance.ContactSkin"/> of it that matches <paramref name="filter"/>.
+    /// <see cref="CollisionTolerance.ContactSkin"/> of it that matches <paramref name="mask"/>.
     /// </summary>
     /// <remarks>
     /// The collider itself is excluded. Ordering matches
-    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionFilter, Span{Contact2D}, ColliderHandle)"/>.
+    /// <see cref="OverlapAll(in Shape2D, Vector2, CollisionMask, Span{Contact2D}, ColliderHandle)"/>.
     /// </remarks>
     /// <returns>How many overlaps were written, at most the span's length. A full span means there may have been more.</returns>
-    /// <exception cref="ArgumentException">The handle names no live collider, or names a grid, or the filter belongs to another world.</exception>
-    public int OverlapColliderAll(ColliderHandle handle, CollisionFilter filter, Span<Contact2D> contacts)
+    /// <exception cref="ArgumentException">The handle names no live collider, or names a grid.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
+    public int OverlapColliderAll(ColliderHandle handle, CollisionMask mask, Span<Contact2D> contacts)
     {
-        int index = RequireColliderQuery(handle, filter);
+        int index = RequireShapeSlot(handle);
+
+        return FindContacts(_slots[index].World, Resolve(mask), CollisionTolerance.ContactSkin, handle, contacts);
+    }
+
+    internal int OverlapColliderAll(ColliderHandle handle, CollisionFilter filter, Span<Contact2D> contacts)
+    {
+        int index = RequireShapeSlot(handle);
 
         return FindContacts(_slots[index].World, filter, CollisionTolerance.ContactSkin, handle, contacts);
     }
 
     // Whether two of this world's colliders are within the contact skin of each other, and where the
     // contact on the second one is. Collider2D.Overlaps wraps this and carries the documented contract.
-    internal bool OverlapPair(ColliderHandle collider, ColliderHandle other, CollisionFilter filter, out Contact2D contact)
+    internal bool OverlapPair(ColliderHandle collider, ColliderHandle other, out Contact2D contact)
     {
-        RequireOwn(filter, nameof(filter));
-
         int index = RequireShapeSlot(collider);
         int otherIndex = RequireShapeSlot(other);
         contact = default;
 
         ref ColliderSlot target = ref _slots[otherIndex];
-        if (index == otherIndex || !filter.Admits(target.Layer))
+        if (index == otherIndex)
         {
             return false;
         }
@@ -772,82 +804,6 @@ public sealed partial class CollisionWorld2D
         contact = new Contact2D(CollisionTarget.ForCollider(other, target.Layer), point, normal, Narrowphase2D.DepthOf(separation));
 
         return true;
-    }
-
-    // Sets the filter a collider's settled contacts detect, which is empty for one that reports none.
-    // Its candidates are gathered afresh at the next settle.
-    internal void SetContactFilter(ColliderHandle handle, CollisionFilter filter)
-    {
-        int index = RequireShapeSlot(handle);
-        ref ColliderSlot slot = ref _slots[index];
-        CountDetector(slot.ContactFilter, slot.Layer, -1);
-        slot.ContactFilter = filter;
-        slot.CandidateCount = 0;
-        CountDetector(filter, slot.Layer, 1);
-
-        if (filter.IsEmpty && slot.Candidates is { } list)
-        {
-            _spareLists.Push(list);
-            _lentLists--;
-            slot.Candidates = null;
-        }
-        else if (!filter.IsEmpty && slot.Candidates is null)
-        {
-            slot.Candidates = _spareLists.TryPop(out ColliderHandle[]? spare) ? spare : new ColliderHandle[StartingCandidates];
-            _lentLists++;
-        }
-
-        NoteMoved(index);
-    }
-
-    // What OverlapColliderAll finds under the collider's contact filter, in the same order. The
-    // narrowphase runs over the grids and the collider's candidates only. A candidate that is stale,
-    // filtered out, or whose fat box has left reach drops out of the list.
-    internal int ContactsOf(ColliderHandle handle, Span<Contact2D> contacts)
-    {
-        if (_moved.Count > 0)
-        {
-            FindNewPairs();
-        }
-
-        int index = RequireShapeSlot(handle);
-        ref ColliderSlot slot = ref _slots[index];
-        CollisionFilter filter = slot.ContactFilter;
-        int written = FindGridContacts(slot.World, filter, CollisionTolerance.ContactSkin, handle, contacts, out int found);
-        Aabb2D reach = _tree.FatBoxOf(slot.ProxyId).Expanded(CollisionTolerance.ContactSkin);
-
-        int kept = 0;
-        for (int candidate = 0; candidate < slot.CandidateCount; candidate++)
-        {
-            ColliderHandle other = slot.Candidates![candidate];
-            if (!TryIndexOf(other, out int otherIndex))
-            {
-                continue;
-            }
-
-            ref ColliderSlot target = ref _slots[otherIndex];
-            if (!filter.Admits(target.Layer) || !reach.Overlaps(_tree.FatBoxOf(target.ProxyId)))
-            {
-                continue;
-            }
-
-            slot.Candidates[kept++] = other;
-            float separation = Narrowphase2D.Separation(slot.World, target.World, out Vector2 normal, out Vector2 point);
-            if (separation > CollisionTolerance.ContactSkin)
-            {
-                continue;
-            }
-
-            found++;
-            if (written < contacts.Length)
-            {
-                contacts[written++] = new Contact2D(CollisionTarget.ForCollider(other, target.Layer), point, normal, Narrowphase2D.DepthOf(separation));
-            }
-        }
-
-        slot.CandidateCount = kept;
-
-        return found;
     }
 
     // Orders two targets the way an overlap query writes them, which is the order a ray or sweep breaks
@@ -875,176 +831,6 @@ public sealed partial class CollisionWorld2D
         return left.CellY != right.CellY ? left.CellY.CompareTo(right.CellY) : left.CellX.CompareTo(right.CellX);
     }
 
-    private void NoteMoved(int index)
-    {
-        ref ColliderSlot slot = ref _slots[index];
-        if (!slot.Moved)
-        {
-            slot.Moved = true;
-            _moved.Add(index);
-        }
-    }
-
-    // Pairs each moved proxy with every collider near it, making each side a candidate of the other
-    // where the other's contact filter admits it. Tight bounds stay inside fat ones, and two shapes
-    // within the skin have fat boxes within the skin too. The query reaches twice that and finds a
-    // pair ContactsOf keeps whichever side moved, rounding included. It visits only the layers the
-    // moved collider detects, and the layers of colliders that detect its layer now. A crowd on one
-    // layer passes over itself unless that layer detects itself.
-    private void FindNewPairs()
-    {
-        foreach (int index in _moved)
-        {
-            ref ColliderSlot slot = ref _slots[index];
-            slot.Moved = false;
-
-            // A removed collider stays listed, and a grid added since may have taken its slot.
-            if (!slot.InUse || slot.Grid is not null)
-            {
-                continue;
-            }
-
-            ulong mask = slot.ContactFilter.Bits | _detectorsOf[slot.Layer.Index];
-            PairVisitor visitor = new(this, index);
-            _tree.Query(_tree.FatBoxOf(slot.ProxyId).Expanded(2f * CollisionTolerance.ContactSkin), mask, ref visitor);
-        }
-
-        _moved.Clear();
-
-        foreach (int index in _appended)
-        {
-            MergeAppended(ref _slots[index]);
-        }
-
-        _appended.Clear();
-    }
-
-    // Adds delta colliders on layer to the detectors of every layer filter admits. Every write of a
-    // shape slot's ContactFilter or Layer passes through here, removal included. Each count then
-    // matches the live slots, and a freed slot leaves nothing counted.
-    private void CountDetector(CollisionFilter filter, CollisionLayer layer, int delta)
-    {
-        int detector = layer.Index;
-        ulong detectorBit = CollisionFilter.Of(layer).Bits;
-        for (ulong detected = filter.Bits; detected != 0; detected &= detected - 1)
-        {
-            int index = BitOperations.TrailingZeroCount(detected);
-            int count = _detectorCounts[(index * MaxLayers) + detector] += delta;
-            _detectorsOf[index] = count > 0 ? _detectorsOf[index] | detectorBit : _detectorsOf[index] & ~detectorBit;
-        }
-    }
-
-    private void Pair(int first, int second)
-    {
-        PairProxiesVisited++;
-        if (_slots[first].ContactFilter.Admits(_slots[second].Layer))
-        {
-            AddCandidate(first, HandleAt(second));
-        }
-
-        if (_slots[second].ContactFilter.Admits(_slots[first].Layer))
-        {
-            AddCandidate(second, HandleAt(first));
-        }
-    }
-
-    // A handle to a slot the sorted list holds replaces that entry, which may be a reused slot's stale
-    // handle. Any other is appended after the sorted entries, and MergeAppended sorts it in once the
-    // pass ends. A crowd arriving in one step then costs one sort, not an insertion each.
-    private void AddCandidate(int index, ColliderHandle handle)
-    {
-        ref ColliderSlot slot = ref _slots[index];
-
-        // A collider whose filter admits a candidate reports contacts, and holds a list.
-        ColliderHandle[] candidates = slot.Candidates!;
-        int count = slot.CandidateCount;
-
-        // The first sorted entry past the handle's slot.
-        int position = 0;
-        int end = count;
-        while (position < end)
-        {
-            int middle = (position + end) >>> 1;
-            if (candidates[middle].Index > handle.Index)
-            {
-                end = middle;
-            }
-            else
-            {
-                position = middle + 1;
-            }
-        }
-
-        if (position > 0 && candidates[position - 1].Index == handle.Index)
-        {
-            candidates[position - 1] = handle;
-            return;
-        }
-
-        int appended = count + slot.AppendedCount;
-        if (appended == candidates.Length)
-        {
-            Array.Resize(ref candidates, appended * 2);
-            slot.Candidates = candidates;
-        }
-
-        if (slot.AppendedCount == 0)
-        {
-            _appended.Add(index);
-        }
-
-        candidates[appended] = handle;
-        slot.AppendedCount++;
-    }
-
-    // Sorts the appended run and merges it into the sorted entries, leaving one entry per slot in slot
-    // order. The run names no slot the sorted entries hold. It names a collider twice where both sides
-    // of a pair moved. Both handles are the same one, because no slot is reused inside a pass.
-    private void MergeAppended(ref ColliderSlot slot)
-    {
-        ColliderHandle[] list = slot.Candidates!;
-        int sorted = slot.CandidateCount;
-        Span<ColliderHandle> run = list.AsSpan(sorted, slot.AppendedCount);
-        slot.AppendedCount = 0;
-
-        run.Sort(BySlot);
-        int unique = 0;
-        foreach (ColliderHandle handle in run)
-        {
-            if (unique == 0 || run[unique - 1].Index != handle.Index)
-            {
-                run[unique++] = handle;
-            }
-        }
-
-        slot.CandidateCount = sorted + unique;
-        if (sorted == 0 || list[sorted - 1].Index < run[0].Index)
-        {
-            return;
-        }
-
-        // Merge from the back, where the run's copy frees the room the sorted entries move into. A run
-        // up to MergeOnStack long is copied to the stack, and only a longer one needs the world's scratch.
-        Span<ColliderHandle> scratch = unique <= MergeOnStack ? stackalloc ColliderHandle[unique] : LongRunScratch(unique);
-        run[..unique].CopyTo(scratch);
-        int left = sorted - 1;
-        int right = unique - 1;
-        for (int write = sorted + unique - 1; right >= 0; write--)
-        {
-            list[write] = left >= 0 && list[left].Index > scratch[right].Index ? list[left--] : scratch[right--];
-        }
-    }
-
-    private Span<ColliderHandle> LongRunScratch(int length)
-    {
-        if (_mergeScratch.Length < length)
-        {
-            _mergeScratch = new ColliderHandle[BitOperations.RoundUpToPowerOf2((uint)length)];
-        }
-
-        return _mergeScratch;
-    }
-
     /// <summary>
     /// Moves <paramref name="shape"/>, held in its own space and starting at <paramref name="origin"/>,
     /// as far along <paramref name="translation"/> world units as it can go.
@@ -1058,8 +844,22 @@ public sealed partial class CollisionWorld2D
     /// colliders in slot order.
     /// </remarks>
     /// <returns>How far the shape actually moved, whether anything stopped it, and how many surfaces it reached.</returns>
-    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world, or the filter belongs to another one.</exception>
+    /// <exception cref="ArgumentException">The shape is a default <see cref="Shape2D"/>, or <paramref name="ignore"/> names no live collider of this world.</exception>
+    /// <exception cref="InvalidOperationException">The world has no room left to intern a name of the mask.</exception>
     public MoveResult2D Move(
+        in Shape2D shape,
+        Vector2 origin,
+        Vector2 translation,
+        CollisionMask mask,
+        Span<Contact2D> contacts,
+        ColliderHandle ignore = default)
+    {
+        RequireCastQuery(shape, origin, translation, ignore);
+
+        return Slide(shape, origin, translation, Resolve(mask), contacts, ignore);
+    }
+
+    internal MoveResult2D Move(
         in Shape2D shape,
         Vector2 origin,
         Vector2 translation,
@@ -1067,7 +867,7 @@ public sealed partial class CollisionWorld2D
         Span<Contact2D> contacts,
         ColliderHandle ignore = default)
     {
-        RequireCastQuery(shape, origin, translation, filter, ignore);
+        RequireCastQuery(shape, origin, translation, ignore);
 
         return Slide(shape, origin, translation, filter, contacts, ignore);
     }
@@ -1105,12 +905,11 @@ public sealed partial class CollisionWorld2D
         return scaled / scaled.Length();
     }
 
-    // The checks each query shares between its filter and mask overloads. A mask overload passes
-    // CollisionFilter.None, which every world accepts, and resolves its mask only once these pass.
-    private Vector2 RequireRayQuery(Vector2 origin, Vector2 direction, float distance, CollisionFilter filter, ColliderHandle ignore)
+    // The checks each query's mask and filter forms share. A mask form resolves its mask only once they
+    // pass, and a refused query then interns nothing.
+    private Vector2 RequireRayQuery(Vector2 origin, Vector2 direction, float distance, ColliderHandle ignore)
     {
         Vector2 unit = RequireRay(origin, direction, distance);
-        RequireOwn(filter, nameof(filter));
         RequireIgnorable(ignore);
 
         return unit;
@@ -1118,36 +917,26 @@ public sealed partial class CollisionWorld2D
 
     // A cast or move runs from the origin to origin + translation. Every position between is finite
     // once both ends are.
-    private void RequireCastQuery(in Shape2D shape, Vector2 origin, Vector2 translation, CollisionFilter filter, ColliderHandle ignore)
+    private void RequireCastQuery(in Shape2D shape, Vector2 origin, Vector2 translation, ColliderHandle ignore)
     {
         Shape2D.RequireBuilt(shape, nameof(shape));
         Guard.Finite(origin, nameof(origin));
         Guard.Finite(translation, nameof(translation));
         Guard.Finite(origin + translation, nameof(translation));
-        RequireOwn(filter, nameof(filter));
         RequireIgnorable(ignore);
     }
 
-    private void RequireOverlapQuery(in Shape2D shape, Vector2 origin, CollisionFilter filter, ColliderHandle ignore)
+    private void RequireOverlapQuery(in Shape2D shape, Vector2 origin, ColliderHandle ignore)
     {
         Shape2D.RequireBuilt(shape, nameof(shape));
         Guard.Finite(origin, nameof(origin));
-        RequireOwn(filter, nameof(filter));
         RequireIgnorable(ignore);
     }
 
-    private void RequirePointQuery(Vector2 point, CollisionFilter filter, ColliderHandle ignore)
+    private void RequirePointQuery(Vector2 point, ColliderHandle ignore)
     {
         Guard.Finite(point, nameof(point));
-        RequireOwn(filter, nameof(filter));
         RequireIgnorable(ignore);
-    }
-
-    private int RequireColliderQuery(ColliderHandle handle, CollisionFilter filter)
-    {
-        RequireOwn(filter, nameof(filter));
-
-        return RequireShapeSlot(handle);
     }
 
     // Every cell names a lookup entry. A cell outside every block holds value 0 with variant 0, which an empty
@@ -1213,15 +1002,6 @@ public sealed partial class CollisionWorld2D
         }
     }
 
-    // None and Everything index no table and pass everywhere.
-    private void RequireOwn(CollisionFilter filter, string parameterName)
-    {
-        if (filter.World != 0 && filter.World != _id)
-        {
-            throw new ArgumentException("The filter was built from another collision world's layers.", parameterName);
-        }
-    }
-
     private int AllocateSlot()
     {
         int index;
@@ -1237,7 +1017,6 @@ public sealed partial class CollisionWorld2D
                 Array.Resize(ref _slots, _slots.Length * 2);
                 _freeSlots.EnsureCapacity(_slots.Length);
                 _near.EnsureCapacity(_slots.Length);
-                _sortKeys = new int[_slots.Length];
             }
 
             index = _slotsUsed++;
@@ -1304,20 +1083,6 @@ public sealed partial class CollisionWorld2D
         internal int CandidateCount;
         internal int AppendedCount;
         internal bool Moved;
-    }
-
-    private readonly struct PairVisitor(CollisionWorld2D world, int index) : ITreeVisitor2D
-    {
-        public bool Visit(int proxyId)
-        {
-            int other = world._tree.UserDataOf(proxyId);
-            if (other != index)
-            {
-                world.Pair(index, other);
-            }
-
-            return true;
-        }
     }
 
     private struct CastAccumulator

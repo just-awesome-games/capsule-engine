@@ -64,19 +64,19 @@ internal sealed class SceneHost : ISimulation, IDisposable
     internal Action<AssetCollection>? PrefetchAssets { get; set; }
 
     // Runs once a step's transition is taken, before the boundary exchanges or releases the scene's
-    // assets. What the outgoing scene raised is delivered here, against the assets it declared. Null
-    // for a run without a device.
+    // assets. What the outgoing scene raised is delivered here, against the assets it declared. The
+    // overlay runs it too after a jump whose scene failed to start. Null for a run without a device.
     internal Action? BoundaryReached { get; set; }
 
     // Runs once a transition's incoming scene has started and the outgoing one is gone, before the incoming
     // scene steps or draws. Null for a run whose host neither draws nor paces frames.
     internal Action? SceneEntered { get; set; }
 
-    // Whether the last step's transition failed to bring its incoming scene up, because resolving,
-    // preparing or starting it threw. The run stays on the scene it was on and steps as before. The
-    // exception still propagated, and this reports where it came from. A step's own failure, after
-    // which the simulation does not continue, is not reported here.
-    internal bool TransitionFailed { get; private set; }
+    // What the last step's transition threw as it brought its incoming scene up, by resolving, preparing or
+    // starting it, or null. The run stays on the scene it was on and steps as before. The exception still
+    // propagates, and a caller that meets it knows by this where it came from. A step's own failure, after
+    // which the simulation does not continue, is not held here.
+    internal Exception? TransitionFailure { get; private set; }
 
     // The current scene's key, as --scene takes it, which the overlay, a recording's file name and a trace show.
     internal string SceneKey { get; private set; }
@@ -202,7 +202,7 @@ internal sealed class SceneHost : ISimulation, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        TransitionFailed = false;
+        TransitionFailure = null;
 
         return !ExitRequested;
     }
@@ -216,6 +216,9 @@ internal sealed class SceneHost : ISimulation, IDisposable
         }
 
         BoundaryReached?.Invoke();
+
+        // A prefetch asked for in this step was the leaving scene's, and goes with it.
+        Run.TryTakePrefetch(out _);
 
         switch (transition.Kind)
         {
@@ -494,12 +497,13 @@ internal sealed class SceneHost : ISimulation, IDisposable
         {
             incoming = Bring(in target);
         }
-        catch
+        catch (Exception failure)
         {
-            TransitionFailed = true;
+            TransitionFailure = failure;
             throw;
         }
 
+        Run.StoppingReplaced = true;
         try
         {
             _current.Dispose();
@@ -511,6 +515,10 @@ internal sealed class SceneHost : ISimulation, IDisposable
                 incoming.Dispose,
                 $"Stopping {_current.Scene.GetType().Name} and then releasing {incoming.Scene.GetType().Name} both failed.");
             throw;
+        }
+        finally
+        {
+            Run.StoppingReplaced = false;
         }
 
         _current = incoming;

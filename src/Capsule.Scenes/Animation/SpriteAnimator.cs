@@ -59,10 +59,6 @@ public sealed class SpriteAnimator : Component
     // What the animator's most recent step reported, which Reached reads, and what was reported since.
     private AnimationReports _reports = new();
 
-    // The tick of the animator's last step, which made its readable reports. A wait reads a report only on the step
-    // that made it.
-    private long _steppedTick = -1;
-
     // Whether a Finish owes the next step its handover or Finished.
     private bool _finishOwed;
 
@@ -313,6 +309,8 @@ public sealed class SpriteAnimator : Component
         IsDriven = false;
         if (_playback.IsFinished)
         {
+            FollowSteps();
+
             return;
         }
 
@@ -560,7 +558,6 @@ public sealed class SpriteAnimator : Component
     protected internal override void OnRemovedFromScene()
     {
         Paused = false;
-        _steppedTick = -1;
         _finishOwed = false;
         _drivenTick = 0;
         _reports.Clear();
@@ -599,8 +596,7 @@ public sealed class SpriteAnimator : Component
     private void StepClip(in StepContext context)
     {
         // A paused, driven or clipless step still rolls the reports over.
-        _reports.Roll();
-        _steppedTick = context.Tick;
+        _reports.Roll(context.Tick);
 
         if (Clip is not { } clip || IsDriven)
         {
@@ -689,7 +685,7 @@ public sealed class SpriteAnimator : Component
         }
     }
 
-    private bool ReachedThisTick(string name) => _steppedTick == _waits.Tick && _reports.Readable(name);
+    private bool ReachedThisTick(string name) => _reports.MadeOn(_waits.Tick, name);
 
     /// <inheritdoc/>
     protected internal override void OnDebugPanel(DebugPanel panel)

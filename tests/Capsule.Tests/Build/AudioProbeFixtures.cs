@@ -61,6 +61,12 @@ internal static class AudioProbeFixtures
             case "64-bit-float":
                 return Wav(1, 64, 22050, 8, formatTag: 3);
 
+            case "float-not-finite":
+                byte[] samples = new byte[8 * sizeof(float)];
+                BinaryPrimitives.WriteSingleLittleEndian(samples.AsSpan(3 * sizeof(float)), float.NaN);
+
+                return WavFixtures.Wav(22050, 32, 1, samples, formatTag: 3);
+
             case "wav-six-channels":
                 return Wav(6, 16, 22050, 8);
 

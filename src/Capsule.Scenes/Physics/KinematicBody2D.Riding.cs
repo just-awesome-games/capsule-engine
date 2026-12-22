@@ -79,8 +79,15 @@ public sealed partial class KinematicBody2D
         RecordCarry(motion);
         CollisionWorld2D world = _collider.World!;
         Entity entity = Entity!;
-        Travel(world, entity, motion, Filter, false, out _);
-        Refind(world, entity);
+        int unregisters = _collider.Unregisters;
+        MoveResult2D result = Travel(world, entity, motion, Filter, false, out _);
+        Displace(entity, result.Translation);
+
+        // A crush this carry raised may have taken the body's collider out of the world, which ended its ride.
+        if (_collider.Unregisters == unregisters)
+        {
+            Refind(world, entity);
+        }
     }
 
     // Adds a carry to the step's sum. A new step keeps the last sum as the prior one when the two steps are

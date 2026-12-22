@@ -11,12 +11,13 @@ public sealed class Prober : Entity
 
     private const float RoomHeight = 48f * World.TileSize;
 
+    private static readonly CollisionMask Mask = new(CollisionLayers.Solid, CollisionLayers.Platform, CollisionLayers.Actor);
+
     private static readonly Shape2D Body = Shape2D.Box(Vector2.Zero, new Vector2(12f, 24f));
 
     private readonly KinematicBody2D _mover;
     private readonly RayHit2D[] _hits = new RayHit2D[16];
     private readonly Contact2D[] _contacts = new Contact2D[32];
-    private CollisionFilter _filter;
     private float _direction = 1f;
 
     public long Found { get; private set; }
@@ -34,9 +35,6 @@ public sealed class Prober : Entity
         Add(_mover);
     }
 
-    protected override void OnStart() =>
-        _filter = Scene!.Collision.CreateFilter(CollisionLayers.Solid, CollisionLayers.Platform, CollisionLayers.Actor);
-
     protected override void OnStep(in StepContext context)
     {
         CollisionWorld2D world = Scene!.Collision;
@@ -47,25 +45,25 @@ public sealed class Prober : Entity
         {
             Vector2 origin = new(((index * 61) + step) % RoomWidth, 34f * World.TileSize);
 
-            if (world.Raycast(origin, Vector2.UnitY, 256f, _filter, out RayHit2D hit))
+            if (world.Raycast(origin, Vector2.UnitY, 256f, Mask, out RayHit2D hit))
             {
                 found += hit.Target.CellY;
             }
 
-            found += world.RaycastAll(origin, Vector2.UnitX, 128f, _filter, _hits);
+            found += world.RaycastAll(origin, Vector2.UnitX, 128f, Mask, _hits);
         }
 
         for (int index = 0; index < 64; index++)
         {
             Vector2 corner = new(((index * 37) + step) % RoomWidth, 37f * World.TileSize);
-            found += world.OverlapBoxAll(Aabb2D.FromCorner(corner, new Vector2(24f, 24f)), _filter, _contacts);
+            found += world.OverlapBoxAll(Aabb2D.FromCorner(corner, new Vector2(24f, 24f)), Mask, _contacts);
         }
 
         for (int index = 0; index < 4; index++)
         {
             float offset = ((index * 13) + step) % World.TileSize;
 
-            if (world.ShapeCast(Body, new Vector2(offset, offset), new Vector2(RoomWidth, RoomHeight), _filter, out ShapeCastHit2D hit))
+            if (world.ShapeCast(Body, new Vector2(offset, offset), new Vector2(RoomWidth, RoomHeight), Mask, out ShapeCastHit2D hit))
             {
                 found += hit.Target.CellX;
             }

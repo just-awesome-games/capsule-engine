@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Capsule.Animation;
 using Capsule.Assets;
+using Capsule.Build.Configuration;
 using Capsule.Build.Schemas;
 
 namespace Capsule.Build.Animations;
@@ -18,15 +19,12 @@ internal sealed class AnimJson
     internal const string Members = "member";
 
     /// <summary>Every member a library and its parts may hold, as a refusal lists them.</summary>
-    internal const string Shape = "A library holds \"formatVersion\" and \"clips\", and may hold \"sheet\", \"self\", \"parts\", \"channels\", \"events\" and \"source\". "
+    internal const string Shape = "A library holds \"clips\", and may hold \"sheet\", \"self\", \"parts\", \"channels\", \"events\" and \"source\". "
         + "\"self\" may hold \"sheet\", \"ease\", \"tint\", \"visible\", \"zIndex\", \"sprite\", \"flipX\" and \"flipY\", and a part \"name\" and those, and \"position\", \"rotation\" and \"scale\". "
         + "A channel holds \"name\" and may hold \"value\" and \"ease\", and an event holds \"name\". "
         + "A clip holds \"name\" and \"duration\", and may hold \"loop\", \"self\", \"parts\", \"channels\" and \"events\". In a clip, each property of \"self\" or a part, and a channel's \"value\", is a list of keys, and an event holds \"at\" and \"name\". "
         + "A key holds \"at\" and \"value\", a sprite key \"at\" and \"frame\" or \"clip\", and a key of a position, rotation, scale, tint or channel may hold \"ease\": \"linear\", \"step\" or a curve such as \"inOutSine\". "
         + "\"source\" holds \"tool\", \"path\" and \"hash\".";
-
-    /// <summary>The document format version this build reads.</summary>
-    internal const int SupportedFormat = 1;
 
     /// <summary>The fewest items a list the format requires to be non-empty holds.</summary>
     internal const int NonEmpty = 1;
@@ -44,11 +42,6 @@ internal sealed class AnimJson
     [JsonPropertyName(SchemaKeyConverter.Key)]
     [JsonConverter(typeof(SchemaKeyConverter))]
     public string? Schema { get; set; }
-
-    [Description("The document format's version, which must be one this build supports.")]
-    [Required]
-    [AllowedValues(SupportedFormat)]
-    public int? FormatVersion { get; set; }
 
     [Description("The path under Assets/ of the sheet whose frames and clips sprite keys name, extension included, as \"Sprites/door.sheet.json\". \"self\" or a part may name its own.")]
     public string? Sheet { get; set; }
@@ -71,7 +64,7 @@ internal sealed class AnimJson
     public List<ClipJson>? Clips { get; set; }
 
     [Description("What a derived library came from. Nothing reads it.")]
-    public AnimSourceJson? Source { get; set; }
+    public SourceJson? Source { get; set; }
 }
 
 [Description("A target the library keys, with the pose it rests in.")]
@@ -103,7 +96,7 @@ internal class SelfJson
 }
 
 [Description("A part: an entity beneath the animator's own, bound by the name its code gives it.")]
-internal sealed class PartJson : SelfJson
+internal sealed class PartJson : SelfJson, INamed
 {
     [Description("The name the part's code gives its entity, which is unique beneath the animator's.")]
     [Required]
@@ -131,7 +124,7 @@ internal sealed class SpriteJson
 }
 
 [Description("A named number the clips key.")]
-internal sealed class ChannelJson
+internal sealed class ChannelJson : INamed
 {
     [Description("The channel's name, which game code binds by.")]
     [Required]
@@ -147,7 +140,7 @@ internal sealed class ChannelJson
 }
 
 [Description("An event the clips raise.")]
-internal sealed class EventJson
+internal sealed class EventJson : INamed
 {
     [Description("The event's name, which game code reads it by.")]
     [Required]
@@ -156,7 +149,7 @@ internal sealed class EventJson
 }
 
 [Description("One animation: keys at ticks on the library's targets and channels, and events at ticks.")]
-internal sealed class ClipJson
+internal sealed class ClipJson : INamed
 {
     [Description("The clip's name, which game code plays it by.")]
     [Required]
@@ -286,19 +279,6 @@ internal sealed class SpriteKeyJson : KeyBaseJson
 
     [Description("The clip played from its first frame at the key, by its name in the sheet.")]
     public string? Clip { get; set; }
-}
-
-[Description("What a derived library came from.")]
-internal sealed class AnimSourceJson
-{
-    [Description("The tool that derived the library.")]
-    public string? Tool { get; set; }
-
-    [Description("The source's path.")]
-    public string? Path { get; set; }
-
-    [Description("The source's hash.")]
-    public string? Hash { get; set; }
 }
 
 /// <summary>How a key moves toward the next: held, which is <c>"step"</c>, or along an <see cref="Capsule.Animation.Ease"/> spelled in camel case.</summary>

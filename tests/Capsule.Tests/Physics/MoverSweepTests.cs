@@ -131,4 +131,28 @@ public sealed class MoverSweepTests
         Assert.False(result.Blocked);
         Assert.Equal(new Vector2(10f, 0f), result.Translation);
     }
+
+    // The box's lower-left corner is the block's upper-right one. The move runs up and left over the block,
+    // which it touches at that point alone.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Move_TouchingOnlyACorner_PassesIt(bool tile)
+    {
+        CollisionWorld2D world = new();
+        if (tile)
+        {
+            CollisionFixtures.Paint(world, "...", ".#.", "...");
+        }
+        else
+        {
+            world.Add(Shape2D.Box(CollisionFixtures.Box(16f, 16f, 16f, 16f)), Vector2.Zero, world.Layer(CollisionFixtures.Solid));
+        }
+
+        Vector2 move = new(-10f, -6f);
+        MoveResult2D result = world.Move(Shape2D.Box(CollisionFixtures.Box(32f, 8f, 8f, 8f)), Vector2.Zero, move, CollisionFilter.Everything, default);
+
+        Assert.False(result.Blocked);
+        Assert.Equal(move, result.Translation);
+    }
 }

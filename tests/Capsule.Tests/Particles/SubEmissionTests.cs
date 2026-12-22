@@ -137,6 +137,55 @@ public sealed class SubEmissionTests
         ParticleEmitterTests.AssertClose(new Vector2(24f, 32f), Assert.Single(Drawn(host)).Position, 1e-3f);
     }
 
+    // Both emitters' particles die as they spawn, and each death bursts into the other.
+    [Fact]
+    public void TwoEmittersBurstingIntoEachOtherAtSpawn_End()
+    {
+        Scene scene = SceneFixtures.Terrain("....", "....", "####");
+        ParticleEmitter first = Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(new CollisionMask("solid")));
+        ParticleEmitter second = Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(new CollisionMask("solid")));
+        first.EmitOnDeath = new SubEmission(second, count: 1);
+        second.EmitOnDeath = new SubEmission(first, count: 1);
+        scene.Add(Holding(first, new Vector2(24f, 8f)));
+        scene.Add(Holding(second, new Vector2(24f, 8f)));
+        using SimulationHost host = new(scene);
+        host.Step();
+
+        first.Emit(1);
+
+        Assert.Equal(0, first.Alive);
+        Assert.Equal(0, second.Alive);
+    }
+
+    // A world with no layer left refuses the mask the burst's particles collide with.
+    [Fact]
+    public void ABurstThatThrows_LeavesTheNextOneToLand()
+    {
+        Scene scene = SceneFixtures.Terrain("....", "....", "####");
+        ParticleEmitter burst = Emitter(Vector2.Zero, default);
+        ParticleEmitter source = Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(new CollisionMask("solid")));
+        source.EmitOnDeath = new SubEmission(burst, count: 1);
+        scene.Add(Holding(burst, new Vector2(24f, 8f)));
+        scene.Add(Holding(source, new Vector2(24f, 8f)));
+        using SimulationHost host = new(scene);
+        host.Step();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            for (int layer = 0; layer < CollisionWorld2D.MaxLayers; layer++)
+            {
+                scene.Physics.World.Layer($"layer {layer}");
+            }
+        });
+        burst.Collision = ParticleCollision.Kill(new CollisionMask("one too many"));
+        Assert.Throws<InvalidOperationException>(() => source.Emit(1));
+
+        burst.Collision = default;
+        int before = burst.Alive;
+        source.Emit(1);
+
+        Assert.Equal(before + 1, burst.Alive);
+    }
+
     // An axis scaled to zero places every point at zero on it, and the burst centres on the entity's line there.
     [Fact]
     public void ABurstIntoAnEmitterScaledFlat_CentresOnItsEntityAcrossTheFlatAxis()

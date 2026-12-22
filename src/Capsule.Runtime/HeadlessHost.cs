@@ -26,7 +26,7 @@ internal sealed class HeadlessHost(
     RunCapture? capture = null)
 {
     private readonly FixedStepScheduler _scheduler =
-        new(builder.StepSeconds, builder.MaxStepsPerFrame, scenes.Run.InputState, driver, scenes, builder.Timestamp, replay: replay);
+        new(scenes.Run.StepSeconds, builder.MaxStepsPerFrame, scenes.Run.InputState, driver, scenes, builder.Timestamp, replay: replay);
 
     internal long SimulationTick => _scheduler.Tick;
 
@@ -50,7 +50,7 @@ internal sealed class HeadlessHost(
         {
             // One step's worth of time per call. The accumulator drains a single step and
             // neither the step bound nor the step budget can bind.
-            while (!_scheduler.Advance(builder.StepSeconds, DeviceSnapshot.Empty, scenes) && !Halted)
+            while (!_scheduler.Advance(scenes.Run.StepSeconds, DeviceSnapshot.Empty, scenes) && !Halted)
             {
                 EndFrame();
             }
@@ -105,7 +105,7 @@ internal sealed class HeadlessHost(
     {
         Func<long> timestamp = builder.Timestamp;
         FrameClock clock = diagnostics.Clock;
-        long period = builder.Uncapped ? 0 : (long)(builder.StepSeconds * Stopwatch.Frequency);
+        long period = builder.Uncapped ? 0 : (long)(scenes.Run.StepSeconds * Stopwatch.Frequency);
         long previous = timestamp();
         scenes.SceneEntered = _scheduler.SceneStarted;
         while (true)
@@ -116,7 +116,7 @@ internal sealed class HeadlessHost(
             bool exiting;
             if (builder.Uncapped)
             {
-                exiting = _scheduler.Advance(builder.StepSeconds, DeviceSnapshot.Empty, scenes);
+                exiting = _scheduler.Advance(scenes.Run.StepSeconds, DeviceSnapshot.Empty, scenes);
             }
             else
             {

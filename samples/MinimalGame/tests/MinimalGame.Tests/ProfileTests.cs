@@ -19,6 +19,6 @@ public sealed class ProfileTests
         host.Step(60);
         host.End();
 
-        Assert.Equal(10 + (60 * host.StepSeconds), run.Saves.Read(GameSaves.Profile).PlayedSeconds);
+        Assert.Equal(10 + (60 * run.StepSeconds), run.Saves.Read(GameSaves.Profile).PlayedSeconds);
     }
 }

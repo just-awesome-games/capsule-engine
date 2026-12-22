@@ -10,7 +10,7 @@ public sealed class RumbleAllocationTests
     public void AStepThatDrivesEveryCallAndReadsTheLevel_AllocatesNothing()
     {
         Rumble rumble = new();
-        InputState input = new(new ActionBindings());
+        InputState input = new(new InputConfiguration());
         RumblePulse hit = new(0.8f, 0.5f, 0.25f) { LeftTrigger = 0.6f };
 
         Assert.Equal(0, StepMeasurement.Bytes(tick => Step(rumble, input, hit, tick), warmup: 100, measured: 1000));

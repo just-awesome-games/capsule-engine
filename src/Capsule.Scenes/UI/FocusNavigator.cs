@@ -636,10 +636,17 @@ public sealed partial class FocusNavigator : Component
     // rows slide under it.
     private void Move(Focusable? landing, bool fromPointer = false)
     {
+        bool departed = _focusDeparted;
         _focusDeparted = false;
 
         if (ReferenceEquals(landing, Focused))
         {
+            // An item that came back disabled took no focus as it joined, and takes it here once enabled again.
+            if (departed && landing is { Holder: null })
+            {
+                landing.HoldQuietly(this);
+            }
+
             return;
         }
 

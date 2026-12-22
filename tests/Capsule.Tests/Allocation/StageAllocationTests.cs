@@ -143,27 +143,25 @@ public sealed class StageAllocationTests(ITestOutputHelper output)
     {
         (StepSample[] samples, int entities) = Sample(document, churn);
 
-        // A window that allocates can still be charged the counter's rise with nothing allocated, and a budget has
-        // nothing to spare. A real allocation shows in both of two runs, and the lower one counts.
+        long allocated = samples.Sum(static sample => sample.StepBytes);
+        long built = samples.Sum(static sample => sample.ViewBytes);
+
+        // A window that allocates can still be charged the counter's rise with nothing allocated, to a step or to the
+        // frame after it, and a budget has nothing to spare. A real allocation shows in both of two runs, and the lower
+        // one counts.
         if (budget > 0)
         {
             (StepSample[] again, _) = Sample(document, churn);
-            if (again.Sum(static sample => sample.StepBytes) < samples.Sum(static sample => sample.StepBytes))
-            {
-                samples = again;
-            }
+            allocated = Math.Min(allocated, again.Sum(static sample => sample.StepBytes));
+            built = Math.Min(built, again.Sum(static sample => sample.ViewBytes));
         }
 
-        long allocated = 0;
         long peakAllocated = 0;
-        long built = 0;
         long total = 0;
         long visible = 0;
         foreach (StepSample sample in samples)
         {
-            allocated += sample.StepBytes;
             peakAllocated = Math.Max(peakAllocated, sample.StepBytes);
-            built += sample.ViewBytes;
             total += sample.Render.Submitted;
             visible += sample.Render.Visible;
         }

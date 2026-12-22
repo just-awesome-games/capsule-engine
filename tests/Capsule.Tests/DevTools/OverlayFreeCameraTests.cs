@@ -83,7 +83,7 @@ public sealed class OverlayFreeCameraTests
 
                 return scenes[^1];
             },
-            new Run()));
+            new Run(stepHertz: 10)));
         rig.Scheduler.Output = Output;
         rig.Open();
         rig.PlaceWorld();

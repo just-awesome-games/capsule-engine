@@ -72,6 +72,10 @@ internal sealed class MixVoice
 
     // Out of VoiceMixer.FadeFrames. Full while sounding, 0 while held, and between the two in a fade.
     private int _envelope;
+
+    // How much of the source, as _cursor counts it, pauses have played past where the game held the voice while
+    // they faded out. A resume waits it out in silence, and the voice is back where the game says it is.
+    private long _ahead;
     private State _state;
 
     // Whether the window holds the voice's first frames, which happens on its first block.
@@ -106,9 +110,7 @@ internal sealed class MixVoice
 
     internal bool Live { get; private set; }
 
-    internal int Slot { get; private set; }
-
-    internal int Generation { get; private set; }
+    internal Voice Voice { get; private set; }
 
     internal int Bus { get; private set; }
 
@@ -141,19 +143,23 @@ internal sealed class MixVoice
     private bool FadingOut => _state is State.FadingToHold or State.FadingToEnd;
 
     // A voice played while the host is suspended starts held.
-    internal void Start(in MixCommand play, bool held)
+    internal void Start(in MixCommand posted, bool held)
     {
+        AudioCommand play = posted.Command;
         Live = true;
         GamePaused = false;
-        Slot = play.Slot;
-        Generation = play.Generation;
+        Voice = play.Voice;
         Bus = play.Bus;
         Loops = play.Loop;
         _primed = false;
         _pastEnd = 0;
         _cursor = 0;
+        _ahead = 0;
 
-        if (play.Stream is { } stream)
+        // An authored attack stays sharp. Only a start mid-clip, which cuts into a waveform, fades in.
+        bool fadesIn = play.StartSeconds > 0.0;
+
+        if (posted.Stream is { } stream)
         {
             // Its channels and rate arrive with its first samples, which may already be here.
             _stream = stream;
@@ -163,7 +169,7 @@ internal sealed class MixVoice
         }
         else
         {
-            PcmAudio samples = play.Samples!;
+            PcmAudio samples = posted.Samples!;
             _pcm16 = samples.Pcm16;
             _float = samples.Float;
             _channels = samples.Channels;
@@ -171,12 +177,15 @@ internal sealed class MixVoice
             _rate = samples.SampleRate;
             _frames = samples.Frames;
 
-            long start = play.StartFrame;
+            long start = (long)Math.Round(play.StartSeconds * _rate);
+            fadesIn = start > 0;
             _loopEnd = NoLoop;
             if (play.Loop)
             {
-                _loopEnd = Math.Clamp(play.LoopEnd, 1, Math.Max(1, _frames));
-                _loopStart = Math.Clamp(play.LoopStart, 0, _loopEnd - 1);
+                AudioLoopRegion region = play.Clip.LoopRegion;
+                (long from, long to) = region.HasRegion ? region.FramesAt(_rate) : (0, _frames);
+                _loopEnd = Math.Clamp(to, 1, Math.Max(1, _frames));
+                _loopStart = Math.Clamp(from, 0, _loopEnd - 1);
                 if (start >= _loopEnd)
                 {
                     start = _loopStart + ((start - _loopEnd) % (_loopEnd - _loopStart));
@@ -193,13 +202,12 @@ internal sealed class MixVoice
         TargetGains(out _left, out _right);
 
         // A change the same block brings then ramps from the play's own gain and pan.
-        if (play.Stream is { Armed: true, WrittenSamples: > 0 } armed)
+        if (posted.Stream is { Armed: true, WrittenSamples: > 0 } armed)
         {
             TakeFormat(armed);
         }
 
-        // An authored attack stays sharp. Only a start mid-clip, which cuts into a waveform, fades in.
-        _state = held ? State.Held : play.StartFrame > 0 ? State.FadingIn : State.Sounding;
+        _state = held ? State.Held : fadesIn ? State.FadingIn : State.Sounding;
         _envelope = _state == State.Sounding ? VoiceMixer.FadeFrames : 0;
     }
 
@@ -281,6 +289,18 @@ internal sealed class MixVoice
             return false;
         }
 
+        if (_ahead > 0 && _envelope == 0)
+        {
+            int waited = (int)Math.Min((_ahead + _step - 1) / _step, frames);
+            _ahead = Math.Max(0, _ahead - (waited * _step));
+            frames -= waited;
+            bus = bus[(waited * VoiceMixer.Channels)..];
+            if (frames == 0)
+            {
+                return false;
+            }
+        }
+
         if (_stream is { } stream)
         {
             // The end is read before the count. A seen end then covers every sample.
@@ -288,7 +308,12 @@ internal sealed class MixVoice
             _streamWritten = stream.WrittenSamples;
         }
 
+        int fading = _state == State.FadingToHold ? _envelope : 0;
         bool ended = Mix(bus, frames, silent);
+        if (fading > 0)
+        {
+            _ahead += (fading - _envelope) * _step;
+        }
 
         if (_stream is { } read)
         {
@@ -390,16 +415,21 @@ internal sealed class MixVoice
     }
 
     // A silent block: the cursor moves as far as the frames would have moved it, in one shift, and a
-    // fade runs on unheard.
+    // fade runs on unheard. A fade out plays no frame past its last.
     private bool AdvanceSilently(int frames)
     {
+        if (FadingOut)
+        {
+            frames = Math.Min(frames, _envelope);
+        }
+
         long cursor = _cursor + (_step * frames);
         Shift(cursor >> 32);
         _cursor = cursor & FractionMask;
 
         if (FadingOut)
         {
-            _envelope = Math.Max(0, _envelope - frames);
+            _envelope -= frames;
             if (_envelope == 0)
             {
                 return _pastEnd >= Window || FinishFadeOut();

@@ -201,6 +201,12 @@ internal static partial class PropertySchema
     {
         string unsupported = $"has type '{display}', which a scene document cannot carry. {PropertyForms.Supported}";
         string qualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        if (!Named(type, compilation))
+        {
+            return new Classification(PropertyKind.Converted, null, default,
+                $"has type '{display}', which generated code cannot name. Declare the type internal or public, and not file-local");
+        }
+
         if (PropertyForms.BuiltIn(qualified) is not null)
         {
             return new Classification(PropertyKind.BuiltIn, null, default, null);
@@ -256,10 +262,10 @@ internal static partial class PropertySchema
         // A class that declares authorable members, or whose subclasses do, is written as a JSON object of them.
         if (named.TypeKind == TypeKind.Class && Authors(named, compilation))
         {
-            return !named.IsGenericType && Named(named, compilation)
+            return !named.IsGenericType
                 ? new Classification(PropertyKind.Object, null, default, null)
                 : new Classification(PropertyKind.Object, null, default,
-                    $"has type '{display}', which generated code cannot name. Make the class non-generic and visible to this assembly");
+                    $"has type '{display}', which generated code cannot name. Make the class non-generic");
         }
 
         // Every placement naming a definition shares one instance. Only a readonly struct or a record class

@@ -255,6 +255,13 @@ public partial class Entity
         set => Mark(StepMarks.RemovalQueued, value);
     }
 
+    // Whether the join hooks of the entity's latest join are running.
+    internal bool Joining
+    {
+        get => Marked(StepMarks.Joining);
+        set => Mark(StepMarks.Joining, value);
+    }
+
     // The marks a step list keeps on the entity.
     internal bool Marked(StepMarks mark) => (_stepMarks & mark) != 0;
 
@@ -370,8 +377,8 @@ public partial class Entity
     /// subtree refuses. A root carrying its own scroll factor or offset takes no parent.
     /// For an entity in or joining a scene, the parent is outside that scene or being removed, or the entity cannot
     /// keep its world transform under it. The write is also refused during a draw, once this entity is being
-    /// removed, while an ancestor waits to join a scene, and under a parent a scene holds while this entity is
-    /// idle in its pool. A tree that would draw in the world holding a <see cref="ClipRect"/> or a
+    /// removed, while an ancestor waits to join a scene, under a parent whose removal is landing, and under a parent a
+    /// scene holds while this entity is idle in its pool. A tree that would draw in the world holding a <see cref="ClipRect"/> or a
     /// <see cref="ScrollContainer"/>, and a <see cref="ScreenEntity"/> whose anchor spans under a plain parent, are
     /// refused.
     /// </exception>
@@ -411,7 +418,14 @@ public partial class Entity
             {
                 RequireParentable(value);
                 value.SceneOrNull?.Drawing.ThrowIfDrawing("parented an entity");
-                value.SceneOrNull?.RequireEnqueueable(this);
+                if (value.SceneOrNull is { } joining)
+                {
+                    joining.RequireEnqueueable(this);
+                    if (joining.IsDetaching(value))
+                    {
+                        throw TakenAlong(value);
+                    }
+                }
             }
             else
             {
@@ -554,7 +568,7 @@ public partial class Entity
         }
     }
 
-    /// <summary>The run of <see cref="Scene"/>, available from <see cref="OnStart"/> on.</summary>
+    /// <summary>The run of <see cref="Scene"/>, available from <see cref="OnAddedToScene"/> on.</summary>
     /// <exception cref="InvalidOperationException">
     /// This entity is in no scene and is not running its removal hooks, or the scene has not started.
     /// </exception>
@@ -567,13 +581,6 @@ public partial class Entity
 
     // This entity's index in its parent's child list, current once the parent's Children has been read.
     internal int ChildSlot => _childSlot;
-
-    // Whether the scene holding this entity keeps an entry for it among the entities waiting to start.
-    internal bool WaitsToStart
-    {
-        get => (_traits & Traits.WaitsToStart) != 0;
-        set => _traits = value ? _traits | Traits.WaitsToStart : _traits & ~Traits.WaitsToStart;
-    }
 
     // The top of this entity's chain, itself for a root.
     internal Entity Root => _root;
@@ -728,7 +735,7 @@ public partial class Entity
     /// </summary>
     /// <remarks>
     /// Components start after. An entity removed during this call never steps, and its components
-    /// do not start.
+    /// do not start. A component that removes it as it starts leaves the ones after it unstarted.
     /// <para>
     /// An entity in the scene when it starts runs this before the scene's first frame is built. One
     /// added later runs it before the first frame that draws it: at once outside a step, or as the step
@@ -757,7 +764,8 @@ public partial class Entity
     /// </summary>
     /// <remarks>
     /// An entity that never joined runs none. That covers one removed before its scene started and one
-    /// held by a scene released without starting. The entity has left when it runs: <see cref="SceneOrNull"/> is
+    /// held by a scene released without starting. One that a component removed as it joined runs this without
+    /// <see cref="OnAddedToScene"/>. The entity has left when it runs: <see cref="SceneOrNull"/> is
     /// null, and <see cref="Scene"/> and <see cref="Run"/> reach the scene it is leaving.
     /// </remarks>
     protected internal virtual void OnRemovedFromScene()
@@ -881,15 +889,15 @@ public partial class Entity
             OnStart();
         }
 
-        // Stop if OnStart removed the entity, because a component's start expects a scene to search.
-        if (SceneOrNull?.Contains(this) != true)
-        {
-            return;
-        }
-
         // A component tracks its own started flag. One attached during OnStart is not started twice.
         foreach (Component component in LiveComponents)
         {
+            // Stop once a start removed the entity, because a component's start expects a scene to search.
+            if (SceneOrNull?.Contains(this) != true)
+            {
+                return;
+            }
+
             component.RunStart();
         }
     }
@@ -898,6 +906,12 @@ public partial class Entity
     {
         foreach (Component component in LiveComponents)
         {
+            // Stop once a component ended the join, because the rest have no scene to enter or have entered it.
+            if (!Joining)
+            {
+                return;
+            }
+
             component.EnterScene();
         }
     }
@@ -1116,6 +1130,7 @@ public partial class Entity
         OffScreen = 2048,
         HeldOffScreen = 4096,
         Scrolled = 8192,
+        Joining = 16384,
     }
 
     [Flags]
@@ -1129,6 +1144,5 @@ public partial class Entity
         Joined = 16,
         ClipFresh = 32,
         WorldOrder = 64,
-        WaitsToStart = 128,
     }
 }

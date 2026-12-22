@@ -45,7 +45,9 @@ internal static unsafe partial class Dxc
     {
         public IDxcIncludeHandler.Vtable* Methods;
         public IDxcUtils* Utils;
-        public GCHandle Directory;
+
+        // A Func<string, byte[]?>: the bytes of the file DXC names, or null where there is none.
+        public GCHandle Read;
 
         public static IDxcIncludeHandler.Vtable Vtable => new()
         {
@@ -72,7 +74,7 @@ internal static unsafe partial class Dxc
         private static nuint Release(IDxcIncludeHandler* self) => 1;
 
         // The file at fileName, which DXC names relative to the source's directory as the source spells it,
-        // or absolute. The path resolves lexically, as the build records and checks each include.
+        // or absolute.
         [UnmanagedCallersOnly]
         private static int LoadSource(IDxcIncludeHandler* self, void* fileName, IDxcBlob** source)
         {
@@ -80,13 +82,11 @@ internal static unsafe partial class Dxc
             DirectoryIncludes* includes = (DirectoryIncludes*)self;
             try
             {
-                string path = Path.Combine((string)includes->Directory.Target!, FromWide(fileName));
-                if (!File.Exists(path))
+                if (((Func<string, byte[]?>)includes->Read.Target!)(FromWide(fileName)) is not { } text)
                 {
                     return FileNotFound;
                 }
 
-                byte[] text = File.ReadAllBytes(path);
                 fixed (byte* bytes = text)
                 {
                     return includes->Utils->Methods->CreateBlob(includes->Utils, bytes, (uint)text.Length, MarkedOrUtf8, source);

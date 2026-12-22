@@ -224,8 +224,10 @@ document and media early with `Run.PrefetchScene`. A request may carry an `IScen
 reads as its `EntryPayload` from its `CollectAssets` onward. The payload can choose what the scene preloads, and a
 prefetch takes the payload its request will carry. A prefetch constructs its scene and runs its `CollectAssets` once,
 and a request for that scene with an equal payload starts that instance, whether each names the scene by its class or
-by its document's key. Anything else releases it unstarted. A prefetch reads a document not yet loaded on a worker
-thread and builds its scene 0.1 seconds of simulated time later, or on the step that requests it if that comes first.
+by its document's key. Anything else releases it unstarted. A step that opens a scene drops a prefetch asked for
+before the scene opened, and the scene it replaces can request nothing as it stops. A prefetch reads a document not
+yet loaded on a worker thread and builds its scene 0.1 seconds of simulated time later, or on the step that requests it
+if that comes first.
 Whichever step needs the document waits for the read. The step a scene opens on never depends on when the
 read finishes. The browser and WASI have no worker thread to wait on and read it on the game thread at that step.
 A test reads the request the host would act on as a `SceneTransition`.

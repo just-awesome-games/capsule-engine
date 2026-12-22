@@ -107,33 +107,30 @@ public sealed class LoopedPcmReaderTests
     }
 
     [Theory]
-    [InlineData(1, 8, false)]
-    [InlineData(1, 16, false)]
-    [InlineData(1, 24, false)]
-    [InlineData(3, 32, false)]
-    [InlineData(1, 16, true)]
-    [InlineData(3, 32, true)]
-    public void TheWavReader_NormalisesEveryWidthItAdmits_HoldingEightAndSixteenBitsAsSixteen(int tag, int bits, bool extensible)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheWavReader_HoldsAFloatClipsSamplesAsAuthored(bool extensible)
     {
-        PcmAudio samples = PcmAudio.FromWav(Wav(tag, bits, extensible: extensible), "clip");
         float[] expected = [0f, 0.5f, -0.5f];
+        byte[] data = new byte[expected.Length * sizeof(float)];
+        Buffer.BlockCopy(expected, 0, data, 0, data.Length);
 
-        Assert.Equal(1, samples.Channels);
-        Assert.Equal(Rate, samples.SampleRate);
-        Assert.Equal(tag == 1 && bits <= 16, samples.Pcm16 is not null);
-        Assert.Equal(expected, samples.Pcm16 is { } pcm ? pcm.Select(static sample => sample * PcmAudio.Pcm16Scale) : samples.Float!);
+        PcmAudio samples = PcmAudio.FromWav(WavFixtures.Wav(Rate, 32, 1, data, formatTag: 3, extensible: extensible), "clip");
+
+        Assert.Equal((1, Rate), (samples.Channels, samples.SampleRate));
+        Assert.Equal(expected, samples.Float);
     }
 
-    // A format the reader does not decode, plain or extensible, is refused and never misread as float.
-    // So is a channel layout wider than stereo. Each refusal names the clip.
+    // The build ships no integer samples as WAVE, and a format that is not float, plain or extensible, is never
+    // misread as float. A layout wider than stereo is refused too. Each refusal names the clip.
     [Theory]
-    [InlineData(2, 1, false)]
+    [InlineData(1, 1, false)]
     [InlineData(2, 1, true)]
-    [InlineData(1, 6, false)]
+    [InlineData(3, 6, false)]
     public void AWavOfAnotherFormatOrWiderThanStereo_IsRefused(int tag, int channels, bool extensible)
     {
-        NotSupportedException refused =
-            Assert.Throws<NotSupportedException>(() => PcmAudio.FromWav(Wav(tag, 16, channels, extensible), "refused"));
+        byte[] file = WavFixtures.Wav(Rate, 32, channels, new byte[24], formatTag: tag, extensible: extensible);
+        NotSupportedException refused = Assert.Throws<NotSupportedException>(() => PcmAudio.FromWav(file, "refused"));
 
         Assert.Contains("refused", refused.Message, StringComparison.Ordinal);
     }
@@ -177,44 +174,5 @@ public sealed class LoopedPcmReaderTests
         }
 
         return [.. read.Take(samples)];
-    }
-
-    // One 'fmt ' chunk and one 'data' chunk holding silence, half scale and minus half scale at the
-    // width the format declares: 8-bit unsigned, 16- and 24-bit signed, or IEEE float at tag 3.
-    private static byte[] Wav(int tag, int bits, int channels = 1, bool extensible = false) =>
-        WavFixtures.Wav(Rate, bits, channels, Samples(bits), formatTag: tag, extensible: extensible);
-
-    private static byte[] Samples(int bits)
-    {
-        using MemoryStream data = new();
-        using BinaryWriter writer = new(data);
-
-        foreach (float sample in new[] { 0f, 0.5f, -0.5f })
-        {
-            switch (bits)
-            {
-                case 8:
-                    writer.Write((byte)(128 + (sample * 128)));
-                    break;
-
-                case 16:
-                    writer.Write((short)(sample * 32768));
-                    break;
-
-                case 24:
-                    writer.Write((byte)0);
-                    writer.Write((byte)0);
-                    writer.Write((sbyte)(sample * 128));
-                    break;
-
-                default:
-                    writer.Write(sample);
-                    break;
-            }
-        }
-
-        writer.Flush();
-
-        return data.ToArray();
     }
 }

@@ -28,8 +28,6 @@ public sealed class CollisionGuardTests
         Assert.Throws<ArgumentException>(() => second.Remove(terrain));
         Assert.Throws<ArgumentException>(() => second.NameOf(first.Layer("item")));
         Assert.Throws<ArgumentException>(
-            () => second.OverlapBoxAll(terrain.CellBox(0, 0), first.CreateFilter(CollisionFixtures.Solid), default));
-        Assert.Throws<ArgumentException>(
             () => second.Add(Shape2D.Box(Vector2.Zero, new Vector2(4f, 4f)), Vector2.Zero, first.Layer("item")));
         Assert.Throws<ArgumentException>(
             () => second.Raycast(Vector2.Zero, Vector2.UnitX, 10f, CollisionFilter.Everything, out _, foreign));
@@ -41,50 +39,19 @@ public sealed class CollisionGuardTests
         Assert.Equal(1, second.ColliderCount);
     }
 
-    // Two worlds hand the same bit to unrelated names. One world's layer read against another's table
-    // would be a silent mismatch, whether matched or combined.
+    // A layer no world interned is the zero value of a type that is nothing but a table index. A world that took
+    // it would read it as its own index-0 entry.
     [Fact]
-    public void AFilter_RefusesToMatchOrCombineALayerFromAnotherWorld()
-    {
-        CollisionWorld2D first = new();
-        CollisionWorld2D second = new();
-        CollisionLayer hazard = first.Layer("hazard");
-        CollisionLayer solid = second.Layer("solid");
-        CollisionFilter left = CollisionFilter.Of(hazard);
-        CollisionFilter right = CollisionFilter.Of(solid);
-
-        Assert.Equal(hazard.Index, solid.Index);
-        Assert.NotEqual(left, right);
-        Assert.Throws<ArgumentException>(() => left.Matches(solid));
-        Assert.Throws<ArgumentException>(() => first.CreateFilter("hazard").Matches(solid));
-        Assert.Throws<ArgumentException>(() => CollisionFilter.Of(hazard, solid));
-        Assert.Throws<ArgumentException>(() => left.With(solid));
-        Assert.Throws<ArgumentException>(() => left.Without(solid));
-        Assert.Throws<ArgumentException>(() => left | right);
-        Assert.Throws<ArgumentException>(() => left & right);
-    }
-
-    // A layer no world interned is the zero value of a type that is nothing but a table index. Read as
-    // agnostic, it would build a filter every world resolves to its own index-0 entry.
-    [Fact]
-    public void ALayerNoWorldInterned_IsRefusedByEveryFilterAndWorldSeam()
+    public void ALayerNoWorldInterned_IsRefusedByEveryWorldSeam()
     {
         CollisionWorld2D world = new();
         CollisionLayer solid = world.Layer("solid");
-        CollisionFilter filter = CollisionFilter.Of(solid);
         Shape2D box = Shape2D.Box(Vector2.Zero, new Vector2(8f, 8f));
         ColliderHandle handle = world.Add(box, Vector2.Zero, solid);
 
-        Assert.False(world.TryFindLayer("hazard", out CollisionLayer missing));
+        CollisionLayer missing = default;
         Assert.Equal(world.Layer(CollisionWorld2D.DefaultLayerName).Index, missing.Index);
 
-        Assert.Throws<ArgumentException>(() => CollisionFilter.Of(missing));
-        Assert.Throws<ArgumentException>(() => CollisionFilter.Of(solid, missing));
-        Assert.Throws<ArgumentException>(() => CollisionFilter.None.With(missing));
-        Assert.Throws<ArgumentException>(() => filter.With(missing));
-        Assert.Throws<ArgumentException>(() => filter.Without(missing));
-        Assert.Throws<ArgumentException>(() => filter.Matches(missing));
-        Assert.Throws<ArgumentException>(() => CollisionFilter.Everything.Matches(missing));
         Assert.Throws<ArgumentException>(() => world.NameOf(missing));
         Assert.Throws<ArgumentException>(() => world.Add(box, Vector2.Zero, missing));
         Assert.Throws<ArgumentException>(() => world.SetLayer(handle, missing));
@@ -112,7 +79,7 @@ public sealed class CollisionGuardTests
         Assert.Equal(world.Layer(CollisionFixtures.Solid), grid.LayerOf(0, 1));
 
         // And the refused SetLayer changed nothing a tile query reads.
-        Assert.True(world.Raycast(new Vector2(8f, 0f), Vector2.UnitY, 64f, world.CreateFilter(CollisionFixtures.Solid), out RayHit2D hit));
+        Assert.True(world.Raycast(new Vector2(8f, 0f), Vector2.UnitY, 64f, world.Intern(CollisionFixtures.Solid), out RayHit2D hit));
         Assert.Equal((0, 1), (hit.Target.CellX, hit.Target.CellY));
     }
 
@@ -133,28 +100,6 @@ public sealed class CollisionGuardTests
         // A collider in no scene is in no world, and there is nothing there for it to touch.
         Prober unregistered = new(Vector2.Zero);
         Assert.False(prober.Collider.Overlaps(unregistered.Collider));
-    }
-
-    [Fact]
-    public void EveryFilterSeam_RefusesAFilterBuiltFromAnotherWorldsLayers()
-    {
-        CollisionWorld2D first = new();
-        CollisionWorld2D second = new();
-        first.Layer("wall");
-        CollisionFilter foreign = first.CreateFilter("wall");
-        CollisionLayer item = second.Layer("item");
-        Shape2D box = Shape2D.Box(Vector2.Zero, new Vector2(8f, 8f));
-        ColliderHandle handle = second.Add(box, Vector2.Zero, item);
-        Aabb2D probe = CollisionFixtures.Box(0f, 0f, 8f, 8f);
-
-        Assert.Throws<ArgumentException>(() => second.Raycast(Vector2.Zero, Vector2.UnitX, 10f, foreign, out _));
-        Assert.Throws<ArgumentException>(() => second.RaycastAll(Vector2.Zero, Vector2.UnitX, 10f, foreign, default));
-        Assert.Throws<ArgumentException>(() => second.ShapeCast(box, Vector2.Zero, new Vector2(10f, 0f), foreign, out _));
-        Assert.Throws<ArgumentException>(() => second.OverlapAll(box, Vector2.Zero, foreign, default));
-        Assert.Throws<ArgumentException>(() => second.OverlapBoxAll(probe, foreign, default));
-        Assert.Throws<ArgumentException>(() => second.OverlapColliderAll(handle, foreign, default));
-        Assert.Throws<ArgumentException>(() => second.Move(box, Vector2.Zero, new Vector2(10f, 0f), foreign, default));
-        Assert.Throws<ArgumentException>(() => second.Move(Shape2D.Box(probe), Vector2.Zero, new Vector2(10f, 0f), foreign, default));
     }
 
     // One NaN bound does not stay in its own proxy: the tree unions boxes as it balances. It would

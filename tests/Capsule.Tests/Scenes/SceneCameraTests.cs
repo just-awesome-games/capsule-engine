@@ -54,6 +54,15 @@ public sealed class SceneCameraTests
         Assert.Equal(camera.Center, camera.PreviousCenter);
     }
 
+    [Fact]
+    public void ANonFiniteCentreOrViewport_IsRefused()
+    {
+        Camera camera = new();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => camera.Center = new Vector2(float.NaN, 0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => camera.ViewportSize = new Vector2(320f, float.PositiveInfinity));
+    }
+
     // Only a teleport says the subject's place changed. The cut a scene opens on lands the follow.
     [Fact]
     public void ATeleport_RunsOnTeleported_ButTheCutASceneOpensOnDoesNot()

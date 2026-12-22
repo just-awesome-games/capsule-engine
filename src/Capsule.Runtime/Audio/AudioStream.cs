@@ -12,7 +12,7 @@ namespace Capsule.Runtime.Audio;
 // The worker owns the written count and the mixer the read count, and each only reads the other's.
 // The end flag is published after the last written count. A mixer that sees the end has every frame.
 // The game thread hands a stream its play before the worker or the mixer can see it, and retires it
-// only once the mixer has reported the voice ended. The worker opens the play's file and publishes the
+// only once the mixer has reported the voice ended. The worker opens the play's source and publishes the
 // stream armed after its first samples. The mixer reads nothing from it before then.
 internal sealed class AudioStream
 {
@@ -108,8 +108,8 @@ internal sealed class AudioStream
         _armed = false;
     }
 
-    // On the worker. Opens the play's file, seeks it to the start and decodes the first samples, which
-    // keeps the mixer from starting on an empty ring. A file that fails to open is a fault the game
+    // On the worker. Opens the play's source, seeks it to the start and decodes the first samples, which
+    // keeps the mixer from starting on an empty ring. A source that fails to open is a fault the game
     // thread logs, and the voice ends silent.
     internal void Arm()
     {
@@ -143,7 +143,7 @@ internal sealed class AudioStream
 
     // Called on the worker once this stream is retiring, and on the streamer's teardown after the
     // worker has been joined. The reader is emptied and not dropped. A stream in the pool holds no
-    // file handle, and no opener that would keep its clip's file loaded.
+    // decoder, and no opener that would keep its clip's file loaded.
     internal void CloseSource()
     {
         _source?.Dispose();

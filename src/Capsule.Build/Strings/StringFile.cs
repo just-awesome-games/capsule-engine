@@ -18,11 +18,11 @@ internal static class StringFile
     internal static StringDocument Read(string path)
     {
         string language = Language(path);
-        byte[] json = File.ReadAllBytes(path);
+        ReadOnlyMemory<byte> json = StrictJson.Unmarked(File.ReadAllBytes(path));
         List<StringEntry> entries = [];
         try
         {
-            Utf8JsonReader reader = new(json);
+            Utf8JsonReader reader = new(json.Span);
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             {
                 throw new FormatException("is not a JSON object. A string table maps each key to a text in quotes, an object of more keys, or an array of texts.");
@@ -30,7 +30,7 @@ internal static class StringFile
 
             ReadGroup(ref reader, string.Empty, entries, new HashSet<string>(StringComparer.Ordinal));
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (StrictJson.IsMalformed(ex))
         {
             throw StrictJson.Malformed(ex);
         }

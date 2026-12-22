@@ -7,8 +7,8 @@ namespace Capsule.Runtime.Persistence;
 // Persists a run's save changes on its own thread, and a step never waits for the medium. Changes coalesce per name
 // until the writer takes them, and only the latest lands. A batch starts at most once an interval, which bounds how
 // often a slow or rate-limited medium commits. A drain starts one at once. A change the medium refuses goes back to
-// pending and is retried with the next batch. The thread starts at the first submit, and a run that never saves holds
-// none.
+// pending and is retried with the next batch, which the end of the run starts at once. The thread starts at the first
+// submit, and a run that never saves holds none.
 internal sealed class SaveWriter : IDisposable
 {
     private static readonly TimeSpan DefaultInterval = TimeSpan.FromSeconds(1);
@@ -16,13 +16,15 @@ internal sealed class SaveWriter : IDisposable
     // How long a drain waits for the medium. A phone gives a backgrounded app about five seconds.
     private static readonly TimeSpan DefaultDrainTimeout = TimeSpan.FromSeconds(4);
 
+    // Between two attempts at the end of the run. A virus scanner or a sync client holds a file only for a moment.
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(50);
+
     private readonly ISaveStorage _storage;
     private readonly long _intervalTicks;
     private readonly TimeSpan _drainTimeout;
     private readonly Lock _gate = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly AutoResetEvent _passEnded = new(false);
-    private readonly Action<string, SaveChange> _submit;
 
     // Under _gate: what waits for the next batch, the failures the main thread has to log, and the pass counters a
     // drain waits on.
@@ -48,7 +50,6 @@ internal sealed class SaveWriter : IDisposable
         _storage = storage;
         _intervalTicks = (long)((interval ?? DefaultInterval).TotalSeconds * Stopwatch.Frequency);
         _drainTimeout = drainTimeout ?? DefaultDrainTimeout;
-        _submit = Merge;
     }
 
     // On the main thread: hands the store's changes to the writer, stamped from the host's clock because the store in
@@ -60,7 +61,7 @@ internal sealed class SaveWriter : IDisposable
             DateTimeOffset now = DateTimeOffset.Now;
             lock (_gate)
             {
-                saves.Flush(_submit, now);
+                saves.Flush(_pending, now);
             }
 
             if (_thread is null)
@@ -78,11 +79,11 @@ internal sealed class SaveWriter : IDisposable
     }
 
     // On the main thread: starts a batch of everything pending at once and waits for it up to the drain timeout.
-    // Returns whether it ended in time. A change the medium refuses again stays pending.
-    internal bool Drain() => Drain(stop: false);
+    // Returns whether everything landed. A change the medium refuses again stays pending.
+    internal bool Drain() => Drain(DrainDeadline());
 
-    // Drains and stops the thread, warning when the medium did not finish in time. The writer still finishes the
-    // drain's batch after the deadline, and the events stay undisposed for it.
+    // Drains until everything lands or the drain timeout passes, then stops the thread, warning of a loss. The writer
+    // still finishes the last drain's batch after the deadline, and the events stay undisposed for it.
     public void Dispose()
     {
         if (_stopping)
@@ -90,9 +91,21 @@ internal sealed class SaveWriter : IDisposable
             return;
         }
 
-        bool drained = Drain(stop: true);
+        long deadline = DrainDeadline();
+        bool landed = Drain(deadline);
+        while (!landed && Stopwatch.GetTimestamp() < deadline)
+        {
+            Thread.Sleep(RetryDelay);
+            landed = Drain(deadline);
+        }
+
+        lock (_gate)
+        {
+            _stopping = true;
+        }
+
         _wake.Set();
-        if (!drained)
+        if (!landed)
         {
             Log.Warning($"saves were still being written {_drainTimeout.TotalSeconds:0.#} s after the run ended, and may not have landed");
             return;
@@ -103,27 +116,28 @@ internal sealed class SaveWriter : IDisposable
         _passEnded.Dispose();
     }
 
-    // A stop is taken with the drain's target, and a stopping writer starts no batch but the one a drain owes.
-    private bool Drain(bool stop)
+    private long DrainDeadline() => Stopwatch.GetTimestamp() + (long)(_drainTimeout.TotalSeconds * Stopwatch.Frequency);
+
+    private bool Drain(long deadline)
     {
         long target;
         lock (_gate)
         {
-            _stopping |= stop;
-
             // What is pending needs a batch of its own. With nothing pending, the batch in flight is the last.
             _urgent |= _pending.Count > 0;
             target = _thread is null ? 0 : _passesStarted + (_pending.Count > 0 ? 1 : 0);
         }
 
         _wake.Set();
-        long deadline = Stopwatch.GetTimestamp() + (long)(_drainTimeout.TotalSeconds * Stopwatch.Frequency);
+        bool landed;
         while (true)
         {
             lock (_gate)
             {
                 if (_passesEnded >= target)
                 {
+                    // A batch refused slowly is tried again at once, and is in flight again by now.
+                    landed = _pending.Count == 0 && _passesEnded == _passesStarted;
                     break;
                 }
             }
@@ -137,21 +151,8 @@ internal sealed class SaveWriter : IDisposable
         }
 
         ReportFailures();
-        return true;
+        return landed;
     }
-
-    // Under _gate.
-    private void Merge(string name, SaveChange change) =>
-        _pending[name] = _pending.TryGetValue(name, out SaveChange older) ? Supersede(older, change) : change;
-
-    // A newer change of a name replaces the older one, keeping a set-aside the older still owes, and a write after a
-    // delete still owed starts a new document.
-    private static SaveChange Supersede(SaveChange older, SaveChange newer) =>
-        newer with
-        {
-            SetAside = newer.SetAside || older.SetAside,
-            Fresh = newer.Fresh || older.Fresh || older.Document is null,
-        };
 
     private void ReportFailures()
     {
@@ -200,11 +201,12 @@ internal sealed class SaveWriter : IDisposable
             // What did not land goes back under anything submitted since, which is newer.
             lock (_gate)
             {
-                foreach ((string name, SaveChange change) in _batch)
+                foreach ((string name, SaveChange newer) in _pending)
                 {
-                    _pending[name] = _pending.TryGetValue(name, out SaveChange newer) ? Supersede(change, newer) : change;
+                    SaveChange.Merge(_batch, name, newer);
                 }
 
+                (_batch, _pending) = (_pending, _batch);
                 _batch.Clear();
                 _passesEnded = started;
             }

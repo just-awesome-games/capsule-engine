@@ -5,8 +5,7 @@ using System.Text.RegularExpressions;
 namespace Capsule.Bench;
 
 // `assets [--label <text>] [--runs N]`: the asset corpus's logic project built once per case run, each
-// build timed whole and its asset tool timed by MSBuild's performance summary, then one record under
-// results/assets/ beside this source.
+// build timed whole and its asset tool timed by MSBuild's performance summary, then one record.
 internal static partial class AssetBench
 {
     private const string ToolTarget = "CapsuleRunBuildTool";

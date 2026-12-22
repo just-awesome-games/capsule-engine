@@ -1,3 +1,4 @@
+using System.Text;
 using Capsule.Assets;
 using Capsule.Rendering;
 using Capsule.Runtime.Assets;
@@ -74,6 +75,8 @@ public sealed class AssetConfigTests
     [InlineData("Assets/Other/Game.atlas.json", "{}", "declares the atlas \"game\", which 'Assets/Atlases/game.atlas.json' already declares.")]
     [InlineData("Assets/spare.atlas.json", """{ "textures": ["**"] }""", "has an unknown kind or setting at $.textures (line 1, byte 14). An atlas file holds only the atlas's own settings")]
     [InlineData("Assets/spare.atlas.json", """{ "maxSize": 3000 }""", "sets \"maxSize\" to 3000. An atlas file holds only the atlas's own settings")]
+    [InlineData("Assets/spare.atlas.json", """{ "maxSize": 2 }""", "sets \"maxSize\" to 2. An atlas file holds only the atlas's own settings")]
+    [InlineData("Assets/spare.atlas.json", """{ "\ud800": null }""", "holds text that is no Unicode.")]
     [InlineData("Assets/glow.png.config.json", """{ "compression": "BC7" }""", "has an invalid value at $.compression")]
     [InlineData("Assets/glow.png.config.json", """{ "compression": true }""", "has an invalid value at $.compression")]
     [InlineData("Assets/glow.png.config.json", """{ "compression": "none" }""", "has an invalid value at $.compression")]
@@ -88,6 +91,18 @@ public sealed class AssetConfigTests
         workspace.Write(file, text);
 
         Assert.Contains($"{file}: {defect}", workspace.Fail(), StringComparison.Ordinal);
+    }
+
+    // Some editors save a UTF-8 byte order mark ahead of the JSON.
+    [Theory]
+    [InlineData("Assets/.config.json", """{ "texture": { "sampling": "point" } }""")]
+    [InlineData("Assets/en.strings.json", """{ "title": "Title" }""")]
+    public void AFileWithAByteOrderMark_ReadsAsOneWithout(string file, string text)
+    {
+        using ToolWorkspace workspace = new();
+        workspace.Write(file, [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text)]);
+
+        workspace.Succeed();
     }
 
     // An r8 texture is refused compression, inherited or its own. A compressed texture's summary names

@@ -151,6 +151,27 @@ public sealed class SceneCompositionTests
             () => new Solid(new EntitySpawn(Vector2.Zero) { ScrollFactor = new Vector2(0.5f, 1f) }));
     }
 
+    [Fact]
+    public void ASceneMemberItsSetterRefuses_FailsAsADefectOfTheDocument()
+    {
+        SceneContent content = SceneFixtures.Content(SceneDocument.Parse("{\"lives\": 0, \"entities\": []}"), SceneFixtures.Registry()) with
+        {
+            Apply = static (scene, members) => ((Counted)scene).Lives = members.Int("lives"),
+        };
+
+        SceneDocumentFormatException error = Assert.Throws<SceneDocumentFormatException>(() => new Counted(content));
+
+        Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
+    }
+
+    private sealed class Counted(SceneContent content) : Scene(content)
+    {
+        internal int Lives
+        {
+            set => ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+        }
+    }
+
     private sealed class Turned : Entity
     {
         internal float RotationInBody { get; }

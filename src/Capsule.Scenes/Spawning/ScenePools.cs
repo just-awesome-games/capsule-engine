@@ -28,6 +28,9 @@ internal sealed class ScenePools
     // of this scene ends. A collection that re-enters the scene clears the rest of the state above.
     private readonly Dictionary<Type, int> _limits = [];
 
+    // Sizes each pool the scene's own hook declared, once the hook has returned and every limit is known.
+    private readonly List<Action> _sizing = [];
+
     // Every entity the running collection has reached, each marked Collected until it ends. An entity reached
     // twice, live in the scene and held by the pool that forwards it, declares once. A mark, not a set: an
     // object's first hash code is serialized across the process, and a scene start reaches every pooled entity.
@@ -87,15 +90,13 @@ internal sealed class ScenePools
             : declared with { Summed = Saturated((long)declared.Summed + capacity) };
         _declared[typeof(T)] = declared;
 
-        int total = Saturated((long)declared.Summed + declared.Ancestral);
-        if (_limits.TryGetValue(typeof(T), out int limit))
+        if (declarer is null && _sceneDeclaring)
         {
-            total = Math.Min(total, limit);
+            _sizing.Add(() => Size<T>());
+            return;
         }
 
-        EntityPool<T> pool = existing as EntityPool<T> ?? BuildPool<T>(total);
-        pool.Reserve(total);
-
+        EntityPool<T> pool = Size<T>();
         if (declarer is not null && !ancestral)
         {
             if (!_grownBy.TryGetValue(pool, out HashSet<IEntityPool>? growers))
@@ -106,6 +107,23 @@ internal sealed class ScenePools
 
             growers.Add(declarer);
         }
+    }
+
+    // Grows the pool of T to what the running collection declared for it, up to the scene's limit.
+    private EntityPool<T> Size<T>()
+        where T : Entity, new()
+    {
+        PoolDeclarations declared = _declared[typeof(T)];
+        int total = Saturated((long)declared.Summed + declared.Ancestral);
+        if (_limits.TryGetValue(typeof(T), out int limit))
+        {
+            total = Math.Min(total, limit);
+        }
+
+        EntityPool<T> pool = _pools.TryGetValue(typeof(T), out IEntityPool? existing) ? (EntityPool<T>)existing : BuildPool<T>(total);
+        pool.Reserve(total);
+
+        return pool;
     }
 
     // A limit from the scene's own CollectAssets hook, which runs before every declaration an entity makes.
@@ -179,6 +197,12 @@ internal sealed class ScenePools
             {
                 _sceneDeclaring = sceneDeclaring;
             }
+
+            foreach (Action size in _sizing)
+            {
+                size();
+            }
+
             if (_scene.AuthoredAssets is { } authored)
             {
                 assets.Add(authored);
@@ -214,6 +238,7 @@ internal sealed class ScenePools
         {
             assets.EndGathering();
             _declared.Clear();
+            _sizing.Clear();
             MarkCollected(false);
             _collected.Clear();
             _grownBy.Clear();

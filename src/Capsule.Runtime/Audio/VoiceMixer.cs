@@ -152,64 +152,61 @@ internal sealed class VoiceMixer
         return ended;
     }
 
-    private void Apply(in MixCommand command)
+    private void Apply(in MixCommand posted)
     {
-        switch (command.Kind)
+        switch (posted.Order)
         {
-            case MixCommandKind.Buses:
-                _buses = command.Buses!;
+            case HostOrder.Suspend or HostOrder.Resume:
+                Suspend(posted.Order == HostOrder.Suspend);
                 return;
 
-            case MixCommandKind.SetBusGain:
-                BusAt(command.Bus)?.SetGain(command.Gain);
-                return;
-
-            case MixCommandKind.SetBusEffects:
-                BusAt(command.Bus)?.SetEffects(command.Effects, command.Line);
-                return;
-
-            case MixCommandKind.SuspendAll or MixCommandKind.ResumeAll:
-                Suspend(command.Kind == MixCommandKind.SuspendAll);
-                return;
-
-            case MixCommandKind.StopAll:
-                for (int slot = 0; slot < _slots.Length; slot++)
+            case HostOrder.StopAll:
+                for (int each = 0; each < _slots.Length; each++)
                 {
-                    Release(slot, fade: true);
+                    Release(each, fade: true);
                 }
 
                 return;
         }
 
-        if ((uint)command.Slot >= (uint)_slots.Length)
+        AudioCommand command = posted.Command;
+        int slot = command.Voice.Slot;
+        switch (command.Kind)
         {
-            return;
-        }
+            case AudioCommandKind.RegisterBus:
+                _buses = posted.Buses!;
+                return;
 
-        if (command.Kind == MixCommandKind.Play)
-        {
-            // A play reaching a live voice with no stop before it means the game let that one-shot
-            // expire. The mix runs up to a block behind, and its last samples play out untouched.
-            Release(command.Slot, fade: false);
-            _slots[command.Slot].Start(command, held: _suspended);
+            case AudioCommandKind.SetBusGain:
+                BusAt(command.Bus)?.SetGain(command.Gain);
+                return;
 
-            return;
+            case AudioCommandKind.SetBusEffects:
+                BusAt(command.Bus)?.SetEffects(command.Effects, posted.Line);
+                return;
+
+            case AudioCommandKind.Play:
+                // A play reaching a live voice with no stop before it means the game let that one-shot
+                // expire. The mix runs up to a block behind, and its last samples play out untouched.
+                Release(slot, fade: false);
+                _slots[slot].Start(posted, held: _suspended);
+                return;
         }
 
         // A generation the slot does not hold addresses a voice that was stolen, expired or stopped.
-        MixVoice voice = _slots[command.Slot];
-        if (!voice.Live || voice.Generation != command.Generation)
+        MixVoice voice = _slots[slot];
+        if (!voice.Live || voice.Voice != command.Voice)
         {
             return;
         }
 
         switch (command.Kind)
         {
-            case MixCommandKind.Stop:
-                Release(command.Slot, fade: true);
+            case AudioCommandKind.Stop:
+                Release(slot, fade: true);
                 break;
 
-            case MixCommandKind.Pause:
+            case AudioCommandKind.Pause:
                 voice.GamePaused = true;
                 if (!_suspended)
                 {
@@ -218,7 +215,7 @@ internal sealed class VoiceMixer
 
                 break;
 
-            case MixCommandKind.Resume:
+            case AudioCommandKind.Resume:
                 voice.GamePaused = false;
                 if (!_suspended)
                 {
@@ -227,15 +224,15 @@ internal sealed class VoiceMixer
 
                 break;
 
-            case MixCommandKind.SetGain:
+            case AudioCommandKind.SetGain:
                 voice.SetGain(command.Gain);
                 break;
 
-            case MixCommandKind.SetPitch:
+            case AudioCommandKind.SetPitch:
                 voice.SetPitch(command.Pitch);
                 break;
 
-            case MixCommandKind.SetPan:
+            case AudioCommandKind.SetPan:
                 voice.SetPan(command.Pan);
                 break;
         }
@@ -301,7 +298,7 @@ internal sealed class VoiceMixer
 
     private void End(MixVoice voice)
     {
-        _ended.Write(new VoiceEnded(voice.Slot, voice.Generation, voice.Stream));
+        _ended.Write(new VoiceEnded(voice.Voice, voice.Stream));
         voice.Clear();
     }
 }

@@ -13,8 +13,7 @@ namespace Capsule.Tests.Build;
 public sealed class SheetToolTests
 {
     internal const string Player = """
-        { "formatVersion": 1,
-          "texture": "actors/player.png",
+        { "texture": "actors/player.png",
           "frames": [
             { "name": "idle-0", "x": 0, "y": 0, "width": 8, "height": 8, "pivot": [4, 8] },
             { "name": "walk-0", "x": 8, "y": 0, "width": 8, "height": 8 } ],
@@ -24,14 +23,14 @@ public sealed class SheetToolTests
         """;
 
     private const string Prop = """
-        { "formatVersion": 1, "texture": "p.png",
+        { "texture": "p.png",
           "frames": [ { "name": "a", "x": 1, "y": 2, "width": 3, "height": 4 } ] }
         """;
 
     // A socket every frame need not set: the walk's second frame bobs it, the third leaves it out.
     // The first frame's box reaches past its region, and only the walk's first entry raises an event.
     private const string Armed = """
-        { "formatVersion": 1, "texture": "p.png",
+        { "texture": "p.png",
           "sockets": [ { "name": "muzzle" }, { "name": "off-hand" } ],
           "boxes": [ { "name": "hurt" } ],
           "events": [ { "name": "footstep" } ],
@@ -63,7 +62,7 @@ public sealed class SheetToolTests
     public void AFrame_CarriesItsFlips_OverTheRegionItShares()
     {
         const string mirrored = """
-            { "formatVersion": 1, "texture": "p.png",
+            { "texture": "p.png",
               "sockets": [ { "name": "muzzle" } ],
               "frames": [
                 { "name": "left", "x": 0, "y": 0, "width": 8, "height": 8, "pivot": [4, 8] },
@@ -194,11 +193,11 @@ public sealed class SheetToolTests
     {
         string generated = Emitted(
             ("prop", """
-                { "formatVersion": 1, "texture": "p.png", "source": null, "clips": null, "sockets": null, "boxes": null, "events": null,
+                { "texture": "p.png", "source": null, "clips": null, "sockets": null, "boxes": null, "events": null,
                   "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1, "pivot": null, "sockets": null, "boxes": null } ] }
                 """),
             ("held", """
-                { "formatVersion": 1, "texture": "p.png",
+                { "texture": "p.png",
                   "source": { "tool": null, "path": "p", "hash": null },
                   "frames": [ { "name": "a", "x": 0, "y": 0, "width": 1, "height": 1 } ],
                   "clips": [ { "name": "c", "loop": null, "frames": [ { "frame": "a", "ticks": 1, "events": null } ] } ] }
@@ -217,7 +216,7 @@ public sealed class SheetToolTests
         Assert.Contains(
             "Sprite Idle0 =>",
             Emitted(("prop", """
-                { "formatVersion": 1, "texture": "p.png",
+                { "texture": "p.png",
                   "frames": [ { "name": "\u0069dle\u002D0", "x": 0, "y": 0, "width": 1, "height": 1 } ] }
                 """)),
             StringComparison.Ordinal);

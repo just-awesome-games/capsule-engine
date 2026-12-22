@@ -160,7 +160,7 @@ public sealed class EntityPoolTests
         using SceneSimulation simulation = new(scene);
 
         // Positioned before its first add, then moved between a leave and a rejoin: neither smears.
-        Sprited entity = new();
+        SceneFixtures.Holder entity = new(Vector2.Zero, new SpriteRenderer(SceneFixtures.Frame(4, 4)));
         entity.Position = new Vector2(-30f, 5f);
         scene.Add(entity);
         scene.Remove(entity);
@@ -179,13 +179,17 @@ public sealed class EntityPoolTests
     [Fact]
     public void AnEntityAddedDuringAStep_DrawsItsFirstFrameWhereItsStartLeftIt()
     {
-        SceneFixtures.HookScene scene = new(step: static (Scene host, in StepContext _) => host.Add(new PlacedOnStart()));
+        Vector2 placed = new(60f, -20f);
+        SceneFixtures.Starter entity = null!;
+        entity = new SceneFixtures.Starter(_ => entity.Position = placed);
+        entity.Add(new SpriteRenderer(SceneFixtures.Frame(4, 4)));
+        SceneFixtures.HookScene scene = new(step: (Scene host, in StepContext _) => host.Add(entity));
         using SceneSimulation simulation = new(scene);
 
         simulation.Step(SceneFixtures.Step());
 
         SpriteIntent frame = Assert.Single(simulation.View.Sprites.ToArray());
-        Assert.Equal(PlacedOnStart.Placed, frame.Position);
+        Assert.Equal(placed, frame.Position);
         Assert.Equal(frame.Position, frame.PreviousPosition);
     }
 
@@ -235,24 +239,6 @@ public sealed class EntityPoolTests
 
     private static Vector2[] Particles(SceneSimulation simulation) =>
         [.. simulation.View.Sprites.ToArray().Where(static intent => intent.Size.X < 4f).Select(static intent => intent.Position)];
-
-    private sealed class Sprited : Entity
-    {
-        internal Sprited()
-            : base(Vector2.Zero) =>
-            Add(new SpriteRenderer(SceneFixtures.Frame(4, 4)));
-    }
-
-    private sealed class PlacedOnStart : Entity
-    {
-        internal static readonly Vector2 Placed = new(60f, -20f);
-
-        internal PlacedOnStart()
-            : base(Vector2.Zero) =>
-            Add(new SpriteRenderer(SceneFixtures.Frame(4, 4)));
-
-        protected internal override void OnStart() => Position = Placed;
-    }
 
     private sealed class Animated : Entity
     {

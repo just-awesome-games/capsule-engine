@@ -8,11 +8,18 @@ public partial class Scene
     private readonly EntityTree _tree;
 
     // The deferred adds and removes, which each entity also marks with PendingScene and RemovalQueued.
-    private readonly List<Entity> _pendingAdds = [];
-    private readonly List<Entity> _pendingRemoves = [];
+    private readonly Queue<Entity> _pendingAdds = new();
+    private readonly Queue<Entity> _pendingRemoves = new();
 
-    // Attached but not started. Entities start as a batch, and each can search the scene as it starts.
-    private readonly List<Entity> _pendingStarts = [];
+    // Attached but not started, by place in tree order. Entities start as a batch.
+    private readonly PriorityQueue<Entity, long> _pendingStarts = new();
+
+    // The batch that has started, which saves its transforms together once every start has run.
+    private readonly List<Entity> _begun = [];
+
+    // Where the wait stands while it is ordered again, and the labels it was last ordered by.
+    private readonly List<Entity> _reordering = [];
+    private int _startLabels;
 
     // The roots of the detaches landing now, nested when a removal hook starts another.
     private readonly List<Entity> _detachingRoots = [];
@@ -20,13 +27,6 @@ public partial class Scene
     // How many entities have joined under each name, which is the number the next one takes. Scene and Camera
     // name the scene's own panel and its camera's, and an entity asking for either starts at (1).
     private readonly Dictionary<string, int> _nameNumbers = new(StringComparer.Ordinal) { ["Scene"] = 1, ["Camera"] = 1 };
-
-    // How many entities left while they waited to start, their entries still in the wait. One of them
-    // that joins again takes a new place in the tree, which its old entry does not follow.
-    private int _leftWaiting;
-
-    // An entity joined after one left the wait, and the wait may no longer stand in tree order.
-    private bool _waitUnsorted;
 
     private int _attaching;
     private bool _starting;
@@ -100,7 +100,7 @@ public partial class Scene
             if (!entity.RemovalQueued)
             {
                 entity.RemovalQueued = true;
-                _pendingRemoves.Add(entity);
+                _pendingRemoves.Enqueue(entity);
             }
 
             return;
@@ -161,6 +161,8 @@ public partial class Scene
         _detachingRoots.EnsureCapacity(entities);
         _pendingAdds.EnsureCapacity(entities);
         _pendingStarts.EnsureCapacity(entities);
+        _begun.EnsureCapacity(entities);
+        _reordering.EnsureCapacity(entities);
         _pendingRemoves.EnsureCapacity(entities);
         if (_written.Length < entities)
         {
@@ -171,7 +173,7 @@ public partial class Scene
         LateStepList.Reserve(entities);
     }
 
-    // Drain queues while lifecycle hooks grow them. Dropped entities are not retried next step.
+    // Drain queues while lifecycle hooks grow them. An entity that fails is dropped, not retried next step.
     private void DrainPending()
     {
         // The step's walks are over. The list takes the places parent writes moved entities to.
@@ -179,46 +181,31 @@ public partial class Scene
 
         while (_pendingAdds.Count > 0 || _pendingRemoves.Count > 0 || _pendingStarts.Count > 0)
         {
-            int processed = 0;
-            try
+            // Every add lands ahead of the next removal, which may take it.
+            if (_pendingAdds.TryDequeue(out Entity? joining))
             {
-                while (processed < _pendingAdds.Count)
+                joining.PendingScene = null;
+                Attach(joining);
+            }
+            else if (_pendingRemoves.TryPeek(out Entity? leaving))
+            {
+                try
                 {
-                    Entity pending = _pendingAdds[processed];
-
-                    // Counted before the attach. A failed attach is then not retried.
-                    processed++;
-                    pending.PendingScene = null;
-                    Attach(pending);
+                    // An ancestor's removal took it already, and it may have begun another life since.
+                    if (leaving.RemovalQueued)
+                    {
+                        Detach(leaving);
+                    }
+                }
+                finally
+                {
+                    _pendingRemoves.Dequeue();
                 }
             }
-            finally
+            else
             {
-                _pendingAdds.RemoveRange(0, processed);
+                StartPending();
             }
-
-            processed = 0;
-            try
-            {
-                while (processed < _pendingRemoves.Count)
-                {
-                    Entity pending = _pendingRemoves[processed];
-                    processed++;
-                    Detach(pending);
-                }
-            }
-            finally
-            {
-                for (int index = 0; index < processed; index++)
-                {
-                    _pendingRemoves[index].RemovalQueued = false;
-                }
-
-                _pendingRemoves.RemoveRange(0, processed);
-            }
-
-            // Start pending after draining both queues so the batch starts together.
-            StartPending();
         }
     }
 
@@ -229,7 +216,7 @@ public partial class Scene
 
         if (_stepping)
         {
-            _pendingAdds.Add(entity);
+            _pendingAdds.Enqueue(entity);
             entity.PendingScene = this;
             return;
         }
@@ -320,26 +307,26 @@ public partial class Scene
     // that entity at once, and one that removes a composed entity before its turn leaves it unjoined.
     private void JoinComposed()
     {
-        _tree.Settle();
         _attaching++;
         try
         {
-            List<Entity> slots = _tree.Slots;
-            int index = 0;
-            while (index < slots.Count)
+            Entity? next = _tree.First;
+            while (next is { } composed)
             {
-                if (slots[index] is not { Joined: false } composed)
+                if (composed.Joined)
                 {
-                    index++;
+                    next = composed.OrderNext;
                     continue;
                 }
 
-                int moves = _tree.Moves;
+                long place = composed.Order;
+                int reorders = _tree.Reorders;
                 JoinTree(composed);
 
-                // An entity a hook adds joins past the last slot, and one it removes leaves a hole. Only a
-                // read of the order or a parent write moves the ones still waiting, perhaps to an earlier slot.
-                index = moves == _tree.Moves ? index + 1 : 0;
+                // The rest still wait after its place, unless a hook took it from there or a parent write
+                // moved one of them, perhaps to an earlier place.
+                bool stands = ReferenceEquals(composed.SceneOrNull, this) && composed.Order == place && reorders == _tree.Reorders;
+                next = stands ? composed.OrderNext : _tree.First;
             }
         }
         finally
@@ -385,12 +372,12 @@ public partial class Scene
         LateStepList.Changed(entity);
 
         // Enter components before the entity hook. Components attached from OnAddedToScene notify separately.
-        entity.EnterScene();
-        entity.OnAddedToScene();
+        if (!RunJoinHooks(entity))
+        {
+            return;
+        }
 
-        _pendingStarts.Add(entity);
-        entity.WaitsToStart = true;
-        _waitUnsorted |= _leftWaiting > 0;
+        _pendingStarts.Enqueue(entity, entity.Order);
 
         // A hook may add or remove a child. The index advances only while its slot still holds the one just visited.
         // A hook that removed this entity, or an ancestor, ends the walk. The children left with it.
@@ -412,6 +399,27 @@ public partial class Scene
             {
                 child++;
             }
+        }
+    }
+
+    // Runs the hooks of the entity's components, then its own. Returns whether they left the entity in this join. A hook
+    // that removes the entity ends the join, and one that then adds it back runs another, which ends this one too.
+    private static bool RunJoinHooks(Entity entity)
+    {
+        entity.Joining = true;
+        try
+        {
+            entity.EnterScene();
+            if (entity.Joining)
+            {
+                entity.OnAddedToScene();
+            }
+
+            return entity.Joining;
+        }
+        finally
+        {
+            entity.Joining = false;
         }
     }
 
@@ -443,29 +451,18 @@ public partial class Scene
             return;
         }
 
-        // Starts can add entities ahead of those still waiting. Merge two runs in tree order:
-        // the original batch and everything that arrived during its callbacks.
-        int next = 0;
-        int batchEnd = 0;
-        int nextArrival = 0;
-        int sortedEnd = 0;
-        int reorders = _tree.Reorders - 1;
-
         _starting = true;
         try
         {
             while (TakeNext() is { } pending)
             {
-                pending.WaitsToStart = false;
-                if (Contains(pending))
-                {
-                    pending.RunStart();
-                }
+                _begun.Add(pending);
+                pending.RunStart();
             }
 
             // A start can move a peer. Capture positions after the last callback so a new
             // entity never interpolates from an earlier position on its first frame.
-            foreach (Entity entity in _pendingStarts)
+            foreach (Entity entity in _begun)
             {
                 if (Contains(entity))
                 {
@@ -476,84 +473,44 @@ public partial class Scene
         finally
         {
             _starting = false;
-
-            // What a failed start left waiting stays for the next batch.
-            _pendingStarts.RemoveRange(batchEnd, nextArrival - batchEnd);
-            _pendingStarts.RemoveRange(0, next);
-        }
-
-        Entity? TakeNext()
-        {
-            Span<Entity> waiting = CollectionsMarshal.AsSpan(_pendingStarts);
-            if (reorders != _tree.Reorders || _waitUnsorted)
-            {
-                RebuildBatch(waiting);
-                waiting = CollectionsMarshal.AsSpan(_pendingStarts);
-            }
-            else if (sortedEnd < waiting.Length)
-            {
-                SortArrivals(waiting[nextArrival..], sortedEnd - nextArrival);
-                sortedEnd = waiting.Length;
-            }
-
-            if (next < batchEnd && (nextArrival == waiting.Length || waiting[next].Order < waiting[nextArrival].Order))
-            {
-                return waiting[next++];
-            }
-
-            return nextArrival < waiting.Length ? waiting[nextArrival++] : null;
-        }
-
-        void RebuildBatch(Span<Entity> waiting)
-        {
-            // Reparenting or rejoining changes tree labels. Group both started prefixes
-            // together so only entities still waiting are sorted by their new labels.
-            waiting[next..batchEnd].Reverse();
-            waiting[batchEnd..nextArrival].Reverse();
-            waiting[next..nextArrival].Reverse();
-            next += nextArrival - batchEnd;
-
-            int kept = next;
-            for (int index = next; index < waiting.Length; index++)
-            {
-                if (ReferenceEquals(waiting[index].SceneOrNull, this))
-                {
-                    waiting[kept++] = waiting[index];
-                }
-            }
-
-            _pendingStarts.RemoveRange(kept, waiting.Length - kept);
-            _leftWaiting = 0;
-            _waitUnsorted = false;
-            reorders = _tree.Reorders;
-            waiting[next..kept].Sort(static (left, right) => left.Order.CompareTo(right.Order));
-            batchEnd = nextArrival = sortedEnd = kept;
+            _begun.Clear();
         }
     }
 
-    // Arrivals usually append in order. Bound a reversed burst to one run's worth of shifts.
-    private static void SortArrivals(Span<Entity> arrivals, int sorted)
+    // The next entity to start, passing by those that left. One that joined again waits under its new label.
+    private Entity? TakeNext()
     {
-        int shiftsLeft = arrivals.Length;
-        for (int index = sorted; index < arrivals.Length; index++)
+        if (_startLabels != _tree.Reorders)
         {
-            Entity arrival = arrivals[index];
-            int slot = index;
-            while (slot > 0 && arrivals[slot - 1].Order > arrival.Order)
-            {
-                slot--;
-            }
-
-            shiftsLeft -= index - slot;
-            if (shiftsLeft < 0)
-            {
-                arrivals.Sort(static (left, right) => left.Order.CompareTo(right.Order));
-                return;
-            }
-
-            arrivals[slot..index].CopyTo(arrivals[(slot + 1)..]);
-            arrivals[slot] = arrival;
+            OrderStarts();
         }
+
+        while (_pendingStarts.TryDequeue(out Entity? next, out long place))
+        {
+            if (next.Order == place && Contains(next))
+            {
+                return next;
+            }
+        }
+
+        return null;
+    }
+
+    // Orders the wait by the labels the tree has given its entities since.
+    private void OrderStarts()
+    {
+        _startLabels = _tree.Reorders;
+        while (_pendingStarts.TryDequeue(out Entity? waiting, out _))
+        {
+            _reordering.Add(waiting);
+        }
+
+        foreach (Entity waiting in _reordering)
+        {
+            _pendingStarts.Enqueue(waiting, waiting.Order);
+        }
+
+        _reordering.Clear();
     }
 
     // Detach the entity and release its parent so it can be reparented or added as a root.
@@ -597,11 +554,7 @@ public partial class Scene
         entity.AwaitsSave = false;
         StepList.Left(entity);
         LateStepList.Left(entity);
-        if (entity.WaitsToStart)
-        {
-            entity.WaitsToStart = false;
-            _leftWaiting++;
-        }
+        entity.RemovalQueued = false;
 
         bool joined = entity.Joined;
         // A hook that adds the entity back and removes it again nests a detach, and the outer hook keeps its scene.
@@ -609,6 +562,7 @@ public partial class Scene
         entity.LeavingScene = this;
         entity.SceneOrNull = null;
         entity.Joined = false;
+        entity.Joining = false;
 
         try
         {
@@ -675,18 +629,11 @@ public partial class Scene
             }
         }
 
-        foreach (Entity waiting in _pendingStarts)
-        {
-            waiting.WaitsToStart = false;
-        }
-
         foreach (Entity removing in _pendingRemoves)
         {
             removing.RemovalQueued = false;
         }
 
-        _leftWaiting = 0;
-        _waitUnsorted = false;
         _pendingStarts.Clear();
         _pendingAdds.Clear();
         _pendingRemoves.Clear();

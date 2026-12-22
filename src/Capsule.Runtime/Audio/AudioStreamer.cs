@@ -53,7 +53,7 @@ internal sealed class AudioStreamer : IDisposable
     }
 
     // Hands a play of clip from startSeconds on to a stream, reusing a pooled one. The worker opens the
-    // clip's file with open, since a file handle is not poolable, and the stream owns it from there on.
+    // play's source with open, and the stream owns it until the worker closes it.
     internal AudioStream Play(Func<AudioClip, IPcmSource> open, in AudioClip clip, bool loop, double startSeconds = 0.0)
     {
         AudioStream? stream = null;

@@ -57,11 +57,23 @@ public sealed class DirectorySaveStorageTests : IDisposable
         Assert.Empty(_log.Entries);
     }
 
+    // The envelope adds a level to the deepest document the write takes.
+    [Fact]
+    public void TheDeepestDocumentTheWriteTakes_ReadsBack()
+    {
+        string document = new string('[', 64) + new string(']', 64);
+        new DirectorySaveStorage(Saves).Persist("settings", document, Metadata);
+
+        Assert.Equal(document, Assert.Single(Restore()).Value.Document);
+    }
+
     // A second persist keeps the previous file as the backup. A corrupt primary is set aside over
     // an earlier set-aside and the backup restored in its place with a warning. Nothing but a
-    // `.json` is ever a document.
-    [Fact]
-    public void ACorruptPrimary_IsSetAsideAndTheBackupRestoredInItsPlace()
+    // `.json` is ever a document. A byte that is not UTF-8 inside a string is corruption the parser itself passes.
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("{ \"metadata\": {}, \"document\": \"\u00E9\" }")]
+    public void ACorruptPrimary_IsSetAsideAndTheBackupRestoredInItsPlace(string contents)
     {
         DirectorySaveStorage storage = new(Saves);
         storage.Persist("settings", "1", Metadata);
@@ -70,11 +82,11 @@ public sealed class DirectorySaveStorageTests : IDisposable
         File.WriteAllText(Primary + ".tmp", "staged");
         File.Copy(Primary, Path.Combine(Saves, "notes.txt"));
         File.Copy(Primary, Path.Combine(Saves, "plain.json"));
-        File.WriteAllText(Primary, "{ not json");
+        File.WriteAllText(Primary, contents, Encoding.Latin1);
 
         Assert.Equal("1", Assert.Single(Restore()).Value.Document);
 
-        Assert.Equal("{ not json", File.ReadAllText(Primary + ".corrupt"));
+        Assert.Equal(contents, File.ReadAllText(Primary + ".corrupt", Encoding.Latin1));
         Assert.Contains("\"document\": 1", File.ReadAllText(Primary), StringComparison.Ordinal);
         LogEntry warning = Assert.Single(_log.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);

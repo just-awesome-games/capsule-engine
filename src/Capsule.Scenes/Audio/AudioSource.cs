@@ -182,12 +182,7 @@ public sealed class AudioSource(AudioClip clip) : Component, IAudioAnchor
     public void Play(double startSeconds)
     {
         AudioMixer mixer = Mixer();
-
-        // A refused bus keeps the voice already playing.
-        mixer.RequireBus(Bus);
-        _playing?.Stop(_voice);
-        _playing = mixer;
-        _voice = mixer.Play(new AudioPlayback(Clip)
+        AudioPlayback playback = new(Clip)
         {
             Bus = Bus,
             Volume = _volume,
@@ -197,7 +192,13 @@ public sealed class AudioSource(AudioClip clip) : Component, IAudioAnchor
             Position = Entity!.WorldPosition,
             StartSeconds = startSeconds,
             Loop = Loop,
-        }, this);
+        };
+
+        // A refused play keeps the voice already playing.
+        mixer.Require(in playback);
+        _playing?.Stop(_voice);
+        _playing = mixer;
+        _voice = mixer.Play(in playback, this);
     }
 
     /// <summary>

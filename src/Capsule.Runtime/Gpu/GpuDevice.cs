@@ -251,18 +251,18 @@ internal sealed unsafe class GpuDevice : IDisposable
     // The driver compiles the pipeline's program here, never on its first draw.
     internal GpuPipeline CreatePipeline(in GpuPipelineInfo info)
     {
-        GpuBlendState blend = info.Blend;
         Sdl3.GpuColorTargetDescription target = new()
         {
             Format = info.Target,
+            // Premultiplied alpha: source + destination x (1 - source alpha).
             BlendState = new Sdl3.GpuColorTargetBlendState
             {
-                SourceColorBlendFactor = blend.SourceColor,
-                DestinationColorBlendFactor = blend.DestinationColor,
-                ColorBlendOp = blend.ColorOp,
-                SourceAlphaBlendFactor = blend.SourceAlpha,
-                DestinationAlphaBlendFactor = blend.DestinationAlpha,
-                AlphaBlendOp = blend.AlphaOp,
+                SourceColorBlendFactor = GpuBlendFactor.One,
+                DestinationColorBlendFactor = GpuBlendFactor.OneMinusSourceAlpha,
+                ColorBlendOp = GpuBlendOp.Add,
+                SourceAlphaBlendFactor = GpuBlendFactor.One,
+                DestinationAlphaBlendFactor = GpuBlendFactor.OneMinusSourceAlpha,
+                AlphaBlendOp = GpuBlendOp.Add,
                 EnableBlend = 1,
             },
         };
@@ -283,7 +283,7 @@ internal sealed unsafe class GpuDevice : IDisposable
         nint pipeline = Sdl3.SDL_CreateGPUGraphicsPipeline(_device, &create);
 
         return pipeline != 0
-            ? new GpuPipeline(_device, pipeline, info)
+            ? new GpuPipeline(_device, pipeline)
             : throw new InvalidOperationException($"Shader '{info.FragmentShader.Info.Name}' could not be linked into a pipeline: {Sdl3.Error()}");
     }
 
@@ -381,19 +381,6 @@ internal sealed unsafe class GpuDevice : IDisposable
             Sdl3.SDL_ReleaseGPUFence(_device, _watched);
             _watched = 0;
         }
-    }
-
-    internal void SubmitAndWait(nint commands)
-    {
-        nint fence = Sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-        if (fence == 0)
-        {
-            throw new InvalidOperationException($"The GPU refused the frame: {Sdl3.Error()}");
-        }
-
-        Sdl3.SDL_WaitForGPUFences(_device, waitAll: true, &fence, 1);
-        Sdl3.SDL_ReleaseGPUFence(_device, fence);
-        EndFrame();
     }
 
     // Stages the texels in bands of rows that fit the steady staging size, each a whole number of the

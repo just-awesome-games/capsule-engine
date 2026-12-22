@@ -75,6 +75,17 @@ public sealed class CommandLineTests : IDisposable
         Assert.Contains("--driver", _captured.ToString(), StringComparison.Ordinal);
     }
 
+    // The workspace itself is a directory, which no file can be written over.
+    [Fact]
+    public void Frames_ToAPathItCannotWrite_IsReportedLikeABadArgument()
+    {
+        EngineBuilder builder = Builder().WithCommandLine(["--headless", "--driver", "Idler", "--frames", _workspace.Root]);
+
+        CommandLineException refused = Assert.Throws<CommandLineException>(() => builder.RunScene<SceneFixtures.Idle>());
+
+        Assert.StartsWith($"--frames could not write '{_workspace.Root}': ", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Scene_BootsTheNamedClassRatherThanTheOneRunSceneNames()
     {

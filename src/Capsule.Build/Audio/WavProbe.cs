@@ -19,6 +19,10 @@ internal static class WavProbe
     internal static Measurement Measure(FileStream stream)
     {
         Layout wave = Locate(stream);
+        if (wave.FloatSamples)
+        {
+            RequireFinite(stream, wave);
+        }
 
         return new Measurement(
             wave.Frames / (double)wave.Rate,
@@ -26,9 +30,30 @@ internal static class WavProbe
             wave.FloatSamples);
     }
 
+    // A NaN or an infinity stays in the recursive state of the first bus filter or echo it reaches, which
+    // silences that bus for the rest of the run.
+    private static void RequireFinite(FileStream stream, in Layout wave)
+    {
+        stream.Seek(wave.DataOffset, SeekOrigin.Begin);
+        Span<byte> frame = stackalloc byte[wave.Channels * sizeof(float)];
+        for (long at = 0; at < wave.Frames; at++)
+        {
+            Read(stream, frame);
+            for (int sample = 0; sample < frame.Length; sample += sizeof(float))
+            {
+                if (!float.IsFinite(BinaryPrimitives.ReadSingleLittleEndian(frame[sample..])))
+                {
+                    throw new FormatException(
+                        $"holds a NaN or infinite sample at frame {Number(at)}, which would silence the bus it plays on. Export the file again with that sample repaired.");
+                }
+            }
+        }
+    }
+
     // RIFF: a 12-byte header, then 'id' + little-endian size + payload padded to an even length. A
     // writer may leave the last chunk's pad byte off. Only 'fmt ', 'data' and 'smpl' are read, and every
-    // other chunk is skipped. Refuses every shape Measure refuses, and leaves the stream at its end.
+    // other chunk is skipped. Refuses every shape Measure refuses but not the samples it does, and
+    // leaves the stream at its end.
     internal static Layout Locate(FileStream stream)
     {
         Span<byte> riff = stackalloc byte[12];

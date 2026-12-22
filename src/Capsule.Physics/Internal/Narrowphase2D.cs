@@ -197,17 +197,18 @@ internal static class Narrowphase2D
     }
 
     // Keeps the least overlap of two shapes along the face normals of `hull`, radii included, with the
-    // way out along it. A capsule's core is a segment with one axis, and a circle's has none.
+    // way out along it. A capsule's core is a segment with one axis, a circle's has none, and a box's opposite
+    // faces share theirs.
     private static void LeastOverlap(in Shape2D hull, in Shape2D moving, in Shape2D target, ref float depth, ref Vector2 normal)
     {
-        int axes = hull.PointCount < 3 ? hull.PointCount - 1 : hull.PointCount;
+        int axes = hull.Kind == ShapeKind2D.Box ? 2 : hull.PointCount < 3 ? hull.PointCount - 1 : hull.PointCount;
         for (int index = 0; index < axes; index++)
         {
             Vector2 axis = hull.EdgeNormal(index);
-            float forward = Vector2.Dot(target.Support(axis), axis) + target.Radius
-                - (Vector2.Dot(moving.Support(-axis), axis) - moving.Radius);
-            float backward = Vector2.Dot(moving.Support(axis), axis) + moving.Radius
-                - (Vector2.Dot(target.Support(-axis), axis) - target.Radius);
+            (float movingLeast, float movingMost) = moving.Project(axis);
+            (float targetLeast, float targetMost) = target.Project(axis);
+            float forward = targetMost + target.Radius - (movingLeast - moving.Radius);
+            float backward = movingMost + moving.Radius - (targetLeast - target.Radius);
             float overlap = MathF.Min(forward, backward);
             if (overlap < depth)
             {

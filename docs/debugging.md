@@ -67,7 +67,8 @@ whatever the Debug Draw page has switched on. `F` flies the view to it.
 Nothing reads back from the overlay. No code can learn what it shows or has switched on. A command, a
 toggle, Step, Move, Restart, Load Scene or Exit is a host act that changes the run as input would. A run
 that took one is not reproducible from its driver alone, and its recording holds the act and reproduces
-it. A time-scale change leaves a run reproducible.
+it. An act whose scene fails to open takes its tick, shows the failure and leaves the run on its scene, live and
+in a replay. A time-scale change leaves a run reproducible.
 
 A headless run has no overlay. A windowed run driven by an input driver opens one as any other run does,
 and stepping asks the driver for the step's snapshot.
@@ -76,7 +77,9 @@ and stepping asks the driver for the step's snapshot.
 
 Every windowed development run records itself from boot: its seed, opening scene, restored saves, each
 step's input, and each host act at its tick. `EngineBuilder.WithoutRecording` turns it off, and a
-headless run never records.
+headless run never records. A recording names the opening scene's payload by its class and holds none of its
+values. A run opened with a payload that does not equal a new one of its class is not recorded, and the log
+says why.
 
 | Saved by | Where | Kept |
 | --- | --- | --- |

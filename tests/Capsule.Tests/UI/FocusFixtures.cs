@@ -86,7 +86,7 @@ internal static class FocusFixtures
     }
 
     /// <summary>The bindings every focus spec drives: arrows, Enter or a left click, Escape, and Delete or a right click.</summary>
-    internal static ActionBindings Bound(ActionBindings bindings) =>
+    internal static InputConfiguration Bound(InputConfiguration bindings) =>
         bindings
             .Bind(Up, Key.Up)
             .Bind(Down, Key.Down)
@@ -245,7 +245,7 @@ internal static class FocusFixtures
         internal Menu Open()
         {
             Run run = new() { Canvas = Canvas };
-            Bound(run.Input.Bindings);
+            Bound(run.Input);
             _run = new SimulationHost(_scene, run: run);
 
             return this;

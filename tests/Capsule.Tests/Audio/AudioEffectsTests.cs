@@ -1,3 +1,4 @@
+using Capsule.Animation;
 using Capsule.Audio;
 using static Capsule.Tests.Audio.AudioMixerFixtures;
 
@@ -122,6 +123,26 @@ public sealed class AudioEffectsTests
         Assert.Equal((0.1f, true, 0.53f), (Levels(mixer).EchoDelaySeconds, Levels(mixer).EchoInvertLeft, Levels(mixer).EchoFeedback));
         Advance(mixer, 2);
         Assert.True(Levels(mixer).EchoFeedback < 0.53f);
+    }
+
+    // Outside its range a cutoff drives the filter unstable, and a feedback grows its echo without bound.
+    [Fact]
+    public void AnOvershootingFade_HoldsEverySettingInItsRange()
+    {
+        AudioMixer mixer = new();
+        mixer.SetEffects(Sfx, new AudioEffects { HighPassHertz = 9000f, LowPassHertz = 900f, Echo = Echo with { Feedback = 0f, LowCutHertz = 9000f, HighCutHertz = 900f } });
+        mixer.FadeEffects(Sfx, new AudioEffects { Echo = Echo with { Feedback = 0.99f, Volume = 1f } }, 1f, Ease.InOutBack);
+
+        for (long tick = 1; tick <= StepContext.DefaultStepHertz; tick++)
+        {
+            Advance(mixer, tick);
+            EffectLevels levels = Levels(mixer);
+            Assert.InRange(levels.EchoVolume, 0f, 1f);
+            Assert.True(levels.EchoFeedback is >= 0f and < 1f, $"feedback {levels.EchoFeedback} at tick {tick}");
+            Assert.All(
+                [levels.HighPassHertz, levels.LowPassHertz, levels.EchoLowCutHertz, levels.EchoHighCutHertz],
+                static hertz => Assert.InRange(hertz, AudioEffects.LowestHertz, AudioEffects.HighestHertz));
+        }
     }
 
     [Fact]

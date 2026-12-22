@@ -12,8 +12,8 @@ namespace Capsule.Scenes;
 
 /// <summary>
 /// An ordered world of entities with a <see cref="Camera"/> that frames it and a
-/// <see cref="Collision"/> world it collides through. Mutations requested during a step are
-/// deferred until the step ends.
+/// <see cref="Collision"/> world it collides through. An add or a remove requested during a step
+/// lands as the step ends.
 /// </summary>
 public partial class Scene
 {
@@ -235,8 +235,7 @@ public partial class Scene
     public bool IsFrozen => _freezeTicks > 0 || _frozenThisStep;
 
     /// <summary>
-    /// The length in seconds of the step running now, or of the last one, for motion outside a step callback such as a
-    /// routine's. Zero before the first step.
+    /// The length in seconds of every step of the run, for motion outside a step callback such as a routine's.
     /// </summary>
     /// <example>
     /// <code>
@@ -247,7 +246,8 @@ public partial class Scene
     /// }
     /// </code>
     /// </example>
-    public float StepSeconds { get; private set; }
+    /// <exception cref="InvalidOperationException">The run has not been installed yet.</exception>
+    public float StepSeconds => (float)Run.StepSeconds;
 
     /// <summary>
     /// The key of the document this scene was composed from, or null for a scene built in code. A restart composes the
@@ -286,8 +286,8 @@ public partial class Scene
     /// </exception>
     /// <exception cref="SceneDocumentFormatException">
     /// A placement's or the document's members do not match its class's authorable members, or an entity's
-    /// constructor refuses what its placement authors with an <see cref="ArgumentException"/> or an
-    /// <see cref="InvalidOperationException"/>.
+    /// constructor or a setter of the scene refuses what the document authors with an <see cref="ArgumentException"/>
+    /// or an <see cref="InvalidOperationException"/>.
     /// </exception>
     public Scene(SceneContent content)
         : this()
@@ -833,7 +833,6 @@ public partial class Scene
     internal void RunStep(in StepContext context)
     {
         SteppingTick = context.Tick;
-        StepSeconds = context.DeltaSeconds;
         OnStep(context);
     }
 

@@ -24,7 +24,7 @@ public sealed class DerivationCacheTests
         workspace.Write("Assets/Sprites/packed.png.config.json", """{ "atlas": "game" }""");
         workspace.Write("Assets/game.atlas.json", "{}");
         workspace.Write("Assets/Audio/hum.wav", AudioProbeFixtures.Wav(1, 16, 8000, 800, loop: (100, 700)));
-        workspace.Write("Assets/Sprites/prop.sheet.json", """{ "formatVersion": 1, "texture": "sprites/packed.png", "sockets": [ { "name": "hand" } ], "frames": [ { "name": "a", "x": 0, "y": 0, "width": 2, "height": 2, "pivot": [1, 0.5], "sockets": { "hand": [0, 1.5] } } ], "clips": [ { "name": "idle", "loop": true, "frames": [ { "frame": "a", "ticks": 6 } ] } ] }""");
+        workspace.Write("Assets/Sprites/prop.sheet.json", """{ "texture": "sprites/packed.png", "sockets": [ { "name": "hand" } ], "frames": [ { "name": "a", "x": 0, "y": 0, "width": 2, "height": 2, "pivot": [1, 0.5], "sockets": { "hand": [0, 1.5] } } ], "clips": [ { "name": "idle", "loop": true, "frames": [ { "frame": "a", "ticks": 6 } ] } ] }""");
         workspace.Write("Assets/Fonts/menu.fnt", FontBuildTests.Menu);
         workspace.WritePng("Assets/Fonts/menu.png", 8, 8);
         workspace.Write("Assets/Shaders/tint.fx", "float Amount;\nfloat4 Fragment(SpritePixel pixel)\n{\n    return pixel.Texel * pixel.Tint * Amount;\n}\n");
@@ -102,6 +102,23 @@ public sealed class DerivationCacheTests
         Assert.Equal(["scenes: " + Room], workspace.Built);
     }
 
+    [Theory]
+    [InlineData("Assets/Scenes/room.note")]
+    [InlineData("Shared/room.txt")]
+    public void AFileSavedWhileItIsDerived_IsDerivedAgain(string read)
+    {
+        using ToolWorkspace workspace = new();
+        const string Saved = """{"entities": [ ]}""";
+        workspace.Write("Assets/Scenes/room.note", ImportTests.Scene);
+        workspace.Write(read, ImportTests.Scene);
+        workspace.Configure = build => build.AddImporter(new SavingImporter(read, () => workspace.Write(read, Saved)));
+        workspace.Succeed();
+
+        workspace.Succeed();
+
+        Assert.Equal(Saved, File.ReadAllText(workspace.Full(ToolWorkspace.Imported + "Scenes/room.scene.json")));
+    }
+
     [Fact]
     public void AChangedBuildOfTheDerivingCode_DerivesEverythingAgain()
     {
@@ -150,7 +167,7 @@ public sealed class DerivationCacheTests
         File.WriteAllText(other, "another writer's");
         DerivationCache cache = DerivationCache.Read(workspace.Root, workspace.Root, DateTime.UtcNow, [], CapsuleBuild.Configure([]));
 
-        Assert.ThrowsAny<Exception>(cache.Write);
+        Assert.ThrowsAny<Exception>(() => cache.Write(clean: null));
         Assert.Equal([other], Directory.GetFiles(workspace.Root, "*.tmp"));
         Assert.Equal("another writer's", File.ReadAllText(other));
     }
@@ -164,7 +181,7 @@ public sealed class DerivationCacheTests
         const int Count = 256;
 
         Parallel.For(0, Count, i => cache.Complete("textures", $"Assets/t{i}.png", new DerivationJson { Stamp = $"stamp-{i}" }));
-        cache.Write();
+        cache.Write(clean: null);
 
         using FileStream file = File.OpenRead(Path.Combine(workspace.Root, DerivationCache.FileName));
         Dictionary<string, DerivationJson> entries = System.Text.Json.JsonSerializer.Deserialize(file, DerivationCacheJsonContext.Default.DerivationCacheJson)!.Derivations["textures"];
@@ -268,6 +285,19 @@ public sealed class DerivationCacheTests
         cache.Started = started;
         using FileStream file = File.Create(Path.Combine(workspace.Root, ToolWorkspace.Out, DerivationCache.FileName));
         System.Text.Json.JsonSerializer.Serialize(file, cache, DerivationCacheJsonContext.Default.DerivationCacheJson);
+    }
+
+    // Copies the file it reads, which is saved again as soon as it is read.
+    private sealed class SavingImporter(string read, Action save) : IAssetImporter
+    {
+        public IReadOnlyList<string> Extensions { get; } = [".note"];
+
+        public void Import(AssetImportContext context)
+        {
+            string text = context.ReadAllText(read);
+            save();
+            context.Write(Path.ChangeExtension(context.AssetPath, ".scene.json"), text);
+        }
     }
 
     private sealed class ProbeImporter : IAssetImporter

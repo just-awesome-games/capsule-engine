@@ -15,8 +15,6 @@
       "default": 4096,
       "type": "integer",
       "enum": [
-        1,
-        2,
         4,
         8,
         16,

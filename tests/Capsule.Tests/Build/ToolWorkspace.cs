@@ -120,13 +120,13 @@ internal sealed class ToolWorkspace : IDisposable
         return Write(name, png.ToArray());
     }
 
-    /// <summary>A workspace holding each file at its path under <c>Assets/</c>, a null text as an empty file.</summary>
+    /// <summary>A workspace holding each file at its path under <c>Assets/</c>, a null text as a one-texel PNG.</summary>
     internal static ToolWorkspace Authored(params IEnumerable<(string Path, string? Text)> files)
     {
         ToolWorkspace workspace = new();
         foreach ((string path, string? text) in files)
         {
-            workspace.Write("Assets/" + path, text ?? string.Empty);
+            _ = text is null ? workspace.WritePng("Assets/" + path, 1, 1) : workspace.Write("Assets/" + path, text);
         }
 
         return workspace;
@@ -140,13 +140,18 @@ internal sealed class ToolWorkspace : IDisposable
         return workspace.Fail();
     }
 
-    /// <summary>Generated <paramref name="sources"/> compiled and loaded as the game runs them. A member hands back what it declares.</summary>
-    internal static Assembly Loaded(params string[] sources) =>
-        GeneratorHarness.Loaded(CSharpCompilation.Create(
+    /// <summary>Generated <paramref name="sources"/> compiled with no warning and loaded as the game runs them. A member hands back what it declares.</summary>
+    internal static Assembly Loaded(params string[] sources)
+    {
+        CSharpCompilation game = CSharpCompilation.Create(
             "GeneratedSpecs",
             [.. sources.Select(static source => CSharpSyntaxTree.ParseText(source))],
             GameReferences,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.Empty(game.GetDiagnostics().Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+
+        return GeneratorHarness.Loaded(game);
+    }
 
     /// <summary>Runs the build over <c>Assets/</c>, with <paramref name="options"/> between the paths and the shader tools and formats the targets always pass.</summary>
     /// <returns>The run's exit code.</returns>
