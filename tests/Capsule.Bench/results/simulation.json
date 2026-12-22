@@ -1,15 +1,15 @@
 {
-  "timestamp": "2026-12-15T23:29:33Z",
-  "label": "rung53-change",
+  "timestamp": "2026-12-22T04:49:34Z",
+  "label": "audit-and-performance",
   "lane": "simulation",
   "uncapped": false,
-  "commit": "3769d92f",
+  "commit": "301b99a8",
   "configuration": "Release",
   "nativeAot": true,
   "os": "Microsoft Windows 10.0.26300",
   "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
   "gpu": "AMD Radeon RX 9070 XT",
-  "engineVersion": "0.0.0+3769d92fb7fd96b7ee451a72ef06a94a68641a75",
+  "engineVersion": "0.0.0+301b99a8daf493aa3313910a2c3c17da83574bc0",
   "workloads": [
     {
       "name": "Actors2k",
@@ -20,12 +20,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.18,
-        "p95": 0.229
+        "median": 0.191,
+        "p95": 0.241
       },
       "viewMs": {
-        "median": 0.09,
-        "p95": 0.093
+        "median": 0.092,
+        "p95": 0.094
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -46,8 +46,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.187,
-        "p95": 0.193
+        "median": 0.188,
+        "p95": 0.199
       },
       "viewMs": {
         "median": 0.006,
@@ -72,8 +72,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.188,
-        "p95": 0.194
+        "median": 0.19,
+        "p95": 0.198
       },
       "viewMs": {
         "median": 0.006,
@@ -98,8 +98,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.366,
-        "p95": 0.403
+        "median": 0.367,
+        "p95": 0.405
       },
       "viewMs": {
         "median": 0.006,
@@ -124,8 +124,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.586,
-        "p95": 0.654
+        "median": 0.601,
+        "p95": 0.612
       },
       "viewMs": {
         "median": 0.006,
@@ -150,8 +150,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.265,
-        "p95": 0.277
+        "median": 0.263,
+        "p95": 0.269
       },
       "viewMs": {
         "median": 0.006,
@@ -176,8 +176,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.4,
-        "p95": 0.437
+        "median": 0.427,
+        "p95": 0.44
       },
       "viewMs": {
         "median": 0.006,
@@ -202,8 +202,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.251,
-        "p95": 0.263
+        "median": 0.247,
+        "p95": 0.256
       },
       "viewMs": {
         "median": 0.006,
@@ -228,12 +228,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.451,
-        "p95": 0.48
+        "median": 0.464,
+        "p95": 0.495
       },
       "viewMs": {
-        "median": 0.525,
-        "p95": 0.541
+        "median": 0.491,
+        "p95": 0.503
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -254,14 +254,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 2.535,
-        "p95": 2.671
+        "median": 1.711,
+        "p95": 1.861
       },
       "viewMs": {
         "median": 0.071,
-        "p95": 0.074
+        "p95": 0.073
       },
-      "stepBytes": 1147936,
+      "stepBytes": 1125232,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -280,8 +280,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.312,
-        "p95": 0.318
+        "median": 0.313,
+        "p95": 0.325
       },
       "viewMs": {
         "median": 0,
@@ -307,10 +307,10 @@
       "updateMs": null,
       "stepMs": {
         "median": 0.018,
-        "p95": 0.018
+        "p95": 0.019
       },
       "viewMs": {
-        "median": 0.051,
+        "median": 0.052,
         "p95": 0.054
       },
       "stepBytes": 0,
@@ -332,12 +332,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0,
+        "median": 0.001,
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.256,
-        "p95": 0.262
+        "median": 0.252,
+        "p95": 0.259
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -388,8 +388,8 @@
         "p95": 0.126
       },
       "viewMs": {
-        "median": 0.048,
-        "p95": 0.049
+        "median": 0.05,
+        "p95": 0.052
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -410,12 +410,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.148,
-        "p95": 0.155
+        "median": 0.147,
+        "p95": 0.16
       },
       "viewMs": {
-        "median": 0.39,
-        "p95": 0.399
+        "median": 0.401,
+        "p95": 0.415
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -436,14 +436,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.755,
-        "p95": 0.813
+        "median": 0.739,
+        "p95": 0.802
       },
       "viewMs": {
-        "median": 0.26,
-        "p95": 0.271
+        "median": 0.27,
+        "p95": 0.276
       },
-      "stepBytes": 373456,
+      "stepBytes": 327288,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -462,14 +462,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 3.03,
-        "p95": 3.555
+        "median": 2.424,
+        "p95": 2.817
       },
       "viewMs": {
-        "median": 0.251,
-        "p95": 0.259
+        "median": 0.246,
+        "p95": 0.254
       },
-      "stepBytes": 31833200,
+      "stepBytes": 31564376,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -492,8 +492,8 @@
         "p95": 0
       },
       "viewMs": {
-        "median": 0.014,
-        "p95": 0.014
+        "median": 0.013,
+        "p95": 0.013
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -518,8 +518,8 @@
         "p95": 0
       },
       "viewMs": {
-        "median": 0.014,
-        "p95": 0.014
+        "median": 0.013,
+        "p95": 0.013
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -544,8 +544,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.014,
-        "p95": 0.014
+        "median": 0.013,
+        "p95": 0.013
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -566,12 +566,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.033,
-        "p95": 0.033
+        "median": 0.034,
+        "p95": 0.035
       },
       "viewMs": {
-        "median": 0.03,
-        "p95": 0.031
+        "median": 0.029,
+        "p95": 0.029
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -596,8 +596,8 @@
         "p95": 0
       },
       "viewMs": {
-        "median": 0.015,
-        "p95": 0.015
+        "median": 0.013,
+        "p95": 0.014
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -622,8 +622,8 @@
         "p95": 0.002
       },
       "viewMs": {
-        "median": 0.26,
-        "p95": 0.403
+        "median": 0.247,
+        "p95": 0.266
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -645,11 +645,11 @@
       "updateMs": null,
       "stepMs": {
         "median": 0.07,
-        "p95": 0.074
+        "p95": 0.073
       },
       "viewMs": {
-        "median": 0.586,
-        "p95": 0.597
+        "median": 0.49,
+        "p95": 0.496
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -670,12 +670,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.03,
-        "p95": 0.031
+        "median": 0.031,
+        "p95": 0.032
       },
       "viewMs": {
-        "median": 0.256,
-        "p95": 0.262
+        "median": 0.28,
+        "p95": 0.284
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -696,12 +696,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.057,
-        "p95": 0.061
+        "median": 0.055,
+        "p95": 0.059
       },
       "viewMs": {
-        "median": 4.823,
-        "p95": 4.89
+        "median": 3.864,
+        "p95": 3.911
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -723,11 +723,11 @@
       "updateMs": null,
       "stepMs": {
         "median": 0.048,
-        "p95": 0.05
+        "p95": 0.048
       },
       "viewMs": {
-        "median": 0.582,
-        "p95": 0.593
+        "median": 0.566,
+        "p95": 0.581
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -748,12 +748,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.347,
-        "p95": 0.358
+        "median": 0.367,
+        "p95": 0.38
       },
       "viewMs": {
-        "median": 0.004,
-        "p95": 0.004
+        "median": 0.003,
+        "p95": 0.003
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -778,8 +778,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.104,
-        "p95": 0.12
+        "median": 0.095,
+        "p95": 0.099
       },
       "stepBytes": 0,
       "viewBytes": 2120,
@@ -804,8 +804,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.096,
-        "p95": 0.164
+        "median": 0.09,
+        "p95": 0.095
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -830,8 +830,8 @@
         "p95": 0.002
       },
       "viewMs": {
-        "median": 0.096,
-        "p95": 0.26
+        "median": 0.099,
+        "p95": 0.364
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -852,12 +852,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.151,
-        "p95": 0.287
+        "median": 0.177,
+        "p95": 0.301
       },
       "viewMs": {
-        "median": 0.758,
-        "p95": 0.787
+        "median": 0.748,
+        "p95": 0.769
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -878,12 +878,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.229,
-        "p95": 0.236
+        "median": 0.246,
+        "p95": 0.265
       },
       "viewMs": {
-        "median": 0.123,
-        "p95": 0.13
+        "median": 0.116,
+        "p95": 0.125
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -904,12 +904,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.062,
-        "p95": 0.063
+        "median": 0.063,
+        "p95": 0.064
       },
       "viewMs": {
-        "median": 0.263,
-        "p95": 0.269
+        "median": 0.253,
+        "p95": 0.257
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -930,12 +930,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.201,
+        "median": 0.205,
         "p95": 0.208
       },
       "viewMs": {
-        "median": 0.253,
-        "p95": 0.26
+        "median": 0.252,
+        "p95": 0.257
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -960,8 +960,8 @@
         "p95": 0.003
       },
       "viewMs": {
-        "median": 0.456,
-        "p95": 0.465
+        "median": 0.461,
+        "p95": 0.475
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -986,7 +986,7 @@
         "p95": 0.003
       },
       "viewMs": {
-        "median": 0.492,
+        "median": 0.487,
         "p95": 0.502
       },
       "stepBytes": 0,
@@ -1012,8 +1012,8 @@
         "p95": 0.003
       },
       "viewMs": {
-        "median": 0.493,
-        "p95": 0.503
+        "median": 0.488,
+        "p95": 0.509
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1034,12 +1034,38 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.246,
-        "p95": 6.195
+        "median": 0.243,
+        "p95": 6.138
       },
       "viewMs": {
         "median": 0,
         "p95": 0
+      },
+      "stepBytes": 0,
+      "viewBytes": 0,
+      "frameBytes": null,
+      "intervalMs": null,
+      "gen0Collections": 0,
+      "captureSha256": null,
+      "recordedDrawMs": null,
+      "uploadBytes": null,
+      "textureBytes": null
+    },
+    {
+      "name": "Rigs2k",
+      "mode": "headless",
+      "surface": "640x360-pixel-perfect",
+      "steps": 600,
+      "frames": null,
+      "drawMs": null,
+      "updateMs": null,
+      "stepMs": {
+        "median": 0.592,
+        "p95": 0.614
+      },
+      "viewMs": {
+        "median": 0.437,
+        "p95": 0.447
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1060,14 +1086,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 1.54,
-        "p95": 1.711
+        "median": 1.405,
+        "p95": 1.572
       },
       "viewMs": {
         "median": 0,
         "p95": 0
       },
-      "stepBytes": 13128824,
+      "stepBytes": 13368032,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -1086,14 +1112,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 1.598,
-        "p95": 1.76
+        "median": 1.458,
+        "p95": 1.601
       },
       "viewMs": {
         "median": 0,
         "p95": 0
       },
-      "stepBytes": 13130360,
+      "stepBytes": 13374200,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -1113,7 +1139,7 @@
       "updateMs": null,
       "stepMs": {
         "median": 0.063,
-        "p95": 0.064
+        "p95": 0.065
       },
       "viewMs": {
         "median": 0,
@@ -1194,8 +1220,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.532,
-        "p95": 0.543
+        "median": 0.523,
+        "p95": 0.529
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1220,8 +1246,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.519,
-        "p95": 0.529
+        "median": 0.514,
+        "p95": 0.518
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1246,8 +1272,8 @@
         "p95": 0.001
       },
       "viewMs": {
-        "median": 0.167,
-        "p95": 0.232
+        "median": 0.17,
+        "p95": 0.23
       },
       "stepBytes": 0,
       "viewBytes": 3413928,
@@ -1268,7 +1294,7 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.003,
+        "median": 0.004,
         "p95": 0.004
       },
       "viewMs": {
@@ -1294,8 +1320,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.065,
-        "p95": 0.795
+        "median": 0.066,
+        "p95": 0.851
       },
       "viewMs": {
         "median": 0,
@@ -1320,12 +1346,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.077,
-        "p95": 0.081
+        "median": 0.081,
+        "p95": 0.093
       },
       "viewMs": {
-        "median": 0.526,
-        "p95": 0.56
+        "median": 0.532,
+        "p95": 0.602
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1346,12 +1372,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.096,
-        "p95": 0.102
+        "median": 0.101,
+        "p95": 0.106
       },
       "viewMs": {
-        "median": 0.561,
-        "p95": 0.59
+        "median": 0.583,
+        "p95": 0.628
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1373,7 +1399,7 @@
       "updateMs": null,
       "stepMs": {
         "median": 0,
-        "p95": 0.001
+        "p95": 0.002
       },
       "viewMs": {
         "median": 0.011,
@@ -1398,8 +1424,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.178,
-        "p95": 0.189
+        "median": 0.184,
+        "p95": 0.196
       },
       "viewMs": {
         "median": 0.01,
@@ -1424,11 +1450,11 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.196,
-        "p95": 0.204
+        "median": 0.203,
+        "p95": 0.208
       },
       "viewMs": {
-        "median": 0.011,
+        "median": 0.01,
         "p95": 0.011
       },
       "stepBytes": 0,
@@ -1450,8 +1476,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.229,
-        "p95": 0.237
+        "median": 0.228,
+        "p95": 0.24
       },
       "viewMs": {
         "median": 0.011,
@@ -1476,12 +1502,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.443,
-        "p95": 0.479
+        "median": 0.384,
+        "p95": 0.43
       },
       "viewMs": {
-        "median": 0.048,
-        "p95": 0.051
+        "median": 0.047,
+        "p95": 0.05
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1502,12 +1528,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.465,
-        "p95": 0.514
+        "median": 0.431,
+        "p95": 0.474
       },
       "viewMs": {
-        "median": 0.048,
-        "p95": 0.05
+        "median": 0.047,
+        "p95": 0.049
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1528,12 +1554,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.356,
-        "p95": 0.364
+        "median": 0.352,
+        "p95": 0.361
       },
       "viewMs": {
         "median": 0.232,
-        "p95": 0.237
+        "p95": 0.24
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1554,12 +1580,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.066,
-        "p95": 0.07
+        "median": 0.065,
+        "p95": 0.068
       },
       "viewMs": {
-        "median": 0.09,
-        "p95": 0.093
+        "median": 0.088,
+        "p95": 0.091
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1580,8 +1606,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.716,
-        "p95": 0.735
+        "median": 0.671,
+        "p95": 0.686
       },
       "viewMs": {
         "median": 0.003,
@@ -1606,8 +1632,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 1.377,
-        "p95": 1.645
+        "median": 1.292,
+        "p95": 1.558
       },
       "viewMs": {
         "median": 0.004,
@@ -1632,12 +1658,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.113,
-        "p95": 0.117
+        "median": 0.101,
+        "p95": 0.103
       },
       "viewMs": {
         "median": 0.015,
-        "p95": 0.016
+        "p95": 0.015
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1658,12 +1684,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.565,
-        "p95": 0.608
+        "median": 0.572,
+        "p95": 0.602
       },
       "viewMs": {
-        "median": 0.051,
-        "p95": 0.054
+        "median": 0.049,
+        "p95": 0.05
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1684,12 +1710,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.755,
-        "p95": 0.799
+        "median": 0.73,
+        "p95": 0.767
       },
       "viewMs": {
         "median": 0.05,
-        "p95": 0.053
+        "p95": 0.051
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1736,12 +1762,12 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.371,
-        "p95": 0.459
+        "median": 0.354,
+        "p95": 0.425
       },
       "viewMs": {
-        "median": 0.045,
-        "p95": 0.049
+        "median": 0.044,
+        "p95": 0.048
       },
       "stepBytes": 0,
       "viewBytes": 0,
@@ -1762,14 +1788,14 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.241,
-        "p95": 0.363
+        "median": 0.206,
+        "p95": 0.318
       },
       "viewMs": {
         "median": 0.006,
         "p95": 0.006
       },
-      "stepBytes": 82584,
+      "stepBytes": 89088,
       "viewBytes": 0,
       "frameBytes": null,
       "intervalMs": null,
@@ -1788,8 +1814,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 1.755,
-        "p95": 1.857
+        "median": 1.672,
+        "p95": 1.806
       },
       "viewMs": {
         "median": 0.004,
@@ -1814,8 +1840,8 @@
       "drawMs": null,
       "updateMs": null,
       "stepMs": {
-        "median": 0.237,
-        "p95": 0.242
+        "median": 0.226,
+        "p95": 0.23
       },
       "viewMs": null,
       "stepBytes": 0,
