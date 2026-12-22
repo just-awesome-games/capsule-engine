@@ -4,7 +4,7 @@
        names the clones and imports this file from the engine clone:
 
          <CapsuleSourcePath>../capsule-engine</CapsuleSourcePath>
-         <CapsuleSourceOverrides>JAG.Capsule.Tiled=../capsule-engine-tiled</CapsuleSourceOverrides>
+         <CapsuleSourceOverrides>Acme.Capsule.Notes=../acme-capsule-notes</CapsuleSourceOverrides>
          <Import Project="$(CapsuleSourcePath)/build/Capsule.Build.props" Condition="'$(CapsuleSourcePath)' != ''" />
 
        CapsuleSourceOverrides names other Capsule-family packages as <PackageId>=<path>, several

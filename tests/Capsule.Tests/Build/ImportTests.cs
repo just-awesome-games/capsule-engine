@@ -99,7 +99,7 @@ public sealed class ImportTests
         string absent = FromWorkingDirectory(workspace.Full("Assets/Parts/absent.part"));
         string probed = FromWorkingDirectory(workspace.Write("Assets/Scenes/d.note", NoteImporter.Optional + absent));
         AssetImportContext including = new("Assets/Scenes/a.note", "Assets", workspace.Root);
-        AssetImportContext probing = new(probed, FromWorkingDirectory(workspace.Full("Assets"))) { TileSize = 16 };
+        AssetImportContext probing = new(probed, FromWorkingDirectory(workspace.Full("Assets")));
 
         Assert.Throws<FormatException>(() => new NoteImporter().Import(including));
         new NoteImporter().Import(probing);

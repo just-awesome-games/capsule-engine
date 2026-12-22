@@ -72,7 +72,7 @@ internal static class ImportStep
             claim => new Derivation(
                 claim.Source.Path,
                 [claim.Source.Path],
-                $"importer={claim.Importer.GetType().FullName}; root={pass.Requests.AssetRoot}; tileSize={pass.Configuration.TileSize}; text={(claim.Importer as FontBaker)?.Stamp}",
+                $"importer={claim.Importer.GetType().FullName}; root={pass.Requests.AssetRoot}; text={(claim.Importer as FontBaker)?.Stamp}",
                 // The build project sets the importer's options in code, and its build covers every assembly it references.
                 Assembly.GetEntryAssembly() ?? claim.Importer.GetType().Assembly),
             (claim, files) => Import(pass, claim.Source, claim.Importer, files),
@@ -97,7 +97,7 @@ internal static class ImportStep
     // import hands these on, and nothing reads its outputs again to hash them.
     private static Dictionary<string, FileRecordJson> Import(PipelinePass pass, Request source, IAssetImporter importer, DerivedFiles files)
     {
-        AssetImportContext context = new(source.Path, pass.Requests.AssetRoot, pass.Project) { TileSize = pass.Configuration.TileSize };
+        AssetImportContext context = new(source.Path, pass.Requests.AssetRoot, pass.Project);
         importer.Import(context);
         foreach (string input in context.Inputs)
         {

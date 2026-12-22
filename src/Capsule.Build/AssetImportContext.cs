@@ -24,21 +24,18 @@ public sealed class AssetImportContext
     // The full path a relative path resolves against, or null for the working directory at each read.
     private readonly string? _project;
 
-    /// <summary>The source, relative to the logic project's directory with forward slashes, as <c>Assets/Scenes/room-01.tmj</c>.</summary>
+    /// <summary>The source, relative to the logic project's directory with forward slashes, as <c>Assets/Scenes/room-01.note</c>.</summary>
     /// <remarks>The build runs in the logic project's directory, where the path opens the file.</remarks>
     public string SourcePath { get; }
 
     /// <summary>The asset root, relative to the logic project's directory with forward slashes, as <c>Assets</c>.</summary>
     public string AssetRoot { get; }
 
-    /// <summary>The source's path below the asset root with forward slashes, as <c>Scenes/room-01.tmj</c>.</summary>
+    /// <summary>The source's path below the asset root with forward slashes, as <c>Scenes/room-01.note</c>.</summary>
     public string AssetPath { get; }
 
-    /// <summary>The tile size in pixels that <see cref="CapsuleBuild.WithTileSize"/> configured, or null when the game declares none.</summary>
-    public int? TileSize { get; init; }
-
     /// <summary>Creates a context that imports the source at <paramref name="sourcePath"/> below <paramref name="assetRoot"/> from files on disk.</summary>
-    /// <param name="sourcePath">The source relative to the working directory, as <c>Assets/Scenes/room-01.tmj</c>, or an absolute path.</param>
+    /// <param name="sourcePath">The source relative to the working directory, as <c>Assets/Scenes/room-01.note</c>, or an absolute path.</param>
     /// <param name="assetRoot">The asset root relative to the working directory, as <c>Assets</c>, or an absolute path.</param>
     public AssetImportContext(string sourcePath, string assetRoot)
         : this(sourcePath, assetRoot, project: null)
@@ -68,11 +65,11 @@ public sealed class AssetImportContext
     public IReadOnlyList<(string AssetPath, byte[] Contents)> Outputs => _outputs;
 
     /// <summary>Reads the whole file at <paramref name="path"/> and makes it an input of this import.</summary>
-    /// <param name="path">The file relative to the logic project's directory as <see cref="SourcePath"/> is spelled, as <c>Assets/Tilesets/cave.tsj</c>, or an absolute path.</param>
+    /// <param name="path">The file relative to the logic project's directory as <see cref="SourcePath"/> is spelled, as <c>Assets/Parts/shared.part</c>, or an absolute path.</param>
     /// <example>
-    /// A map reads the tileset it names, relative to itself:
+    /// A source reads the part it names, relative to itself:
     /// <code>
-    /// byte[] tileset = context.ReadAllBytes(Path.Combine(Path.GetDirectoryName(context.SourcePath)!, map.TilesetSource));
+    /// byte[] part = context.ReadAllBytes(Path.Combine(Path.GetDirectoryName(context.SourcePath)!, note.Part));
     /// </code>
     /// </example>
     public byte[] ReadAllBytes(string path)

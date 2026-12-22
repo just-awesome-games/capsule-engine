@@ -77,14 +77,9 @@ done
 ## 6. Move the consumers
 
 Each consumer pins an exact version on each Capsule `PackageReference`, as
-[`docs/build-and-publish.md`](docs/build-and-publish.md#consuming-capsule) shows. The engine
-releases first, then the module, then the games:
-
-1. `capsule-engine-tiled`: follow its `RELEASING.md`. It pins the new `JAG.Capsule` and
-   `JAG.Capsule.Build`, regenerates its lock files and releases the module.
-2. Each game consuming the packages: bump the version on its `JAG.Capsule*` references, including
-   `JAG.Capsule.Tiled` once the module has released. Then regenerate its committed lock files in
-   package mode with `dotnet restore -p:CapsuleSourcePath= --force-evaluate`.
+[`docs/build-and-publish.md`](docs/build-and-publish.md#consuming-capsule) shows. In each game,
+bump the version on its `JAG.Capsule*` references, then regenerate its committed lock files in package
+mode with `dotnet restore -p:CapsuleSourcePath= --force-evaluate`.
 
 ## Native packages
 

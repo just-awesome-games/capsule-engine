@@ -263,5 +263,4 @@ Documents are authored anywhere under the logic project's `Assets/`. The build s
 An editor's own format enters through an authoring module, a package that ships an
 [importer](packages.md#writing-an-importer). The importer builds a `SceneDocument` of entries
 carrying their members as JSON and writes it with `document.ToJson()`. The engine validates, keys and
-ships each document it writes like a hand-authored one at that path. JAG Studios publishes the Tiled module as
-`JAG.Capsule.Tiled` from [capsule-engine-tiled](https://github.com/just-awesome-games/capsule-engine-tiled).
+ships each document it writes like a hand-authored one at that path.

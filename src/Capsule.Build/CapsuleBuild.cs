@@ -14,8 +14,7 @@ namespace Capsule.Build;
 /// <example>
 /// <code>
 /// return CapsuleBuild.Configure(args)
-///     .AddImporter(new TiledImporter())
-///     .WithTileSize(16)
+///     .AddImporter(new NoteImporter())
 ///     .Run();
 /// </code>
 /// </example>
@@ -29,8 +28,6 @@ public sealed class CapsuleBuild
     private readonly List<(string Extension, IAssetImporter Importer)> _claims = [];
 
     internal IReadOnlyList<(string Extension, IAssetImporter Importer)> Claims => _claims;
-
-    internal int? TileSize { get; private set; }
 
     // The tile-map keys a run after a compile read from the logic assembly, or null to build with the kept ones.
     internal string[]? TileMaps { get; private set; }
@@ -73,14 +70,14 @@ public sealed class CapsuleBuild
         string name = importer.GetType().Name;
         if (importer.Extensions is not { Count: > 0 } extensions)
         {
-            throw new ArgumentException($"The importer {name} claims no extension. Return the extensions of the sources it reads, as \".tmj\".", nameof(importer));
+            throw new ArgumentException($"The importer {name} claims no extension. Return the extensions of the sources it reads, as \".note\".", nameof(importer));
         }
 
         foreach (string extension in extensions)
         {
             if (extension is not ['.', _, ..])
             {
-                throw new ArgumentException($"The importer {name} claims \"{extension}\", which is no extension. Start each extension with '.', as \".tmj\".", nameof(importer));
+                throw new ArgumentException($"The importer {name} claims \"{extension}\", which is no extension. Start each extension with '.', as \".note\".", nameof(importer));
             }
 
             if (AssetType.AdmittedExtensions.FirstOrDefault(admitted => Overlaps(admitted, extension)) is { } admittedBy)
@@ -95,16 +92,6 @@ public sealed class CapsuleBuild
         }
 
         _claims.AddRange(extensions.Select(extension => (extension, importer)));
-
-        return this;
-    }
-
-    /// <summary>Declares the game's tile size in pixels, which every importer reads as <see cref="AssetImportContext.TileSize"/>.</summary>
-    /// <remarks>A game with no one tile size leaves it unset, and each tile map declares its own.</remarks>
-    public CapsuleBuild WithTileSize(int pixels)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixels);
-        TileSize = pixels;
 
         return this;
     }

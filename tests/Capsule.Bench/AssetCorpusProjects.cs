@@ -60,12 +60,11 @@ internal static class AssetCorpusProjects
 
         return CapsuleBuild.Configure(args)
             .AddImporter(new RoomImporter())
-            .WithTileSize(16)
             .Run();
 
         """;
 
-    // Reads its palette through the import context, as a map importer reads the tileset a map names.
+    // Reads its palette through the import context, which makes the palette an input of every room naming it.
     private const string RoomImporter = """
         using System.Text;
         using Capsule.Build;

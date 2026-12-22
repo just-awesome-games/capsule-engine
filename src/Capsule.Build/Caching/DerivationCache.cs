@@ -336,7 +336,6 @@ internal sealed class DerivationCache
 
         Add(stamp, pass.Requests.AssetRoot);
         Add(stamp, pass.Requests.Shipping ? 1 : 0);
-        Add(stamp, pass.Configuration.TileSize ?? -1);
         Add(stamp, pass.Configuration.SourceLanguage);
         Add(stamp, pass.Configuration.FallbackLanguage ?? string.Empty);
 

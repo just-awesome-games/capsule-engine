@@ -56,7 +56,7 @@ one package named for its role:
 | --- | --- |
 | Logic | `JAG.Capsule`, the API the game is written against and the build targets that run its asset build. |
 | Shell | `JAG.Capsule.Runtime`, the host, which brings SDL3. |
-| Build | `JAG.Capsule.Build`, the build it runs, and any importer package, such as `JAG.Capsule.Tiled`. |
+| Build | `JAG.Capsule.Build`, the build it runs, and any importer package. |
 
 Build-time code reaches only the build project, and none of it ships with the game. The logic and shell
 projects also state their role, which the build and the generators read:
@@ -124,7 +124,7 @@ engine clone's `build/Capsule.Build.props`:
 <Project>
   <PropertyGroup>
     <CapsuleSourcePath>../capsule-engine</CapsuleSourcePath>
-    <CapsuleSourceOverrides>JAG.Capsule.Tiled=../capsule-engine-tiled</CapsuleSourceOverrides>
+    <CapsuleSourceOverrides>Acme.Capsule.Notes=../acme-capsule-notes</CapsuleSourceOverrides>
   </PropertyGroup>
   <Import Project="$(CapsuleSourcePath)/build/Capsule.Build.props" Condition="'$(CapsuleSourcePath)' != ''" />
 </Project>

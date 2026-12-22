@@ -35,8 +35,8 @@ A package's ID and its root namespace both start with its publisher's own prefix
 
 The bare `Capsule` namespace root belongs to the engine. A package that declares `Capsule.Pathfinding`
 collides with any later engine namespace of that name, in every game that references both. The
-`JAG.Capsule` package ID prefix belongs to JAG Studios, whose own packages use it, as `JAG.Capsule.Tiled`
-does. The `capsule-engine` tag lets a package search find every Capsule package in one place.
+`JAG.Capsule` package ID prefix belongs to JAG Studios' own packages. The `capsule-engine` tag lets a package
+search find every Capsule package in one place.
 
 ## The build project
 
@@ -46,12 +46,11 @@ logic project's directory. The run reads every file under `Assets/` and writes w
 types derive from `TileMap`, whose cells a scene document ships packed. It builds again only when that set changed. Game-wide build configuration and importers live on `CapsuleBuild`:
 
 ```csharp
+using Acme.Capsule.Notes;
 using Capsule.Build;
-using JAG.Capsule.Tiled;
 
 return CapsuleBuild.Configure(args)
-    .AddImporter(new TiledImporter())
-    .WithTileSize(16)
+    .AddImporter(new NoteImporter())
     .Run();
 ```
 
