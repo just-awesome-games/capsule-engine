@@ -51,7 +51,7 @@ internal static class CrowdWorkload
         }
 
         Scene scene = new();
-        scene.Add(SceneFixtures.Colliding(new TileGrid(TileSize, TilesWide, TilesHigh, CollisionWorkload.Palette, cells, Atlas, 2)));
+        scene.Add(SceneFixtures.Colliding(SceneFixtures.Painted(TileSize, TilesWide, TilesHigh, CollisionWorkload.Palette, cells, Atlas, 2)));
         scene.Add(new Slab(new Vector2(8 * TileSize, 4 * TileSize)));
 
         for (int index = 0; index < Players; index++)

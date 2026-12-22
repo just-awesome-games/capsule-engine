@@ -225,7 +225,7 @@ public sealed class SlopeTests
     [InlineData(-1f)]
     public void AGroundedBox_WalkingDownOntoAStepsCorner_StaysOnTopOfIt(float way)
     {
-        Scene scene = SceneFixtures.Terrain(StepGrid(way < 0f)).Started();
+        Scene scene = SceneFixtures.Terrain(StepMap(way < 0f)).Started();
         SceneFixtures.Body body = new(new Vector2(way > 0f ? 8f : 120f, -1f), blocksOn: "solid");
         body.Collider.Size = new Vector2(16f, 32f);
         body.Collider.Offset = new Vector2(-8f, -32f);
@@ -315,7 +315,7 @@ public sealed class SlopeTests
 
     // Flat ground, a 1:4 descent, a 1:2 descent whose foot is at 16, and a 1:4 descent that starts
     // again at 12, with ground below all of it. Mirrored, the same terrain descends to the left.
-    private static TileGrid StepGrid(bool mirrored)
+    private static TileMap StepMap(bool mirrored)
     {
         TileType Piece(string name, params Vector2[] points)
         {
@@ -344,12 +344,11 @@ public sealed class SlopeTests
             }
         }
 
-        return new TileGrid(
+        return SceneFixtures.Painted(
             SceneFixtures.TileSize,
             8,
             3,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "solid", Cell = 0, Layer = "solid" },
                 Piece("quarter-top", new(0f, 0f), new(16f, 4f), new(16f, 16f), new(0f, 16f)),
                 Piece("quarter-upper", new(0f, 4f), new(16f, 8f), new(16f, 16f), new(0f, 16f)),

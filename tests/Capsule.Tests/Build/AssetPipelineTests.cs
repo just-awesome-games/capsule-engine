@@ -19,7 +19,7 @@ public sealed class AssetPipelineTests
     {
         using ToolWorkspace workspace = new();
         workspace.Configure = static build => build.AddImporter(new NoteImporter());
-        workspace.Write("Assets/Scenes/broken.scene.json", """{ "entities": [ { "id": 1, "x": 0, "y": 0 } ] }""");
+        workspace.Write("Assets/Scenes/broken.scene.json", """{ "entities": [ { "x": 0, "y": 0 } ] }""");
         workspace.Write("Assets/Scenes/hall.scene.json", ImportTests.Scene);
         workspace.Write("Assets/Audio/hum.wav", "not a wav");
         workspace.Write("Assets/Notes/broken.note", NoteImporter.Broken);
@@ -197,7 +197,7 @@ public sealed class AssetPipelineTests
             workspace.Write("Assets/Scenes/b.note", NoteImporter.Broken),
             workspace.Write("Assets/Scenes/n3.memo", Scene),
             workspace.Write("Assets/Audio/hum.wav", "not a wav"),
-            workspace.Write("Assets/Scenes/broken.scene.json", """{ "entities": [ { "id": 1 } ] }"""),
+            workspace.Write("Assets/Scenes/broken.scene.json", """{ "entities": [ { "x": 0 } ] }"""),
         ];
 
         string errors = SameAtEitherDegree(workspace);

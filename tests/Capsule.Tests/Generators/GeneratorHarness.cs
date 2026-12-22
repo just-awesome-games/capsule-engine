@@ -50,7 +50,7 @@ internal static partial class GeneratorHarness
     internal const string GameCamera = "public sealed class GameCamera : Camera;";
 
     internal static readonly ImmutableArray<MetadataReference> References =
-        Referenced(null, typeof(Entity).Assembly, typeof(TileGrid).Assembly, typeof(object).Assembly);
+        Referenced(null, typeof(Entity).Assembly, typeof(TileMap).Assembly, typeof(object).Assembly);
 
     internal static IEnumerable<Diagnostic> Errors(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -182,9 +182,9 @@ internal static partial class GeneratorHarness
     /// <summary>A scene document of <paramref name="entries"/>, the entity objects written between its brackets.</summary>
     internal static string Entities(string entries) => "{\"entities\": [" + entries + "]}";
 
-    /// <summary>Composes the scene <paramref name="key"/> names from the document <paramref name="json"/>.</summary>
-    internal static Scene Composed(SceneRegistry registry, string json, string key = "scenes/room") =>
-        registry.Create(new SceneKey(key), SceneDocument.Parse(json));
+    /// <summary>Composes the scene <paramref name="key"/> names from the document <paramref name="json"/> and its tile files.</summary>
+    internal static Scene Composed(SceneRegistry registry, string json, string key = "scenes/room", IReadOnlyDictionary<string, string>? tileFiles = null) =>
+        registry.Create(new SceneKey(key), SceneDocument.Parse(json, tileFiles));
 
     /// <summary>The value of a public instance property, read off the owner's runtime type.</summary>
     internal static object? Member(object owner, string name) =>

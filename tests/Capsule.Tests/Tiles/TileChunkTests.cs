@@ -24,7 +24,7 @@ public sealed class TileChunkTests
     [Fact]
     public void RetainedChunks_DrawTheTiles_AsTheViewScrollsAcrossChunks_AndPastTheCap()
     {
-        Frames frames = new(Grid(320, 256));
+        Frames frames = new(Map(320, 256));
         for (int step = 0; step < 40; step++)
         {
             frames.Step((scene, _) => scene.Camera.Center = new Vector2(230f + (step * 7f), 180f + (step * 5f)));
@@ -46,7 +46,7 @@ public sealed class TileChunkTests
     [Fact]
     public void EditedCells_DrawTheirNewTiles_WhereABlockEmptiesAndWhereItFillsAgain()
     {
-        Frames frames = new(Grid(64, 48));
+        Frames frames = new(Map(64, 48));
         frames.Step();
         frames.AssertSame();
 
@@ -72,7 +72,7 @@ public sealed class TileChunkTests
     [Fact]
     public void AnimatedTiles_DrawTheirFrames_AndAChunkWithoutOneKeepsItsInstances()
     {
-        Frames frames = new(Grid(64, 32, falls: true));
+        Frames frames = new(Map(64, 32, falls: true));
         frames.Step();
         frames.AssertSame();
         SpriteInstance[] still = frames.Kept[(1, 0)];
@@ -90,7 +90,7 @@ public sealed class TileChunkTests
     [Fact]
     public void AMapFadingOrFlashing_WritesItsTiles_AndASteadyStyleIsRetained()
     {
-        Frames frames = new(Grid(64, 48));
+        Frames frames = new(Map(64, 48));
         frames.Step();
         for (int step = 1; step <= 4; step++)
         {
@@ -116,7 +116,7 @@ public sealed class TileChunkTests
     [Fact]
     public void AChunkDrawnFromAnotherTexturePage_IsWrittenOnIt()
     {
-        Frames frames = new(Grid(64, 48));
+        Frames frames = new(Map(64, 48));
         frames.Step();
         frames.AssertSame();
 
@@ -128,7 +128,7 @@ public sealed class TileChunkTests
     [Fact]
     public void ARemovedMap_DrawsNothing_AndItsChunksLetGoOfIt()
     {
-        Frames frames = new(Grid(64, 48));
+        Frames frames = new(Map(64, 48));
         frames.Step();
         frames.AssertSame();
 
@@ -147,7 +147,7 @@ public sealed class TileChunkTests
     [Fact]
     public void AFrameReachingMoreNewChunksThanItKeeps_DrawsTheRestFromTheirTiles_UntilItKeepsThemAll()
     {
-        Frames frames = new(Grid(320, 256), new Vector2(1000f, 600f), new Vector2(2000f, 1200f));
+        Frames frames = new(Map(320, 256), new Vector2(1000f, 600f), new Vector2(2000f, 1200f));
         frames.Step();
         List<int> shown = [];
         for (int frame = 0; frame < 6; frame++)
@@ -192,9 +192,9 @@ public sealed class TileChunkTests
         Assert.Contains("(0, 0)", thrown.Message, StringComparison.Ordinal);
     }
 
-    // A grid of rock and ledge in four facings, one cell in sixteen empty, where block (2, 1) holds one cell and the
+    // A map of rock and ledge in four facings, one cell in sixteen empty, where block (2, 1) holds one cell and the
     // chunk at (1, 0) none that animates. With falls, the first chunk holds some cells of an animated entry.
-    internal static TileGrid Grid(int width, int height, bool falls = false)
+    internal static TileMap Map(int width, int height, bool falls = false)
     {
         int[] tiles = new int[width * height];
         TileTransform[] transforms = new TileTransform[tiles.Length];
@@ -209,12 +209,11 @@ public sealed class TileChunkTests
             transforms[cell] = tiles[cell] == 0 ? TileTransform.None : (TileTransform)(mix / 2 % 4);
         }
 
-        return new TileGrid(
+        return SceneFixtures.Painted(
             TileSize,
             width,
             height,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "rock", Cell = 0 },
                 new TileType { Name = "ledge", Cell = 1 },
                 new TileType { Name = "falls", Frames = [new(1, 2), new(2, 3)] },
@@ -231,7 +230,7 @@ public sealed class TileChunkTests
     {
         Scene scene = new();
         SceneFixtures.Open(scene, new Vector2(230f, 180f), new Vector2(200f, 120f));
-        TileMap map = new(Grid(64, 48));
+        TileMap map = Map(64, 48);
         scene.Add(map);
         using (SceneSimulation simulation = new(scene, null, null, lender))
         {
@@ -269,10 +268,10 @@ public sealed class TileChunkTests
         // How many chunks the last frame drew from their tiles, having no room to keep them yet.
         internal int Shown { get; private set; }
 
-        internal Frames(TileGrid grid, Vector2? centre = null, Vector2? viewport = null)
+        internal Frames(TileMap painted, Vector2? centre = null, Vector2? viewport = null)
         {
-            _expanded = Build(grid, null, centre ?? new Vector2(230f, 180f), viewport ?? new Vector2(200f, 120f));
-            _retained = Build(grid, new ViewLender { RetainsDrawState = true }, centre ?? new Vector2(230f, 180f), viewport ?? new Vector2(200f, 120f));
+            _expanded = Build(painted, null, centre ?? new Vector2(230f, 180f), viewport ?? new Vector2(200f, 120f));
+            _retained = Build(painted, new ViewLender { RetainsDrawState = true }, centre ?? new Vector2(230f, 180f), viewport ?? new Vector2(200f, 120f));
         }
 
         internal FrameView Retained => _retained.Simulation.View;
@@ -297,11 +296,12 @@ public sealed class TileChunkTests
             Assert.Equal(Drawn(_expanded.Simulation.View, page), Drawn(Retained, page));
         }
 
-        private static (Scene, TileMap, SceneSimulation) Build(TileGrid grid, ViewLender? lender, Vector2 centre, Vector2 viewport)
+        private static (Scene, TileMap, SceneSimulation) Build(TileMap painted, ViewLender? lender, Vector2 centre, Vector2 viewport)
         {
             Scene scene = new();
             SceneFixtures.Open(scene, centre, viewport);
-            TileMap map = new(grid);
+            TileMap map = new(painted.TileSet, painted.Width, painted.Height);
+            map.CopyTiles(painted, new TileRegion(0, 0, map.Width, map.Height), 0, 0);
             scene.Add(Holding(new Vector2(200f, 150f), -1));
             scene.Add(map);
             scene.Add(Holding(new Vector2(260f, 170f), 1));

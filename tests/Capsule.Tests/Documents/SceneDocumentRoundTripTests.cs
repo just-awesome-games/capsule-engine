@@ -46,11 +46,11 @@ public sealed class SceneDocumentRoundTripTests
     [Fact]
     public void ANamedEntry_RoundTrips()
     {
-        const string Json = """{"entities":[{"id":1,"name":"north","type":"tile-map"},{"name":"east","type":"coin"}]}""";
+        const string Json = """{"entities":[{"id":"first","name":"north","type":"tile-map"},{"name":"east","type":"coin"}]}""";
 
         SceneDocument document = SceneDocument.Parse(Json);
 
-        Assert.Equal(new SceneDocumentEntry("tile-map", new EntitySpawn(Vector2.Zero) { Name = "north" }) { Id = 1 }, document.Entries[0]);
+        Assert.Equal(new SceneDocumentEntry("tile-map", new EntitySpawn(Vector2.Zero) { Name = "north" }) { Id = "first" }, document.Entries[0]);
         Assert.Equal(Json, document.ToJson());
     }
 
@@ -92,7 +92,7 @@ public sealed class SceneDocumentRoundTripTests
     // A game entry's members are its class's to read, and the writer keeps their values as authored. Entry fields
     // are recognised only inside the entities array, never in the scene's own members.
     [Theory]
-    [InlineData("""{"entities":[{"id":1,"type":"lift","x":8,"rise":96.5,"tiles":[1,2],"shape":["["],"path":[[0,0],[48,-1.5]],"label":null}]}""")]
+    [InlineData("""{"entities":[{"id":"first","type":"lift","x":8,"rise":96.5,"tiles":[1,2],"shape":["["],"path":[[0,0],[48,-1.5]],"label":null}]}""")]
     [InlineData("""{"metadata":{"type":1},"entities":[]}""")]
     public void MembersTheFormatDoesNotRead_RoundTripAsAuthored(string json) =>
         Assert.Equal(json, SceneDocument.Parse(json).ToJson());

@@ -15,6 +15,7 @@ using Capsule.Build.Sheets;
 using Capsule.Build.Strings;
 using Capsule.Build.Textures;
 using Capsule.Scenes;
+using Capsule.Tiles;
 
 namespace Capsule.Build.Schemas;
 
@@ -53,6 +54,8 @@ internal static class FormatSchemas
         ("anim.schema.json", "Capsule animation library", AnimJsonContext.Default.AnimJson),
         ("font.schema.json", "Capsule baked font", FontBakeJsonContext.Default.FontBakeJson),
         ("scene.schema.json", "Capsule scene document", SceneDocumentJsonContext.Default.SceneDocumentJson),
+        ("tilemap.schema.json", "Capsule tile map", TileMapJsonContext.Default.TileMapJson),
+        ("tileset.schema.json", "Capsule tile set", TileSetJsonContext.Default.TileSetJson),
         ("strings.schema.json", "Capsule string table", null),
     ];
 

@@ -46,24 +46,10 @@ internal static partial class PropertySchema
             nullable = true;
         }
 
-        // An array is its element type written as a JSON array. Only the array itself may be null. A
-        // ReadOnlyMemory<T> is written the same way, and every composition of one document shares its elements.
+        // An array is its element type written as a JSON array. Only the array itself may be null.
         string? elementRefusal = null;
         IArrayTypeSymbol? array = type as IArrayTypeSymbol;
-        INamedTypeSymbol? memory = type is INamedTypeSymbol { IsGenericType: true } generic
-            && SymbolEqualityComparer.Default.Equals(generic.OriginalDefinition, compilation.GetTypeByMetadataName(MetadataNames.ReadOnlyMemory))
-                ? generic
-                : null;
-        if (memory is not null)
-        {
-            type = memory.TypeArguments[0];
-            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }
-                || (type.IsReferenceType && memory.TypeArgumentNullableAnnotations[0] == NullableAnnotation.Annotated))
-            {
-                elementRefusal = $"has type '{declared.ToDisplayString()}', whose elements may be null. Make the elements non-nullable, or make the memory itself nullable";
-            }
-        }
-        else if (array is not null)
+        if (array is not null)
         {
             type = array.ElementType;
             if (array.Rank != 1 || type is IArrayTypeSymbol)
@@ -77,18 +63,20 @@ internal static partial class PropertySchema
             }
         }
 
-        bool many = array is not null || memory is not null;
-        (PropertyKind kind, string? converter, EquatableArray<(string, string)> names, string? unsupported) =
-            Classify(type, !many && nullable && type.IsValueType, compilation, (many ? declared : type).ToDisplayString());
-        if (memory is not null && unsupported is null && kind is not (PropertyKind.BuiltIn or PropertyKind.Named or PropertyKind.Flags or PropertyKind.Object))
+        // A tile map is written as a path, and the set it paints from lists tile types.
+        bool tileMap = SymbolEqualityComparer.Default.Equals(type, compilation.GetTypeByMetadataName(MetadataNames.TileMapFile));
+        if (tileMap)
         {
-            unsupported = $"has type '{declared.ToDisplayString()}'. Every scene composed from one document shares a ReadOnlyMemory member's elements, which must be a built-in type, an enum, a definition or a class of authorable members. Declare '{type.ToDisplayString()}[]'";
+            type = compilation.GetTypeByMetadataName(MetadataNames.TileType)!;
         }
 
+        bool many = array is not null || tileMap;
+        (PropertyKind kind, string? converter, EquatableArray<(string, string)> names, string? unsupported) =
+            Classify(type, !many && nullable && type.IsValueType, compilation, (many ? declared : type).ToDisplayString());
         unsupported = elementRefusal ?? unsupported;
         bool reference = kind == PropertyKind.Reference;
 
-        // An object member without a setter is filled in place. An array or a memory of objects is always built anew.
+        // An object member without a setter is filled in place. An array of objects is always built anew.
         bool fills = kind == PropertyKind.Object && !many;
         bool marked = mark?.NamedArguments.Any(static named => named is { Key: "Required", Value.Value: true }) ?? false;
         string key = CamelCase(member is IFieldSymbol && member.Name.StartsWith("_", StringComparison.Ordinal) ? member.Name.Substring(1) : member.Name);
@@ -103,6 +91,7 @@ internal static partial class PropertySchema
             : Misuse(member, fills)
                 ?? RoleMisuse(role, keyword, marked, reference)
                 ?? unsupported
+                ?? (tileMap && member.ContainingType.ToDisplayString() != MetadataNames.TileMap ? "is a tile map file, which only the engine's TileMap takes. Derive from TileMap to place one" : null)
                 ?? (Reserved(reserved, compilation).Contains(key) ? $"takes the key '{key}', which the scene document reserves for its own field there. Rename the member" : null);
 
         if (refusal is null && kind == PropertyKind.Object && objects is not null && type is INamedTypeSymbol objectType)
@@ -136,7 +125,7 @@ internal static partial class PropertySchema
             type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             nullable,
             many,
-            memory is not null,
+            tileMap,
             names,
             converter,
             refusal,

@@ -26,12 +26,11 @@ public sealed class TileTransformTests
             points[index] = new Vector2(expected[index * 2], expected[(index * 2) + 1]);
         }
 
-        TileMap map = SceneFixtures.Colliding(new TileGrid(
+        TileMap map = SceneFixtures.Colliding(SceneFixtures.Painted(
             Size,
             2,
             1,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "slope", Layer = "solid", Shape = CollisionFixtures.SlopeUpPoints },
                 new TileType { Name = "authored", Layer = "solid", Shape = points },
             ],
@@ -45,7 +44,7 @@ public sealed class TileTransformTests
         CollisionGrid2D grid = map.Get<TileMapCollider2D>().Grid!;
         Assert.Equal(Sorted(grid.EdgesAt(1, 0)), Sorted(grid.EdgesAt(0, 0)));
         Assert.Equal(transform, map.TransformAt(0, 0));
-        Assert.Equal("slope", map.TileAt(0, 0).Name);
+        Assert.Equal("slope", map.TileAt(0, 0)?.Name);
     }
 
     // Where the renderer puts each texel of a drawn tile is where the transform puts that point. The
@@ -64,15 +63,15 @@ public sealed class TileTransformTests
     {
         const float texel = 1f / 64f;
         Scene scene = new();
-        scene.Add(new TileMap(new TileGrid(
+        scene.Add(SceneFixtures.Painted(
             Size,
             3,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "tile", Cell = 1 }],
+            [new TileType { Name = "tile", Cell = 1 }],
             [0, 1, 0],
             SceneFixtures.Atlas,
             2,
-            [TileTransform.None, transform, TileTransform.None])));
+            [TileTransform.None, transform, TileTransform.None]));
         SceneFixtures.Open(scene, new Vector2(1.5f * Size, Size / 2f), new Vector2(3 * Size, Size));
         using SceneSimulation simulation = new(scene);
         simulation.Step(SceneFixtures.Step());

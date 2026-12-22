@@ -1,0 +1,62 @@
+{
+  "$schema": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/tilemap.schema.json",
+  "tileSet": "tilesets/terrain.tileset.json",
+  "width": 40,
+  "height": 12,
+  "blocks": {
+    "0,0": [
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . . . . . . . . . . . . . . .",
+      "ground . brick . . . . . . . . . . . . .",
+      "ground . . . . . . . ledge ledge ledge ledge ledge . ledge .",
+      "ground . . mound . . . . . . . . . . . .",
+      "ground ground ground ground ground ground ice ice ice ice ice ground ground ground ground ground",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ],
+    "16,0": [
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". falls . . . . . . . . . . . . ledge ledge",
+      ". falls . . . . . . . . . . . . . .",
+      ". falls . . . . . . . . . . . . . .",
+      "ledge falls . slope ground ground slope:x . . . . . . . . .",
+      ". falls slope ground ground ground ground slope:x . curb:y . . . . . .",
+      "ground ground ground ground ground ground ground ground ground ground ground ground ground ground ground ground",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ],
+    "32,0": [
+      ". . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      "brick . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      "ledge ledge ledge . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      ". . . girder girder girder . ground . . . . . . . .",
+      ". . ground . . . . ground . . . . . . . .",
+      "ground ground ground belt belt belt ground ground . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ]
+  }
+}

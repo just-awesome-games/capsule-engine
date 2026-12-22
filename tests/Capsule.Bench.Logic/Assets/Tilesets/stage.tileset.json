@@ -1,0 +1,9 @@
+{
+  "texture": "textures/terrain.png",
+  "tileSize": 16,
+  "columns": 2,
+  "tiles": {
+    "rock": { "cell": 0, "layer": "solid" },
+    "ledge": { "cell": 1, "layer": "platform" }
+  }
+}

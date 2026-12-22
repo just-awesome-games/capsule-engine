@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -81,68 +80,41 @@ internal sealed class CellBlocks
         }
     }
 
-    // Cells from row-major values and variants, Width * Height of each. An empty variants span means every
-    // variant is 0.
-    internal static CellBlocks FromDense(int width, int height, ReadOnlySpan<int> values, ReadOnlySpan<byte> variants)
-    {
-        CellBlocks cells = new(width, height);
-        long area = (long)width * height;
-        if (values.Length != area)
-        {
-            throw new ArgumentException($"values has {values.Length} entries but {width}x{height} requires {area}.", nameof(values));
-        }
-
-        if (!variants.IsEmpty && variants.Length != area)
-        {
-            throw new ArgumentException($"variants has {variants.Length} entries but {width}x{height} requires {area}.", nameof(variants));
-        }
-
-        // Each row skips its runs of empty cells a vector at a time. A turned cell with value 0 is the rare
-        // case, written in a second pass.
-        for (int y = 0; y < height; y++)
-        {
-            int row = y * width;
-            for (int x = 0; x < width; x++)
-            {
-                int skip = values.Slice(row + x, width - x).IndexOfAnyExcept(0);
-                if (skip < 0)
-                {
-                    break;
-                }
-
-                x += skip;
-                int value = values[row + x];
-                if ((uint)value > MaxValue)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(values), value, $"values[{row + x}] is {value}. Keep every value in 0..{MaxValue}.");
-                }
-
-                cells.Set(x, y, value, variants.IsEmpty ? 0 : variants[row + x]);
-            }
-        }
-
-        for (int index = variants.IsEmpty ? -1 : variants.IndexOfAnyExcept((byte)0); index >= 0;)
-        {
-            if (values[index] == 0)
-            {
-                cells.Set(index % width, index / width, 0, variants[index]);
-            }
-
-            int next = variants[(index + 1)..].IndexOfAnyExcept((byte)0);
-            index = next < 0 ? -1 : index + 1 + next;
-        }
-
-        return cells;
-    }
-
     // The cell's position within its block.
     internal static int CellOf(int x, int y) => ((y & Mask) << BlockShift) | (x & Mask);
 
     // A copy that reads these cells until it writes one. This storage is never written through it.
     internal CellBlocks Share() => new(this);
 
-    // A new empty block at block column bx and block row by, where none is yet, which the caller fills.
-    internal Block Add(int bx, int by) => _blocks[(by * BlocksWide) + bx] = new Block();
+    // Every painted block after its place, which Load reads back. A value is little-endian, as every platform the engine
+    // runs on holds it.
+    internal void Save(BinaryWriter writer)
+    {
+        writer.Write(Width);
+        writer.Write(Height);
+        writer.Write(_blocks.Count(static block => block is { Empty: false }));
+        for (int index = 0; index < _blocks.Length; index++)
+        {
+            if (_blocks[index] is { Empty: false } block)
+            {
+                writer.Write(index);
+                block.Save(writer);
+            }
+        }
+    }
+
+    internal static CellBlocks Load(BinaryReader reader)
+    {
+        CellBlocks cells = new(reader.ReadInt32(), reader.ReadInt32());
+        for (int left = reader.ReadInt32(); left > 0; left--)
+        {
+            int index = reader.ReadInt32();
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)cells._blocks.Length, nameof(index));
+            cells._blocks[index] = Block.Load(reader);
+        }
+
+        return cells;
+    }
 
     // The block holding the cells of block column bx and block row by, or null where they hold nothing.
     internal Block? BlockAt(int bx, int by) => _blocks[(by * BlocksWide) + bx] is { Empty: false } block ? block : null;
@@ -284,33 +256,30 @@ internal sealed class CellBlocks
 
         internal Block Clone() => new() { Values = Values, _variants = _variants is { } variants ? [.. variants] : null, _painted = _painted };
 
-        // Fills a block Add returned from BlockArea little-endian ushort values and, unless empty, BlockArea variants.
-        // A bulk fill copies the values' bytes as they lie, which reads them right only on a little-endian machine.
-        internal void Fill(ReadOnlySpan<byte> values, ReadOnlySpan<byte> variants, bool bulk)
+        // The block's values, then whether any cell has a variant and those variants.
+        internal void Save(BinaryWriter writer)
         {
-            Span<ushort> cells = Values;
-            if (bulk)
+            writer.Write(MemoryMarshal.AsBytes<ushort>(Values));
+            writer.Write(_variants is not null);
+            writer.Write(_variants ?? []);
+        }
+
+        internal static Block Load(BinaryReader reader)
+        {
+            Block block = new();
+            reader.ReadExactly(MemoryMarshal.AsBytes((Span<ushort>)block.Values));
+            if (reader.ReadBoolean())
             {
-                values[..(BlockArea * sizeof(ushort))].CopyTo(MemoryMarshal.AsBytes(cells));
-            }
-            else
-            {
-                for (int cell = 0; cell < BlockArea; cell++)
-                {
-                    cells[cell] = BinaryPrimitives.ReadUInt16LittleEndian(values[(cell * sizeof(ushort))..]);
-                }
+                block._variants = new byte[BlockArea];
+                reader.ReadExactly(block._variants);
             }
 
-            if (!variants.IsEmpty)
-            {
-                _variants = variants.ToArray();
-            }
-
-            _painted = 0;
             for (int cell = 0; cell < BlockArea; cell++)
             {
-                _painted += cells[cell] != 0 || VariantAt(cell) != 0 ? 1 : 0;
+                block._painted += block.Values[cell] != 0 || block.VariantAt(cell) != 0 ? 1 : 0;
             }
+
+            return block;
         }
 
         internal void Write(int cell, ushort value, byte variant)

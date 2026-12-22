@@ -19,7 +19,7 @@ public sealed class TileChunkPickTests
     {
         Scene scene = new();
         SceneFixtures.Open(scene, new Vector2(230f, 180f), new Vector2(200f, 120f));
-        TileMap map = new(TileChunkTests.Grid(64, 48));
+        TileMap map = TileChunkTests.Map(64, 48);
         scene.Add(map);
         using SceneSimulation simulation = new(scene, null, null, new ViewLender { RetainsDrawState = true });
         List<DrawRun> runs = [];

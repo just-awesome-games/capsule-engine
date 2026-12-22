@@ -155,7 +155,7 @@ public sealed class EntityTreeTests
 
         Assert.Throws<InvalidOperationException>(() => root.Parent = grandchild);
         Assert.Throws<InvalidOperationException>(() => root.Parent = root);
-        Assert.Throws<InvalidOperationException>(() => new TileMap(SceneFixtures.RoomGrid()).Parent = root);
+        Assert.Throws<InvalidOperationException>(() => SceneFixtures.RoomMap().Parent = root);
         Assert.Throws<InvalidOperationException>(() => scene.Add(child));
     }
 

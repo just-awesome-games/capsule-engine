@@ -1,0 +1,8 @@
+{
+  "texture": "Textures/TileSets/Cave_Wall.png",
+  "tileSize": 1,
+  "columns": 1,
+  "tiles": {
+    "wall": { "cell": 0 }
+  }
+}

@@ -262,12 +262,11 @@ public sealed class StepTests
             1, 1, 1, 1, 1, 1, 1, 1,
         ];
         float top = SceneFixtures.TileSize - lip;
-        TileGrid grid = new(
+        TileMap grid = SceneFixtures.Painted(
             SceneFixtures.TileSize,
             8,
             5,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "solid", Cell = 0, Layer = "solid" },
                 new TileType { Name = "lip", Cell = 0, Layer = "solid", Shape = [new(0f, top), new(16f, top), new(16f, 16f), new(0f, 16f)] },
             ],

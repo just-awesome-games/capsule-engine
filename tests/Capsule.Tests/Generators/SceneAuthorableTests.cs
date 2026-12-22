@@ -94,7 +94,7 @@ public sealed class SceneAuthorableTests
     private static readonly Lazy<SceneRegistry> Registry = new(static () =>
         GeneratorHarness.Registry(GeneratorHarness.CompileAgainstSources(Game, logic: true, (Hall, null), (Plain, null))));
 
-    private const string Authored = """{"floor": 3, "lift": 1, "title": "document", "bounds": [0, -16, 320, 240]}""";
+    private const string Authored = """{"floor": 3, "lift": "lift", "title": "document", "bounds": [0, -16, 320, 240]}""";
 
     [Fact]
     public void TheConstructorBody_SeesTheDocumentsValues_AndItsOwnAssignmentWins()
@@ -121,8 +121,8 @@ public sealed class SceneAuthorableTests
 
     // The engine's Scene declares no members. A document no class claims authors none.
     [Theory]
-    [InlineData(Hall, """{"lift": 1}""", "the scene document omits 'floor', which its class requires. Add \"floor\" to the document.")]
-    [InlineData(Hall, """{"floor": 3, "lift": 1, "music": 2}""", "the scene document sets 'music', which no authorable member takes. Its authorable members are: camera, size, clearColor, ambient, unlit, floor, lift, title, bounds.")]
+    [InlineData(Hall, """{"lift": "lift"}""", "the scene document omits 'floor', which its class requires. Add \"floor\" to the document.")]
+    [InlineData(Hall, """{"floor": 3, "lift": "lift", "music": 2}""", "the scene document sets 'music', which no authorable member takes. Its authorable members are: camera, size, clearColor, ambient, unlit, floor, lift, title, bounds.")]
     [InlineData(Plain, """{"music": 2}""", "the scene document sets 'music', which no authorable member takes. Its authorable members are: camera, size, clearColor, ambient, unlit.")]
     public void ADocumentItsClassRefuses_FailsTheLoad(string path, string members, string fix) =>
         GeneratorHarness.AssertLoadRefused(() => Composed(members, path), $"scene document '{path[..^".scene.json".Length]}': ", fix);
@@ -139,7 +139,7 @@ public sealed class SceneAuthorableTests
     public void ATestSubclassOfAnAbstractScene_GetsTheDocumentsMembers_ThroughContent()
     {
         Assembly game = Loaded(Rooms);
-        SceneContent content = Content(game, "Game.Stage", """{"start": 1, "floor": 3}""");
+        SceneContent content = Content(game, "Game.Stage", """{"start": "lift", "floor": 3}""");
 
         Scene stage = (Scene)Activator.CreateInstance(game.GetType("Game.TestStage")!, BindingFlags.Instance | BindingFlags.NonPublic, null, [content], null)!;
 
@@ -162,7 +162,7 @@ public sealed class SceneAuthorableTests
 
     // The document's members, written as one object, beside its one entry.
     private static string Document(string members) =>
-        "{" + members.Trim()[1..^1] + ", \"entities\": [{\"id\": 1, \"type\": \"lift\", \"x\": 0, \"y\": 0}]}";
+        "{" + members.Trim()[1..^1] + ", \"entities\": [{\"id\": \"lift\", \"type\": \"lift\", \"x\": 0, \"y\": 0}]}";
 
     private static Scene Composed(string members, string path = Hall) =>
         GeneratorHarness.Composed(Registry.Value, Document(members), path[..^".scene.json".Length]);

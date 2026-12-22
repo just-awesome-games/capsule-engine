@@ -7,8 +7,6 @@ internal static class EntityRenderer
 {
     private const string FileName = "CapsuleEntities.g.cs";
 
-    private const string TileMapType = "global::" + MetadataNames.TileMap;
-
     // An applier's statements sit inside its method body.
     private const string StatementIndent = "            ";
 
@@ -27,9 +25,6 @@ internal static class EntityRenderer
         List<RegisteredEntity> registrations = [.. plan.Registrations];
         List<string> claims = [.. registrations.Select(static entry =>
             GeneratedFile.ClaimAttribute(RegistryClaimKind.Entity, entry.Key, entry.Model.QualifiedName))];
-        claims.AddRange(registrations
-            .Where(static entry => entry.Model.AssignableTo.Items.Contains(TileMapType, StringComparer.Ordinal))
-            .Select(static entry => GeneratedFile.TileMapAttribute(entry.Key)));
         Dictionary<string, EntityModel> applied = registrations
             .Where(static entry => entry.Model.Authored.Any())
             .ToDictionary(static entry => entry.Model.QualifiedName, static entry => entry.Model, StringComparer.Ordinal);

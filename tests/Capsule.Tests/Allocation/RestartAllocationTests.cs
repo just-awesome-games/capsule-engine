@@ -1,5 +1,6 @@
 using Capsule.Scenes;
 using Capsule.Tests.Generators;
+using Capsule.Tests.Tiles;
 
 namespace Capsule.Tests.Allocation;
 
@@ -16,7 +17,7 @@ public sealed class RestartAllocationTests(ITestOutputHelper output)
     {
         // The probe measures the reader the generator writes for a game holding the document.
         SceneRegistry registry = GeneratorHarness.Registry(GeneratorHarness.Compile("namespace Game;"));
-        SceneDocument document = SceneDocument.Parse(TerrainDocument());
+        SceneDocument document = TerrainDocument();
         Compose(registry, document);
 
         long before = StepMeasurement.Start();
@@ -32,22 +33,14 @@ public sealed class RestartAllocationTests(ITestOutputHelper output)
     }
 
     // A colliding map whose every other row is solid, with every tile turned some way.
-    private static string TerrainDocument()
+    private static SceneDocument TerrainDocument()
     {
-        int[] tiles = new int[Wide * High];
-        int[] transforms = new int[Wide * High];
-        for (int index = 0; index < tiles.Length; index++)
-        {
-            tiles[index] = index / Wide % 2;
-            transforms[index] = index % 8;
-        }
+        string[] turned = ["solid", "solid:x", "solid:y", "solid:xy", "solid:t", "solid:xt", "solid:yt", "solid:xyt"];
 
-        return $$"""
-            {"entities": [
-              {"type": "tile-map", "tileSize": 16, "width": {{Wide}}, "height": {{High}},
-                "tileTypes": [{"name": "empty"}, {"name": "solid", "layer": "solid"}],
-                "tiles": [{{string.Join(',', tiles)}}], "transforms": [{{string.Join(',', transforms)}}], "collider": true}
-            ]}
-            """;
+        return SceneDocument.Parse(
+            """{"entities": [{"type": "tile-map", "tiles": "terrain.tilemap.json", "collider": true}]}""",
+            TileFixtures.Files(
+                """{"tileSize": 16, "tiles": {"solid": {"layer": "solid"}}}""",
+                ("terrain", TileFixtures.Map(Wide, High, (x, y) => y % 2 == 0 ? "." : turned[x % turned.Length]))));
     }
 }

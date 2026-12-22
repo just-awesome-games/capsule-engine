@@ -1,0 +1,26 @@
+{
+  "texture": "textures/terrain.png",
+  "tileSize": 16,
+  "columns": 2,
+  "tiles": {
+    "wall": { "cell": 0, "layer": "solid" },
+    "ledge": { "cell": 1, "layer": "platform", "oneWay": true },
+    "up-1-1": { "cell": 0, "layer": "solid", "shape": [[0, 16], [16, 0], [16, 16]] },
+    "down-1-1": { "cell": 0, "layer": "solid", "shape": [[0, 0], [16, 16], [0, 16]] },
+    "up-1-2-low": { "cell": 0, "layer": "solid", "shape": [[0, 16], [16, 8], [16, 16]] },
+    "up-1-2-high": { "cell": 0, "layer": "solid", "shape": [[0, 8], [16, 0], [16, 16], [0, 16]] },
+    "down-1-2-high": { "cell": 0, "layer": "solid", "shape": [[0, 0], [16, 8], [16, 16], [0, 16]] },
+    "down-1-2-low": { "cell": 0, "layer": "solid", "shape": [[0, 8], [16, 16], [0, 16]] },
+    "up-1-4-a": { "cell": 0, "layer": "solid", "shape": [[0, 16], [16, 12], [16, 16]] },
+    "up-1-4-b": { "cell": 0, "layer": "solid", "shape": [[0, 12], [16, 8], [16, 16], [0, 16]] },
+    "up-1-4-c": { "cell": 0, "layer": "solid", "shape": [[0, 8], [16, 4], [16, 16], [0, 16]] },
+    "up-1-4-d": { "cell": 0, "layer": "solid", "shape": [[0, 4], [16, 0], [16, 16], [0, 16]] },
+    "down-1-4-d": { "cell": 0, "layer": "solid", "shape": [[0, 0], [16, 4], [16, 16], [0, 16]] },
+    "down-1-4-c": { "cell": 0, "layer": "solid", "shape": [[0, 4], [16, 8], [16, 16], [0, 16]] },
+    "down-1-4-b": { "cell": 0, "layer": "solid", "shape": [[0, 8], [16, 12], [16, 16], [0, 16]] },
+    "down-1-4-a": { "cell": 0, "layer": "solid", "shape": [[0, 12], [16, 16], [0, 16]] },
+    "rock": { "cell": 0, "layer": "solid" },
+    "lip-4": { "cell": 0, "layer": "solid", "shape": [[0, 12], [16, 12], [16, 16], [0, 16]] },
+    "lip-6": { "cell": 0, "layer": "solid", "shape": [[0, 10], [16, 10], [16, 16], [0, 16]] }
+  }
+}

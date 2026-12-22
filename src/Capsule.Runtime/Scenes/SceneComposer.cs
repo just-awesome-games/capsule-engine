@@ -47,9 +47,9 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
         {
             // Where the game thread cannot wait on a worker, the document is read here when it is composed, at
             // the step a worker's read is waited for.
-            string path = PathOf(name);
+            RequireKey(name);
             CancellationTokenSource? cancel = WorkerThreads.CanWaitOn ? new() : null;
-            _read = new Read(name, cancel is null ? null : AssetDecodes.Run(() => Load(path), cancel.Token), cancel);
+            _read = new Read(name, cancel is null ? null : AssetDecodes.Run(() => Load(name), cancel.Token), cancel);
         }
 
         return true;
@@ -88,33 +88,22 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
         }
     }
 
-    private SceneDocument Load(string path)
-    {
-        using Stream content = platform.OpenContent(path);
+    private SceneDocument Load(string name) => ShippedSceneDocument.Read(name, platform.OpenContent);
 
-        try
+    private static void RequireKey(string name)
+    {
+        if (!AssetPaths.IsKey(name))
         {
-            return ShippedSceneDocument.Read(content);
-        }
-        catch (SceneDocumentFormatException exception)
-        {
-            throw new SceneDocumentFormatException($"{path}: {exception.Message}", exception);
+            throw new ArgumentException(
+                $"A scene document name is '/'-joined key segments of ASCII letters, digits, '-' and '_', none of them a reserved Windows device name (nul, con, ...), with no extension: '{name}'.",
+                nameof(name));
         }
     }
 
-    private static string PathOf(string name) => ShippedSceneDocument.Folder + "/" + DocumentFileName(name);
-
-    private static string DocumentFileName(string name) =>
-        AssetPaths.IsKey(name)
-            ? name + ShippedSceneDocument.Extension
-            : throw new ArgumentException(
-                $"A scene document name is '/'-joined key segments of ASCII letters, digits, '-' and '_', none of them a reserved Windows device name (nul, con, ...), with no extension: '{name}'.",
-                nameof(name));
-
     private Scene ComposeDocument(string name)
     {
-        string path = PathOf(name);
-        SceneDocument document = Hold(name, path);
+        RequireKey(name);
+        SceneDocument document = Hold(name);
 
         try
         {
@@ -123,13 +112,13 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
         catch (SpawnException exception)
         {
             // The scene layer is pure and knows no paths. This layer names the document.
-            throw new SpawnException($"{path}: {exception.Message}", exception);
+            throw new SpawnException($"{ShippedSceneDocument.PathOf(name)}: {exception.Message}", exception);
         }
     }
 
-    // A SceneDocument is immutable and its grid hands out read-only spans. Every scene composed from
-    // one document may share it.
-    private SceneDocument Hold(string name, string path)
+    // A SceneDocument and its tile files are never written once composed. Every scene composed from one document may
+    // share it.
+    private SceneDocument Hold(string name)
     {
         // A held document serves again. The running one becomes the last composed and lets go of a prefetch's.
         if (HeldAs(name) is { } held)
@@ -147,7 +136,7 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
             _read = null;
             try
             {
-                document = read.Task is { } task ? task.GetAwaiter().GetResult() : Load(path);
+                document = read.Task is { } task ? task.GetAwaiter().GetResult() : Load(name);
             }
             finally
             {
@@ -156,7 +145,7 @@ internal sealed class SceneComposer(SceneRegistry scenes, HostPlatform platform)
         }
         else
         {
-            document = Load(path);
+            document = Load(name);
         }
 
         _composed = new Held(name, document);

@@ -17,6 +17,8 @@ internal static class MetadataNames
     internal const string SceneContent = "Capsule.Scenes.SceneContent";
     internal const string Sequence = "Capsule.Animation.Sequence";
     internal const string TileMap = "Capsule.Tiles.TileMap";
+    internal const string TileMapFile = "Capsule.Tiles.TileMapFile";
+    internal const string TileType = "Capsule.Tiles.TileType";
     internal const string InputDriver = "Capsule.Input.IInputDriver";
     internal const string ScenePayload = "Capsule.Scenes.IScenePayload";
     internal const string CapsuleEngine = "Capsule.Runtime.CapsuleEngine";
@@ -62,5 +64,4 @@ internal static class MetadataNames
     internal const string JsonConverterAttribute = "System.Text.Json.Serialization.JsonConverterAttribute";
     internal const string JsonConverter = "System.Text.Json.Serialization.JsonConverter`1";
     internal const string FlagsAttribute = "System.FlagsAttribute";
-    internal const string ReadOnlyMemory = "System.ReadOnlyMemory`1";
 }

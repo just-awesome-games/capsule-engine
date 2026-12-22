@@ -14,16 +14,16 @@ public sealed class Dig64 : Scene
     private const int TileSize = 16;
     private const int Side = 128;
 
-    private static readonly TileType[] Palette =
+    private static readonly TileType[] Tiles =
     [
-        new() { Name = TileGrid.EmptyTileName },
         new() { Name = "rock", Terrain = "rock", Rules = [.. Enumerable.Range(0, 16).Select(static joined => new TileRule(joined % 2, (TileSides)joined))] },
     ];
 
     public Dig64()
     {
         Camera = new ParkedCamera();
-        TileMap map = new(new TileGrid(TileSize, Side, Side, Palette, [.. Enumerable.Repeat(1, Side * Side)], CapsuleAssets.Textures.TerrainTexture, 2));
+        TileMap map = new(new TileSet(TileSize, Tiles, CapsuleAssets.Textures.TerrainTexture, 2, 1), Side, Side);
+        map.SetTiles(new TileRegion(0, 0, Side, Side), "rock");
         Add(map);
         Add(new Digger(map, "rock"));
     }

@@ -172,7 +172,7 @@ public sealed class SceneRegistry
     /// claims composes a plain <see cref="Scene"/>. The scene is returned unstarted.
     /// </remarks>
     /// <param name="scene">The document's key, a <c>CapsuleAssets.Scenes</c> member.</param>
-    /// <param name="document">The parsed document, as <see cref="SceneDocument.Parse(string)"/> returns it.</param>
+    /// <param name="document">The parsed document, as <see cref="SceneDocument.Parse"/> returns it.</param>
     /// <exception cref="SceneDocumentFormatException">An entry's or the scene's members do not fit what their class declares.</exception>
     /// <exception cref="SpawnException">The document places a type the registry cannot construct.</exception>
     /// <example>
@@ -220,7 +220,7 @@ public sealed class SceneRegistry
     /// once for all that do not compose.
     /// </summary>
     /// <remarks>
-    /// A test calling it fails on any placement, palette entry or scene member that a run would refuse at load.
+    /// A test calling it fails on any placement, tile or scene member that a run would refuse at load.
     /// Performs file I/O.
     /// </remarks>
     /// <exception cref="SceneDocumentFormatException">A document does not compose. The message lists each one with its defect.</exception>
@@ -280,20 +280,8 @@ public sealed class SceneRegistry
     }
 
     // The document shipped beside the running assembly at the key name.
-    private static SceneDocument Shipped(string name)
-    {
-        string path = Path.Combine(AppContext.BaseDirectory, ShippedSceneDocument.Folder, name + ShippedSceneDocument.Extension);
-        using FileStream content = File.OpenRead(path);
-
-        try
-        {
-            return ShippedSceneDocument.Read(content);
-        }
-        catch (SceneDocumentFormatException exception)
-        {
-            throw new SceneDocumentFormatException($"scene document '{name}': {exception.Message}", exception);
-        }
-    }
+    private static SceneDocument Shipped(string name) =>
+        ShippedSceneDocument.Read(name, static path => File.OpenRead(Path.Combine(AppContext.BaseDirectory, path)));
 
     private Scene Compose(string name, SceneDocument document)
     {

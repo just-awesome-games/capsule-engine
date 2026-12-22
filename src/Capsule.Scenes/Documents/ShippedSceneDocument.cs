@@ -1,32 +1,61 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Capsule.Tiles;
 
 namespace Capsule.Scenes;
 
-// The form a scene document ships in beside the executable: its compact JSON, gzipped. The authored
-// form stays plain JSON. The gzip header carries a zero timestamp. The same document compresses
-// to the same bytes on every build.
+// The form a scene document and each of its tile files ship in beside the executable: gzipped, a document as compact
+// JSON and a tile file as its own Ship writes it. The authored form stays plain JSON. The gzip header carries a zero
+// timestamp. The same file compresses to the same bytes on every build.
 internal static class ShippedSceneDocument
 {
-    internal const string Extension = ".scene.json.gz";
+    internal const string Extension = ".scene.json" + Compressed;
 
-    // The folder of shipped content every document sits under, by its key.
+    // What every shipped file's name ends in, after its authored extension.
+    internal const string Compressed = ".gz";
+
+    // The folder of shipped content every file sits under, by its key.
     internal const string Folder = "assets";
 
     // The level trades build time for size. The reader inflates every level alike.
-    internal static void Write(SceneDocument document, string path, CompressionLevel level)
-    {
-        byte[] json = SceneDocumentJson.Write(document);
+    internal static void Write(SceneDocument document, string path, CompressionLevel level) => Write(SceneDocumentJson.Write(document), path, level);
 
+    internal static void Write(byte[] content, string path, CompressionLevel level)
+    {
         using FileStream file = File.Create(path);
         using GZipStream compressed = new(file, level);
-        compressed.Write(json);
+        compressed.Write(content);
     }
 
-    // Throws SceneDocumentFormatException when the file is not gzip or the inflated JSON breaks the format.
-    // The document keeps the inflated bytes as the bytes of its members. content is seekable, as shipped
-    // content is.
-    internal static SceneDocument Read(Stream content)
+    // Reads the document shipped at key, and every tile map and tile set it uses, through open, which opens a file by its
+    // path under the running game. Throws SceneDocumentFormatException naming the file that is malformed.
+    internal static SceneDocument Read(string key, Func<string, Stream> open)
+    {
+        SceneDocument document = Read(PathOf(key), open, static json => SceneDocumentJson.Read(json));
+
+        return new SceneDocument(document, TileFiles.Load(document.Entries, file => Read($"{Folder}/{file}{Compressed}", open, static content => content)));
+    }
+
+    // Where the document of key ships, below the running game.
+    internal static string PathOf(string key) => $"{Folder}/{key}{Extension}";
+
+    // What read makes of the file shipped at path, whose refusal names the file.
+    private static T Read<T>(string path, Func<string, Stream> open, Func<byte[], T> read)
+    {
+        using Stream content = open(path);
+        try
+        {
+            return read(Inflate(content));
+        }
+        catch (SceneDocumentFormatException exception)
+        {
+            throw new SceneDocumentFormatException($"{path}: {exception.Message}", exception);
+        }
+    }
+
+    // Throws SceneDocumentFormatException when the file is not gzip. A document keeps the inflated bytes as the bytes of
+    // its members. content is seekable, as shipped content is.
+    internal static byte[] Inflate(Stream content)
     {
         byte[] json;
         try
@@ -45,11 +74,11 @@ internal static class ShippedSceneDocument
         catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
         {
             throw new SceneDocumentFormatException(
-                "the shipped scene document is not valid gzip. Rebuild the game to ship it again.",
+                "the shipped file is not valid gzip. Rebuild the game to ship it again.",
                 exception);
         }
 
-        return SceneDocumentJson.Read(json);
+        return json;
     }
 
     // The inflated length a gzip trailer's last four bytes record, read without moving the stream. One

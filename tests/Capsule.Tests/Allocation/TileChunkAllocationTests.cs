@@ -19,7 +19,7 @@ public sealed class TileChunkAllocationTests
     {
         Scene scene = new();
         SceneFixtures.Open(scene, Vector2.Zero, new Vector2(200f, 120f));
-        scene.Add(new TileMap(TileChunkTests.Grid(320, 256)));
+        scene.Add(TileChunkTests.Map(320, 256));
         using SceneSimulation simulation = new(scene, null, null, new ViewLender { RetainsDrawState = true });
         using TileChunks chunks = new(checks: false);
         TextureSlice page = TileChunkTests.Slice(0, 0);

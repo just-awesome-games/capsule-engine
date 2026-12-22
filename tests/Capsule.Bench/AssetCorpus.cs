@@ -13,7 +13,7 @@ internal sealed class AssetCorpus
 {
     // Bump it whenever what the generator writes changes. The next run deletes the corpus and writes it
     // again, and records name it. A new corpus reads as one and not as a jump in the history.
-    internal const int Version = 4;
+    internal const int Version = 5;
 
     private const string VersionFile = "corpus.version";
 
@@ -227,7 +227,7 @@ internal sealed class AssetCorpus
         WritePng($"Masks/set-{index / MasksPerSet}/mask-{index % MasksPerSet:D3}.png", values, Side, Side, 1);
     }
 
-    // One area's tileset, 16 by 16 cells of 16 texels.
+    // One area's tile set, over a sheet of 16 by 16 cells of 16 texels.
     private void WriteTileset(int area)
     {
         const int Side = TilesetColumns * 16;
@@ -235,59 +235,65 @@ internal sealed class AssetCorpus
         byte[] pixels = new byte[Side * Side * 4];
         paint.NextBytes(pixels);
         WritePng($"Tilesets/tileset-{area:D2}.png", pixels, Side, Side, 4);
+
+        IEnumerable<string> tiles = Enumerable.Range(1, TileTypes).Select(static type =>
+            $"    \"t{type}\": {{ \"cell\": {type * 7 % (TilesetColumns * TilesetColumns)}{(type <= 8 ? ", \"layer\": \"solid\"" : string.Empty)} }}");
+        WriteText($"Tilesets/tileset-{area:D2}.tileset.json", $"{{\n  \"texture\": \"tilesets/tileset-{area:D2}.png\",\n  \"tileSize\": 16,\n  \"columns\": {TilesetColumns},\n  \"tiles\": {{\n{string.Join(",\n", tiles)}\n  }}\n}}\n");
     }
 
-    // A room as its editor exports it: a collision map and a decoration map over the area's tileset,
-    // one grid row per line, a few hundred KB of JSON.
+    // A room as its editor saves it: a collision map and a decoration map painted from the area's tile set.
     internal void WriteScene(int index, int edit)
     {
         int area = index / ScenesPerArea;
+        string room = $"area-{area:D2}/room-{index % ScenesPerArea:D3}";
         Random map = new(Seed(5, index, edit));
 
-        StringBuilder scene = new();
-        scene.Append("{\n  \"entities\": [\n");
-        AppendTileMap(scene, -10, $"tilesets/tileset-{area:D2}.png", "solid", map);
-        scene.Append(",\n");
-        AppendTileMap(scene, 10, $"tilesets/tileset-{area:D2}.png", null, map);
-        scene.Append("\n  ]\n}\n");
-
-        WriteText($"Scenes/area-{area:D2}/room-{index % ScenesPerArea:D3}.scene.json", scene.ToString());
-    }
-
-    private static void AppendTileMap(StringBuilder scene, int zIndex, string texture, string? layer, Random map)
-    {
-        scene.Append(CultureInfo.InvariantCulture, $"    {{\n      \"type\": \"tile-map\",\n      \"zIndex\": {zIndex},\n");
-        scene.Append(CultureInfo.InvariantCulture, $"      \"tileSize\": 16,\n      \"width\": {MapWidth},\n      \"height\": {MapHeight},\n      \"texture\": \"{texture}\",\n      \"columns\": {TilesetColumns},\n");
-        scene.Append("      \"tileTypes\": [\n        { \"name\": \"empty\" }");
-        for (int type = 1; type <= TileTypes; type++)
-        {
-            string collides = layer is not null && type <= 8 ? $", \"layer\": \"{layer}\"" : string.Empty;
-            scene.Append(CultureInfo.InvariantCulture, $",\n        {{ \"name\": \"t{type}\", \"cell\": {(type * 7) % (TilesetColumns * TilesetColumns)}{collides} }}");
-        }
-
-        scene.Append("\n      ],\n      \"tiles\": [\n");
-        AppendGrid(scene, map, "        ");
-        scene.Append(layer is null ? "      ]\n    }" : "      ],\n      \"collider\": true\n    }");
-    }
-
-    // Ground along the bottom and scattered tiles above it, one comma-separated row per line.
-    private static void AppendGrid(StringBuilder text, Random map, string indent)
-    {
-        for (int y = 0; y < MapHeight; y++)
-        {
-            text.Append(indent);
-            for (int x = 0; x < MapWidth; x++)
+        WriteTileMap($"Scenes/{room}/solid.tilemap.json", area, map);
+        WriteTileMap($"Scenes/{room}/decor.tilemap.json", area, map);
+        WriteText($"Scenes/{room}.scene.json", $$"""
             {
-                int tile = y >= MapHeight - 4 ? map.Next(1, 5) : map.Next(100) < 8 ? map.Next(1, TileTypes + 1) : 0;
-                text.Append(tile);
-                if (x < MapWidth - 1 || y < MapHeight - 1)
-                {
-                    text.Append(", ");
-                }
+              "entities": [
+                { "type": "tile-map", "tiles": "scenes/{{room}}/solid.tilemap.json", "zIndex": -10, "collider": true },
+                { "type": "tile-map", "tiles": "scenes/{{room}}/decor.tilemap.json", "zIndex": 10 }
+              ]
             }
 
-            text.Append('\n');
+            """);
+    }
+
+    // 16 rows to a block, one per line.
+    private void WriteTileMap(string assetPath, int area, Random map)
+    {
+        int[] cells = Grid(map);
+        StringBuilder text = new();
+        text.Append(CultureInfo.InvariantCulture, $"{{\n  \"tileSet\": \"tilesets/tileset-{area:D2}.tileset.json\",\n  \"width\": {MapWidth},\n  \"height\": {MapHeight},\n  \"blocks\": {{");
+        for (int block = 0; block < cells.Length / 256; block++)
+        {
+            int left = block % (MapWidth / 16) * 16;
+            int top = block / (MapWidth / 16) * 16;
+            text.Append(CultureInfo.InvariantCulture, $"{(block == 0 ? string.Empty : ",")}\n    \"{left},{top}\": [");
+            for (int row = 0; row < 16; row++)
+            {
+                IEnumerable<string> tiles = cells.Skip(((top + row) * MapWidth) + left).Take(16).Select(static tile => tile == 0 ? "." : $"t{tile}");
+                text.Append(CultureInfo.InvariantCulture, $"{(row == 0 ? string.Empty : ",")}\n      \"{string.Join(' ', tiles)}\"");
+            }
+
+            text.Append("\n    ]");
         }
+
+        WriteText(assetPath, text.Append("\n  }\n}\n").ToString());
+    }
+
+    // Ground along the bottom and scattered tiles above it, 0 for none.
+    private static int[] Grid(Random map)
+    {
+        int[] cells = new int[MapWidth * MapHeight];
+        for (int cell = 0; cell < cells.Length; cell++)
+        {
+            cells[cell] = cell / MapWidth >= MapHeight - 4 ? map.Next(1, 5) : map.Next(100) < 8 ? map.Next(1, TileTypes + 1) : 0;
+        }
+
+        return cells;
     }
 
     // The toy importer's tileset: the texture it cuts from and one line per tile type.
@@ -310,7 +316,10 @@ internal sealed class AssetCorpus
         int wing = index / RoomsPerWing;
         StringBuilder room = new();
         room.Append(CultureInfo.InvariantCulture, $"palette Rooms/Palettes/palette-{wing:D2}.palette\nsize {MapWidth} {MapHeight}\n");
-        AppendGrid(room, new Random(Seed(7, index, edit)), string.Empty);
+        foreach (int[] row in Grid(new Random(Seed(7, index, edit))).Chunk(MapWidth))
+        {
+            room.AppendJoin(' ', row).Append('\n');
+        }
 
         WriteText($"Rooms/wing-{wing:D2}/room-{index % RoomsPerWing:D3}.room", room.ToString());
     }

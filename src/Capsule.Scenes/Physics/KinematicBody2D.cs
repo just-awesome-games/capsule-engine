@@ -1184,5 +1184,5 @@ public sealed partial class KinematicBody2D : Component
 
     // Whether a floor contact can carry this body: any collider, or a cell whose tile has a surface velocity.
     private static bool Carries(in ColliderContact2D contact) =>
-        contact.OtherCollider is not null || (contact.Tile is { } cell && cell.Type.SurfaceVelocity != Vector2.Zero);
+        contact.OtherCollider is not null || (contact.Tile?.Type is { } tile && tile.SurfaceVelocity != Vector2.Zero);
 }

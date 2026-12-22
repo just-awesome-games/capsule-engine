@@ -24,7 +24,8 @@ public sealed class LightingTests
         EntityHierarchyFixtures.Node relit = new(Vector2.Zero) { Unlit = false };
         relit.Add(new SpriteRenderer(SceneFixtures.Frame(4, 4)));
         relit.Parent = unlit;
-        TileMap map = new(SceneFixtures.RoomGrid()) { Unlit = true };
+        TileMap map = SceneFixtures.RoomMap();
+        map.Unlit = true;
 
         EntityHierarchyFixtures.Node lit = new(new Vector2(40f, 20f)) { Tint = Marked };
         Add(lit);

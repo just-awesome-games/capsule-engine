@@ -16,6 +16,8 @@ An asset is a file under the logic project's `Assets/`. The build names each one
 | `.fx` | A shader | `Shaders/fade.fx` is `CapsuleAssets.Shaders.FadeShader`, a `Shader` |
 | `.fxh` | [Shader code](shaders.md#sharing-code) that shaders include | Not named |
 | `.scene.json` | A scene document | `Scenes/hall.scene.json` is `CapsuleAssets.Scenes.HallScene`, a `SceneKey` |
+| `.tileset.json` | A tile set | `Tilesets/cave.tileset.json` is `CapsuleAssets.Tilesets.CaveTileSet`, a class of its named tiles' keys |
+| `.tilemap.json` | A tile map | No member. A scene document names its path |
 | `.strings.json` | One language's [texts](localization.md) | Each key of the source language is a `CapsuleStrings` member, a `TextKey` |
 | `.config.json` | [Configuration](configuring-assets.md) of textures | Not named |
 | `.atlas.json` | An [atlas](configuring-assets.md#atlases) declaration | Not named |

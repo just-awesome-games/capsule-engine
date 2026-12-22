@@ -314,8 +314,8 @@ internal static class Program
         return engine.RunHeadless<FixtureScene>(new InputScript().Wait(IdleSteps).Tap(Key.Escape).Build());
     }
 
-    // Assets/Textures/TileSets/Cave_Wall.png is spelled one way and keyed another. The document names it
-    // under the authored spelling, and the run composing it resolves the key: the whole key path is proved here.
+    // Assets/Textures/TileSets/Cave_Wall.png is spelled one way and keyed another. The tile set names it under the
+    // authored spelling, and the run that draws the document's tile resolves the key.
     private static bool ContentShipped()
     {
         using StreamReader inflated = new(new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, NativeScenePath)), CompressionMode.Decompress));
@@ -328,8 +328,7 @@ internal static class Program
             // Compiled into the game and not beside the executable.
             && !Shipped("fonts/menu.fnt")
             && Shipped(CapsuleAssets.Textures.TileSets.CaveWallTexture)
-            && CapsuleAssets.Textures.TileSets.CaveWallTexture.Name == "textures/tile-sets/cave-wall"
-            && fixture.Entries[1].Members?.GetProperty("texture").GetString() == "Textures/TileSets/Cave_Wall.png";
+            && CapsuleAssets.Textures.TileSets.CaveWallTexture.Name == "textures/tile-sets/cave-wall";
     }
 
     private static bool Shipped(TextureHandle texture) => Shipped(texture.Name + texture.Extension);

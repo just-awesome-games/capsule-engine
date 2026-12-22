@@ -10,8 +10,11 @@ namespace Capsule.Physics;
 /// <param name="Y">The cell's row.</param>
 public readonly record struct TileContact2D(TileMap Map, int X, int Y)
 {
-    /// <summary>The palette entry the cell holds now, the same instance <see cref="TileMap.TileAt(int, int)"/> returns.</summary>
-    public TileType Type => Map.TileAt(X, Y);
+    /// <summary>
+    /// The tile the cell holds now, the same instance <see cref="TileMap.TileAt(int, int)"/> returns, or null once
+    /// something has cleared it.
+    /// </summary>
+    public TileType? Type => Map.TileAt(X, Y);
 
     /// <summary>How the tile the cell holds now is mirrored or turned.</summary>
     public TileTransform Transform => Map.TransformAt(X, Y);

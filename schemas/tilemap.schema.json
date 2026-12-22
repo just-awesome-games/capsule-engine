@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/tilemap.schema.json",
+  "$comment": "Generated from Capsule.Tiles.TileMapJson.",
+  "title": "Capsule tile map",
+  "description": "A tile map: one layer of tiles from one tile set.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The URL of this file's JSON Schema, which gives an editor completion and hover. The build ignores its value.",
+      "type": "string"
+    },
+    "tileSet": {
+      "description": "The tile set's path under Assets/, as \"tilesets/ground.tileset.json\". Absent on a map with nothing painted.",
+      "type": "string"
+    },
+    "width": {
+      "description": "The map's width in tiles.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "description": "The map's height in tiles.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "blocks": {
+      "description": "The painted cells in blocks of 16 by 16. Each key is a block's top-left cell as \"x,y\", both multiples of 16, ordered by y then x. Each value is 16 rows of 16 tiles separated by spaces. A tile is \".\" for none, or a tile's number or name, with \":x\" to mirror it left to right, \":y\" top to bottom, \":t\" to swap its axes first, or a combination as \":xy\". A block with nothing painted is absent.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "width",
+    "height"
+  ],
+  "additionalProperties": false
+}

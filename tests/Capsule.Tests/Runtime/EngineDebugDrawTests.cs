@@ -236,7 +236,7 @@ public sealed class EngineDebugDrawTests
             {
                 Collider = { Enabled = false },
             };
-            Map = SceneFixtures.Colliding(SceneFixtures.TerrainGrid("########"));
+            Map = SceneFixtures.Colliding(SceneFixtures.TerrainMap("########"));
 
             Add(Box);
             Add(Circle);

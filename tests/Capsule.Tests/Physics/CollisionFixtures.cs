@@ -67,8 +67,16 @@ internal static class CollisionFixtures
 
     /// <summary>Adds a grid whose cells are each a profile index, given row-major.</summary>
     internal static CollisionGrid2D AddGrid(
-        this CollisionWorld2D world, int cellSize, int width, int height, int[] cells, ReadOnlySpan<CellProfile2D> profiles) =>
-        world.AddGrid(cellSize, CellBlocks.FromDense(width, height, cells, default), profiles);
+        this CollisionWorld2D world, int cellSize, int width, int height, int[] cells, ReadOnlySpan<CellProfile2D> profiles)
+    {
+        CellBlocks blocks = new(width, height);
+        for (int cell = 0; cell < cells.Length; cell++)
+        {
+            blocks.Set(cell % width, cell / width, cells[cell], 0);
+        }
+
+        return world.AddGrid(cellSize, blocks, profiles);
+    }
 
     /// <summary>Adds a grid whose cells are each a profile index. The grid reads cells in place.</summary>
     internal static CollisionGrid2D AddGrid(this CollisionWorld2D world, int cellSize, CellBlocks cells, ReadOnlySpan<CellProfile2D> profiles)

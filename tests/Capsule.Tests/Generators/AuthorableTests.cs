@@ -177,7 +177,7 @@ public sealed class AuthorableTests
             "96.5|90|IceCave|none|none|3|0.5",
             Seen(
                 Composed(
-                    """{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 96.5, "swingTicks": 90, "biome": "iceCave", "size": null, "label": null, "tuning": "heavy"}""")));
+                    """{"type": "lift", "x": 0, "y": 0, "rise": 96.5, "swingTicks": 90, "biome": "iceCave", "size": null, "label": null, "tuning": "heavy"}""")));
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public sealed class AuthorableTests
     {
         Assert.Equal(
             "1|150|Cave|<1, 1>|platform|3|1",
-            Seen(Composed("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1}""")));
+            Seen(Composed("""{"type": "lift", "x": 0, "y": 0, "rise": 1}""")));
     }
 
     // A colour reads either form in either case, and through any escape JSON allows.
@@ -195,12 +195,12 @@ public sealed class AuthorableTests
     public void AColour_ReadsTheHexItsStringHolds(string shade) =>
         Assert.EndsWith(
             "|12|1",
-            Seen(Composed($$"""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "{{shade}}"}""")));
+            Seen(Composed($$"""{"type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "{{shade}}"}""")));
 
     [Fact]
     public void ABodyWrite_WinsOverTheDocument()
     {
-        Entity lamp = Composed("""{"id": 3, "type": "lamp", "x": 0, "y": 0, "glow": 9}""");
+        Entity lamp = Composed("""{"type": "lamp", "x": 0, "y": 0, "glow": 9}""");
 
         Assert.Equal(5, lamp.GetType().GetProperty("Glow")!.GetValue(lamp));
     }
@@ -208,7 +208,7 @@ public sealed class AuthorableTests
     [Fact]
     public void AConvertedType_IsReadThroughTheConverterItsTypeDeclares()
     {
-        Entity gate = Composed("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "hall>vault"}""");
+        Entity gate = Composed("""{"type": "gate", "x": 0, "y": 0, "route": "hall>vault"}""");
 
         Assert.Equal("Route { From = hall, To = vault }", Text(gate.GetType().GetProperty("Route")!.GetValue(gate)));
     }
@@ -216,7 +216,7 @@ public sealed class AuthorableTests
     [Fact]
     public void ARect_IsReadFromItsFourEdges()
     {
-        Entity gate = Composed("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [8, 16, 40.5, 48]}""");
+        Entity gate = Composed("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [8, 16, 40.5, 48]}""");
 
         Assert.Equal(Rect.FromEdges(8f, 16f, 40.5f, 48f), gate.GetType().GetProperty("Bounds")!.GetValue(gate));
     }
@@ -224,7 +224,7 @@ public sealed class AuthorableTests
     [Fact]
     public void APath_IsReadFromItsPoints()
     {
-        Entity gate = Composed("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "track": [[0, 0], [8, 0], [8, 6]]}""");
+        Entity gate = Composed("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "track": [[0, 0], [8, 0], [8, 6]]}""");
         Path2D track = Assert.IsType<Path2D>(gate.GetType().GetProperty("Track")!.GetValue(gate));
 
         Assert.Equal([Vector2.Zero, new(8f, 0f), new(8f, 6f)], track.Points.ToArray());
@@ -233,7 +233,7 @@ public sealed class AuthorableTests
     [Fact]
     public void AMemberOfAGenericBase_IsSet()
     {
-        Entity hook = Composed("""{"id": 3, "type": "hook", "x": 0, "y": 0, "stops": 5}""");
+        Entity hook = Composed("""{"type": "hook", "x": 0, "y": 0, "stops": 5}""");
 
         Assert.Equal(5, hook.GetType().BaseType!.GetProperty("Stops")!.GetValue(hook));
     }
@@ -241,7 +241,7 @@ public sealed class AuthorableTests
     [Fact]
     public void AKeyOfAPublicBaseMember_SetsItPastAPrivateDerivedMemberOfTheSameName()
     {
-        Entity sign = Composed("""{"id": 3, "type": "sign", "x": 0, "y": 0, "label": "exit"}""");
+        Entity sign = Composed("""{"type": "sign", "x": 0, "y": 0, "label": "exit"}""");
 
         Assert.Equal("exit", sign.GetType().BaseType!.GetProperty("Label")!.GetValue(sign));
     }
@@ -249,7 +249,7 @@ public sealed class AuthorableTests
     [Fact]
     public void AnUnmarkedOverride_KeepsTheBaseContract_AndIsSetThroughTheOverride()
     {
-        Entity balloon = Composed("""{"id": 3, "type": "balloon", "x": 0, "y": 0, "rise": 5}""");
+        Entity balloon = Composed("""{"type": "balloon", "x": 0, "y": 0, "rise": 5}""");
 
         Assert.Equal(10f, balloon.GetType().GetProperty("Rise")!.GetValue(balloon));
     }
@@ -258,7 +258,7 @@ public sealed class AuthorableTests
     [Fact]
     public void ACodeOnlyEntity_IsNotRegistered()
     {
-        SpawnException failure = Assert.Throws<SpawnException>(() => Composed("""{"id": 3, "type": "crane", "x": 0, "y": 0}"""));
+        SpawnException failure = Assert.Throws<SpawnException>(() => Composed("""{"type": "crane", "x": 0, "y": 0}"""));
 
         Assert.Contains("A class with a C# required member other than an entity reference is placed in code only", failure.Message, StringComparison.Ordinal);
     }
@@ -267,7 +267,7 @@ public sealed class AuthorableTests
     [Fact]
     public void ThePlacementFacts_StayOutOfTheCompiledAssembly()
     {
-        string entry = """{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1}""";
+        string entry = """{"type": "lift", "x": 0, "y": 0, "rise": 1}""";
         (ImmutableArray<Diagnostic> diagnostics, Compilation compiled) = GeneratorHarness.CompileAgainstSources(Game, logic: true, (Room, Entities(entry)));
         Assert.Empty(GeneratorHarness.Errors(diagnostics));
 
@@ -279,19 +279,19 @@ public sealed class AuthorableTests
     // At load a wrong value form, a missing required member, a key the class does not declare or a converter
     // that throws each fails the load.
     [Theory]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1, "height": 2}""", "sets 'height', which no authorable member takes. Its authorable members are: label, rise, biome, size, shade, tuning, swingTicks.")]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": "high"}""", "the member takes float. Write a finite number.")]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "swingTicks": 5}""", "omits 'rise'")]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1, "tuning": "light"}""", "Write one of: default, heavy.")]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "#0a0b0"}""", "sets 'shade' to the string \"#0a0b0\", but the member takes ColorRgba. Write \"#rrggbb\" or \"#rrggbbaa\".")]
-    [InlineData("""{"id": 3, "type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "#0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a"}""", "but the member takes ColorRgba.")]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "vault"}""", "Write a route as from>to.")]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": null}""", "to null, which only a nullable member accepts")]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "seal": 1}""", "SealConverter could not read as Seal: The seal registry is closed.")]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [40, 16, 8, 48]}""", "the member takes Rect. " + RectFix)]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [8, 48, 40, 16]}""", "the member takes Rect. " + RectFix)]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "track": 8}""", "the member takes Path2D. Write its points, [[x, y], [x, y]].")]
-    [InlineData("""{"id": 3, "type": "gate", "x": 0, "y": 0, "route": "a>b", "track": [[8, 0]]}""", "sets 'track' to points that make no path. A path runs through at least two points, and this one has 1. Add a point.")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "rise": 1, "height": 2}""", "sets 'height', which no authorable member takes. Its authorable members are: label, rise, biome, size, shade, tuning, swingTicks.")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "rise": "high"}""", "the member takes float. Write a finite number.")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "swingTicks": 5}""", "omits 'rise'")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "rise": 1, "tuning": "light"}""", "Write one of: default, heavy.")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "#0a0b0"}""", "sets 'shade' to the string \"#0a0b0\", but the member takes ColorRgba. Write \"#rrggbb\" or \"#rrggbbaa\".")]
+    [InlineData("""{"type": "lift", "x": 0, "y": 0, "rise": 1, "shade": "#0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a0b0c0d0a"}""", "but the member takes ColorRgba.")]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "vault"}""", "Write a route as from>to.")]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": null}""", "to null, which only a nullable member accepts")]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "seal": 1}""", "SealConverter could not read as Seal: The seal registry is closed.")]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [40, 16, 8, 48]}""", "the member takes Rect. " + RectFix)]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "bounds": [8, 48, 40, 16]}""", "the member takes Rect. " + RectFix)]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "track": 8}""", "the member takes Path2D. Write its points, [[x, y], [x, y]].")]
+    [InlineData("""{"type": "gate", "x": 0, "y": 0, "route": "a>b", "track": [[8, 0]]}""", "sets 'track' to points that make no path. A path runs through at least two points, and this one has 1. Add a point.")]
     public void AnEntryItsClassRefusesAtLoad_ThrowsNamingTheDocumentEntryAndFix(string entry, string fix) =>
         GeneratorHarness.AssertLoadRefused(() => Composed(entry), "scene document 'scenes/room': entities[0] (", fix);
 

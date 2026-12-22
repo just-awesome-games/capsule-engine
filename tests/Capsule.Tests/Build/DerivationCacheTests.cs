@@ -266,7 +266,7 @@ public sealed class DerivationCacheTests
     {
         ToolWorkspace workspace = new();
         workspace.WritePng(Hero, 4, 3);
-        workspace.Write(Room, """{"entities": [ { "id": 1, "type": "crate", "x": 0, "y": 0, "hp": 3 } ]}""");
+        workspace.Write(Room, """{"entities": [ { "type": "crate", "x": 0, "y": 0, "hp": 3 } ]}""");
 
         return workspace;
     }

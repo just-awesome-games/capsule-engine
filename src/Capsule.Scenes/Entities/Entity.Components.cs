@@ -27,7 +27,7 @@ public partial class Entity
     /// component past its 65,535th, a second <see cref="Physics.KinematicBody2D"/>, a collider, body or tile-map collider
     /// when its <see cref="ScrollFactor"/> is not one, its <see cref="ScrollOffset"/> is not zero, or anything in its ancestry is scaled, and a
     /// component that cannot rotate when anything in its ancestry is rotated. Only a
-    /// <see cref="Tiles.TileMap"/> whose palette names a layer takes one
+    /// <see cref="Tiles.TileMap"/> whose tile set names a layer takes one
     /// <see cref="Tiles.TileMapCollider2D"/>. A refused component stays unattached, as does one whose own
     /// <see cref="Component.OnAttached"/> throws. It is also thrown inside a
     /// <see cref="Rendering.Renderer.Draw"/>.

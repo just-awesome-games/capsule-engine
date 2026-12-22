@@ -381,11 +381,11 @@ public sealed class ColliderContactReportTests
     private static Scene Ledge()
     {
         Scene scene = new();
-        scene.Add(SceneFixtures.Colliding(new TileGrid(
+        scene.Add(SceneFixtures.Colliding(SceneFixtures.Painted(
             16,
             3,
             3,
-            [TileGrid.EmptyTile, new TileType { Name = "ledge", Layer = "platform", OneWay = true }],
+            [new TileType { Name = "ledge", Layer = "platform", OneWay = true }],
             [0, 0, 0, 1, 1, 1, 0, 0, 0])));
 
         return scene;

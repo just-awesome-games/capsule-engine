@@ -1,0 +1,25 @@
+{
+  "tileSet": "tilesets/terrain.tileset.json",
+  "width": 16,
+  "height": 14,
+  "blocks": {
+    "0,0": [
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . ledge ledge ledge ledge ledge ledge ledge ledge . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall . . . . . . . . . . . . . . wall",
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ]
+  }
+}

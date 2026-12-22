@@ -133,7 +133,7 @@ internal sealed class SceneDocumentJson
         writer.WriteStartObject();
         if (entry.Id is { } id)
         {
-            writer.WriteNumber(SceneDocumentKeys.Entry.Id, id);
+            writer.WriteString(SceneDocumentKeys.Entry.Id, id);
         }
 
         if (spawn.Name is { } name)
@@ -175,6 +175,11 @@ internal sealed class SceneDocumentJson
         if (spawn.ScrollOffset is { } offset)
         {
             WritePair(writer, SceneDocumentKeys.Entry.ScrollOffset, offset);
+        }
+
+        if (spawn.Visible is { } visible)
+        {
+            writer.WriteBoolean(SceneDocumentKeys.Entry.Visible, visible);
         }
 
         if (spawn.Tint is { } tint)
@@ -222,6 +227,7 @@ internal sealed class SceneDocumentJson
                 ZIndex = entry.ZIndex,
                 ScrollFactor = Pair(entry.ScrollFactor, i, SceneDocumentKeys.Entry.ScrollFactor),
                 ScrollOffset = Pair(entry.ScrollOffset, i, SceneDocumentKeys.Entry.ScrollOffset),
+                Visible = entry.Visible,
                 Tint = Color(entry.Tint, i),
                 Unlit = entry.Unlit,
             };
@@ -358,9 +364,9 @@ internal sealed class SceneDocumentJson
 internal sealed class SceneEntryJson
 {
     [JsonPropertyName(SceneDocumentKeys.Entry.Id)]
-    [Description("The entry's id, which an entity reference names: positive and unique in the document. Absent on an entry nothing references.")]
-    [Range(1, int.MaxValue)]
-    public int? Id { get; set; }
+    [Description("The entry's id, which an entity reference names, unique in the document: lower-case letters and digits, starting with a letter, in words joined by single hyphens. Absent on an entry nothing references.")]
+    [RegularExpression(SceneDocumentEntry.IdPattern)]
+    public string? Id { get; set; }
 
     [JsonPropertyName(SceneDocumentKeys.Entry.Name)]
     [Description("The entity's name, which a scene finds it by. It is not blank and does not end in a number in parentheses, which the scene gives. Absent keeps the name the entity's class sets, or its type name.")]
@@ -408,6 +414,10 @@ internal sealed class SceneEntryJson
     [Description("How far the entry's drawing moves after its scroll factor, in world units, as [x, y], both finite. Absent keeps the offset the entity's class sets.")]
     [SchemaLength(2, 2)]
     public float[]? ScrollOffset { get; set; }
+
+    [JsonPropertyName(SceneDocumentKeys.Entry.Visible)]
+    [Description("Whether the entry and its children draw. A hidden entry still steps, collides and plays sound. Absent keeps the setting the entity's class makes.")]
+    public bool? Visible { get; set; }
 
     [JsonPropertyName(SceneDocumentKeys.Entry.Tint)]
     [Description("The colour multiplied into everything the entry draws, alpha included, as \"#rrggbb\" or \"#rrggbbaa\" with the alpha last. Absent keeps the tint the entity's class sets.")]

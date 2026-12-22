@@ -310,7 +310,7 @@ public partial class Entity
     /// <summary>
     /// Places the entity from a document placement or a spawn built in code. The position,
     /// <see cref="Rotation"/>, <see cref="Name"/>, <see cref="ZIndex"/>, <see cref="ScrollFactor"/>, <see cref="ScrollOffset"/>,
-    /// <see cref="Tint"/>, <see cref="Unlit"/> and every <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass
+    /// <see cref="Visible"/>, <see cref="Tint"/>, <see cref="Unlit"/> and every <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass
     /// constructor body runs, and writes in that body override them.
     /// </summary>
     /// <remarks>
@@ -344,6 +344,11 @@ public partial class Entity
         if (spawn.ScrollOffset is { } offset)
         {
             ScrollOffset = offset;
+        }
+
+        if (spawn.Visible is { } visible)
+        {
+            Visible = visible;
         }
 
         if (spawn.Tint is { } tint)

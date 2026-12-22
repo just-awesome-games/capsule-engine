@@ -1,15 +1,15 @@
 {
-  "timestamp": "2026-12-16T18:26:05Z",
-  "label": "late-step-change",
+  "timestamp": "2026-12-22T15:26:32Z",
+  "label": "tile-files",
   "lane": "paced",
   "uncapped": false,
-  "commit": "a31b3a0e",
+  "commit": "a70ea9b6",
   "configuration": "Release",
   "nativeAot": true,
   "os": "Microsoft Windows 10.0.26300",
   "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
   "gpu": "AMD Radeon RX 9070 XT",
-  "engineVersion": "0.0.0+a31b3a0e88724ce95a3f1192776c38953946d4cb",
+  "engineVersion": "0.0.0+a70ea9b623820d10467c632dc159cfb20d935121",
   "workloads": [
     {
       "name": "Beams1k",
@@ -19,22 +19,22 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 2.567,
-        "p95": 3.147,
-        "max": 4.333
+        "median": 1.755,
+        "p95": 2.164,
+        "max": 2.643
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.073,
-        "p95": 0.082
+        "p95": 0.078
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 1526760,
+      "frameBytes": 1523856,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.687
+        "max": 16.826
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -46,13 +46,13 @@
       "name": "LevelPrefetch",
       "mode": "paced",
       "surface": "640x360-pixel-perfect",
-      "steps": 301,
+      "steps": 302,
       "frames": 301,
       "drawMs": null,
       "updateMs": {
         "median": 0.004,
-        "p95": 0.005,
-        "max": 3.433
+        "p95": 0.006,
+        "max": 2.93
       },
       "stepMs": null,
       "viewMs": {
@@ -61,11 +61,11 @@
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 5145032,
+      "frameBytes": 6842048,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.667
+        "max": 16.67
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -77,26 +77,26 @@
       "name": "LevelCold",
       "mode": "paced",
       "surface": "640x360-pixel-perfect",
-      "steps": 301,
+      "steps": 302,
       "frames": 301,
       "drawMs": null,
       "updateMs": {
         "median": 0.004,
         "p95": 0.006,
-        "max": 10.832
+        "max": 9.948
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.014,
-        "p95": 0.015
+        "p95": 0.017
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 7316528,
+      "frameBytes": 9268600,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.676
+        "max": 16.794
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -108,13 +108,13 @@
       "name": "LevelPrefetchHuge",
       "mode": "paced",
       "surface": "640x360-pixel-perfect",
-      "steps": 301,
+      "steps": 302,
       "frames": 301,
       "drawMs": null,
       "updateMs": {
         "median": 0.004,
-        "p95": 0.007,
-        "max": 25.455
+        "p95": 0.009,
+        "max": 21.459
       },
       "stepMs": null,
       "viewMs": {
@@ -123,11 +123,11 @@
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 39998552,
+      "frameBytes": 39207392,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 25.457
+        "max": 21.461
       },
       "gen0Collections": 1,
       "captureSha256": null,
@@ -139,13 +139,13 @@
       "name": "LevelColdHuge",
       "mode": "paced",
       "surface": "640x360-pixel-perfect",
-      "steps": 298,
-      "frames": 298,
+      "steps": 300,
+      "frames": 299,
       "drawMs": null,
       "updateMs": {
         "median": 0.004,
-        "p95": 0.007,
-        "max": 67.162
+        "p95": 0.008,
+        "max": 64.204
       },
       "stepMs": null,
       "viewMs": {
@@ -154,11 +154,11 @@
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 59054848,
+      "frameBytes": 60238992,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 67.277
+        "max": 64.341
       },
       "gen0Collections": 1,
       "captureSha256": null,
@@ -174,22 +174,22 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.389,
-        "p95": 0.552,
-        "max": 1.417
+        "median": 0.406,
+        "p95": 0.576,
+        "max": 0.737
       },
       "stepMs": null,
       "viewMs": {
-        "median": 0.005,
+        "median": 0.004,
         "p95": 0.008
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 1433128,
+      "frameBytes": 1383952,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 17.404
+        "max": 16.702
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -201,26 +201,26 @@
       "name": "Overload",
       "mode": "paced",
       "surface": "640x360-pixel-perfect",
-      "steps": 87,
-      "frames": 87,
+      "steps": 86,
+      "frames": 86,
       "drawMs": null,
       "updateMs": {
-        "median": 57.38,
-        "p95": 59.513,
-        "max": 60.871
+        "median": 57.424,
+        "p95": 59.023,
+        "max": 60.352
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.001,
-        "p95": 0.003
+        "p95": 0.001
       },
       "stepBytes": null,
       "viewBytes": null,
       "frameBytes": 56,
       "intervalMs": {
-        "median": 57.382,
-        "p95": 59.515,
-        "max": 60.873
+        "median": 57.427,
+        "p95": 59.025,
+        "max": 60.354
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -236,9 +236,9 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.068,
-        "p95": 0.073,
-        "max": 0.231
+        "median": 0.07,
+        "p95": 0.077,
+        "max": 0.156
       },
       "stepMs": null,
       "viewMs": {
@@ -251,7 +251,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.763
+        "max": 16.668
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -267,9 +267,9 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.077,
-        "p95": 0.82,
-        "max": 1.746
+        "median": 0.09,
+        "p95": 0.876,
+        "max": 1.667
       },
       "stepMs": null,
       "viewMs": {
@@ -282,7 +282,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.682
+        "max": 16.834
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -298,14 +298,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.202,
-        "p95": 0.234,
-        "max": 0.72
+        "median": 0.199,
+        "p95": 0.222,
+        "max": 0.471
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.012,
-        "p95": 0.017
+        "p95": 0.013
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -313,7 +313,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.732
+        "max": 16.667
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -329,18 +329,18 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.217,
-        "p95": 0.237,
-        "max": 0.415
+        "median": 0.227,
+        "p95": 0.254,
+        "max": 0.444
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.013,
-        "p95": 0.015
+        "p95": 0.013
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 1498712,
+      "frameBytes": 1449536,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
@@ -360,9 +360,9 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.249,
-        "p95": 0.267,
-        "max": 0.594
+        "median": 0.255,
+        "p95": 0.287,
+        "max": 0.48
       },
       "stepMs": null,
       "viewMs": {
@@ -371,7 +371,7 @@
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 1498656,
+      "frameBytes": 1449480,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
@@ -391,14 +391,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.417,
-        "p95": 0.457,
-        "max": 0.707
+        "median": 0.399,
+        "p95": 0.514,
+        "max": 0.924
       },
       "stepMs": null,
       "viewMs": {
-        "median": 0.05,
-        "p95": 0.057
+        "median": 0.051,
+        "p95": 0.061
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -406,7 +406,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.667
+        "max": 16.672
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -422,14 +422,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.447,
-        "p95": 0.517,
-        "max": 0.82
+        "median": 0.45,
+        "p95": 0.662,
+        "max": 1.747
       },
       "stepMs": null,
       "viewMs": {
-        "median": 0.052,
-        "p95": 0.068
+        "median": 0.05,
+        "p95": 0.077
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -437,7 +437,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.667
+        "max": 16.669
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -453,14 +453,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.723,
-        "p95": 0.936,
-        "max": 1.476
+        "median": 0.68,
+        "p95": 0.784,
+        "max": 1.001
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.005,
-        "p95": 0.006
+        "p95": 0.005
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -468,7 +468,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.671
+        "max": 16.729
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -484,14 +484,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 1.496,
-        "p95": 2.271,
-        "max": 3.009
+        "median": 1.439,
+        "p95": 2.22,
+        "max": 3.086
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.006,
-        "p95": 0.006
+        "p95": 0.007
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -515,9 +515,9 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 0.249,
-        "p95": 0.477,
-        "max": 0.635
+        "median": 0.205,
+        "p95": 0.421,
+        "max": 0.621
       },
       "stepMs": null,
       "viewMs": {
@@ -526,11 +526,11 @@
       },
       "stepBytes": null,
       "viewBytes": null,
-      "frameBytes": 28736,
+      "frameBytes": 36704,
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.667
+        "max": 16.671
       },
       "gen0Collections": 0,
       "captureSha256": null,
@@ -546,14 +546,14 @@
       "frames": 301,
       "drawMs": null,
       "updateMs": {
-        "median": 1.796,
-        "p95": 2.236,
-        "max": 3.281
+        "median": 1.741,
+        "p95": 1.96,
+        "max": 3.431
       },
       "stepMs": null,
       "viewMs": {
         "median": 0.005,
-        "p95": 0.008
+        "p95": 0.007
       },
       "stepBytes": null,
       "viewBytes": null,
@@ -561,7 +561,7 @@
       "intervalMs": {
         "median": 16.667,
         "p95": 16.667,
-        "max": 16.704
+        "max": 16.668
       },
       "gen0Collections": 0,
       "captureSha256": null,

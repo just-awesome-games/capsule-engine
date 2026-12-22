@@ -22,7 +22,7 @@ internal static class SceneComposition
             ids += entry.Id is null ? 0 : 1;
         }
 
-        Dictionary<int, Entity> placed = new(ids);
+        Dictionary<string, Entity> placed = new(ids);
         AssetCollection assets = new();
         AuthoredMembers.Composition composition = new(content.Document, placed, assets);
         for (int i = 0; i < entries.Length; i++)

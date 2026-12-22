@@ -8,15 +8,7 @@ namespace Capsule.Scenes;
 /// Every other key of an object sets the <see cref="AuthorableAttribute"/> member of that name. An authorable
 /// member that would take a reserved key is a compile error.
 /// </remarks>
-/// <example>
-/// An importer refuses a custom property that would write an entry's own field a second time:
-/// <code>
-/// if (SceneDocumentKeys.Entry.Contains(name))
-/// {
-///     throw new FormatException($"'{name}' is a key the scene document reserves for the entry. Rename the property.");
-/// }
-/// </code>
-/// </example>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class SceneDocumentKeys
 {
     /// <summary>The keys of the document object itself.</summary>
@@ -34,8 +26,7 @@ public static class SceneDocumentKeys
         // Every key the document object reserves. The reader skips these when it collects members.
         internal static string[] Keys { get; } = [Schema, BaseScene, Entities];
 
-        /// <summary>Whether the document object reserves <paramref name="key"/>, compared ordinally.</summary>
-        public static bool Contains(string key) => Keys.AsSpan().Contains(key);
+        internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
     }
 
     /// <summary>The keys of one entry in the document's <c>entities</c> list.</summary>
@@ -44,7 +35,7 @@ public static class SceneDocumentKeys
         /// <summary>The type key of the entity class the entry places.</summary>
         public const string Type = "type";
 
-        /// <summary>The positive id an entity reference names the entry by.</summary>
+        /// <summary>The id an entity reference names the entry by.</summary>
         public const string Id = "id";
 
         /// <summary>The entity's <see cref="Entity.Name"/>.</summary>
@@ -71,6 +62,9 @@ public static class SceneDocumentKeys
         /// <summary>How far the entity's drawing moves after its scroll factor, written <c>[x, y]</c>.</summary>
         public const string ScrollOffset = "scrollOffset";
 
+        /// <summary>Whether the entity draws, written <c>true</c> or <c>false</c>. A hidden one still steps and collides.</summary>
+        public const string Visible = "visible";
+
         /// <summary>The colour multiplied into everything the entity draws, written <c>"#rrggbb"</c> or <c>"#rrggbbaa"</c>.</summary>
         public const string Tint = "tint";
 
@@ -78,14 +72,12 @@ public static class SceneDocumentKeys
         public const string Unlit = "unlit";
 
         // Every key an entry reserves.
-        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Tint, Unlit];
+        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Visible, Tint, Unlit];
 
-        /// <summary>Whether an entry reserves <paramref name="key"/>, compared ordinally.</summary>
-        public static bool Contains(string key) => Keys.AsSpan().Contains(key);
+        internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
     }
 
     /// <summary>The keys of an object a member holds, at any depth below the document or an entry.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
     public static class MemberObject
     {
         /// <summary>The type key of the subclass to construct in place of the member's own class.</summary>

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using Capsule.Scenes;
+using Capsule.Tests.Tiles;
 using Capsule.Tiles;
 using Microsoft.CodeAnalysis;
 
@@ -208,10 +209,10 @@ public sealed class CapsuleBootGeneratorTests
             """;
         const string document = """
             {"camera": {"type": "game-camera"}, "floor": 2, "entities": [
-              {"id": 1, "type": "tile-map", "tileSize": 16, "width": 1, "height": 1,
-                "tileTypes": [{"name": "empty"}, {"name": "wall", "layer": "solid", "type": "brick"}], "tiles": [1]}
+              {"type": "tile-map", "tiles": "scenes/wall/bricks.tilemap.json"}
             ]}
             """;
+        Dictionary<string, string> tileFiles = TileFixtures.Files("""{"tileSize": 16, "tiles": {"wall": {"layer": "solid", "type": "brick"}}}""", ("scenes/wall/bricks", TileFixtures.Map(1, 1, static (_, _) => "wall")));
 
         using GeneratorHarness.ShellContext loaded = GeneratorHarness.LoadedShell(ShellSource, logic, ("scenes/wall.scene.json", document));
         SceneRegistry boot = (SceneRegistry)loaded.Shell.GetType("Capsule.Generated.CapsuleBoot")!
@@ -220,10 +221,10 @@ public sealed class CapsuleBootGeneratorTests
 
         (string?, string?, object?, string?) Composed(SceneRegistry registry)
         {
-            Scene scene = registry.Create(new SceneKey("scenes/wall"), SceneDocument.Parse(document));
+            Scene scene = registry.Create(new SceneKey("scenes/wall"), SceneDocument.Parse(document, tileFiles));
             TileMap map = Assert.IsType<TileMap>(Assert.Single(scene.Entities.ToArray()));
 
-            return (scene.GetType().FullName, scene.Camera.GetType().FullName, scene.GetType().GetProperty("Floor")!.GetValue(scene), map.TileAt(0, 0).GetType().FullName);
+            return (scene.GetType().FullName, scene.Camera.GetType().FullName, scene.GetType().GetProperty("Floor")!.GetValue(scene), map.TileAt(0, 0)!.GetType().FullName);
         }
 
         Assert.Equal(("Game.Wall", "Game.GameCamera", (object?)2, "Game.Brick"), Composed(boot));

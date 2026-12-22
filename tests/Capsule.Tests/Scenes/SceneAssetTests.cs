@@ -45,7 +45,7 @@ public sealed class SceneAssetTests
     public void ActualTilesSpritesLightsAndCurrentAnimationFrames_AreCollected()
     {
         Scene scene = new();
-        scene.Add(new TileMap(SceneFixtures.RoomGrid()));
+        scene.Add(SceneFixtures.RoomMap());
         SpriteRenderer animated = new(default);
         SpriteAnimator animator = new(animated);
         animator.Play(new SpriteClip(

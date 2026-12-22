@@ -32,22 +32,15 @@ public sealed class AirRise : Scene
         // Each eight-tile square has a solid tile at (64, 64). Extra bodies share the same terrain.
         const int columns = 40;
         const int rooms = columns * 25;
-        const int width = columns * 8;
-        int[] cells = new int[rooms * 8 * 8];
+        TileSet set = new(World.TileSize, [new() { Name = "solid", Layer = CollisionLayers.Solid, Cell = 0 }], CapsuleAssets.Textures.TerrainTexture, 2, 1);
+        TileMap map = new(set, columns * 8, rooms / columns * 8);
         for (int index = 0; index < rooms; index++)
         {
-            int cell = (((index / columns * 8) + 4) * width) + ((index % columns) * 8) + 4;
-            cells[cell] = 1;
-            if (row == Wall)
-            {
-                cells[cell - (2 * width)] = 1;
-                cells[cell - width] = 1;
-                cells[cell + width] = 1;
-            }
+            int x = (index % columns * 8) + 4;
+            int y = (index / columns * 8) + 4;
+            map.SetTiles(row == Wall ? new TileRegion(x, y - 2, 1, 4) : new TileRegion(x, y, 1, 1), "solid");
         }
 
-        TileType[] palette = [TileGrid.EmptyTile, new() { Name = "solid", Layer = CollisionLayers.Solid, Cell = 0 }];
-        TileMap map = new(new TileGrid(World.TileSize, width, cells.Length / width, palette, cells, CapsuleAssets.Textures.TerrainTexture, 2));
         map.Add(new TileMapCollider2D());
         Add(map);
 

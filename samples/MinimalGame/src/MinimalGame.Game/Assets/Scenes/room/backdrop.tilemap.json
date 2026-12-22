@@ -1,0 +1,44 @@
+{
+  "$schema": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/tilemap.schema.json",
+  "tileSet": "tilesets/terrain.tileset.json",
+  "width": 40,
+  "height": 11,
+  "blocks": {
+    "0,0": [
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . ground . . . . . . . .",
+      ". . . . . . . ground . . . . ground . . .",
+      ". . . . . . . ground . . . . ground . . .",
+      ". . . . . . . ground . . . . ground . . .",
+      ". . . . . . . ground . . . . ground . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ],
+    "16,0": [
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . ground ground ground ground ground ground",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . ground ground ground ground .",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . ground . . ground .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ]
+  }
+}

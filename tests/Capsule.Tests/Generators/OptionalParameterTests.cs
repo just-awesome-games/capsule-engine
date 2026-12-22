@@ -79,20 +79,20 @@ public sealed class OptionalParameterTests
         }
         """;
 
-    private const string Lamp = """{"id": 1, "type": "lamp", "x": 0, "y": 0}""";
+    private const string Lamp = """{"id": "lamp", "type": "lamp", "x": 0, "y": 0}""";
 
     private static readonly Lazy<SceneRegistry> Registry = new(static () => GeneratorHarness.Registry(GeneratorHarness.CompileAgainstSources(
         Game,
         logic: true,
         ("scenes/room.scene.json", Entities(Lamp)),
         ("scenes/cellar.scene.json", $$"""{"baseScene": "hall", "entities": [{{Lamp}}]}"""),
-        ("attic.scene.json", $$"""{"lamp": 1, "entities": [{{Lamp}}]}"""))));
+        ("attic.scene.json", $$"""{"lamp": "lamp", "entities": [{{Lamp}}]}"""))));
 
     [Theory]
-    [InlineData("""{"id": 2, "type": "lamp", "x": 0, "y": 0}""", "True 1.5")]
-    [InlineData("""{"id": 2, "type": "sign", "x": 0, "y": 0}""", "alone")]
-    [InlineData("""{"id": 2, "type": "post", "x": 0, "y": 0}""", "2")]
-    [InlineData("""{"id": 2, "type": "switch", "x": 0, "y": 0, "lamp": 1}""", "True 0 -3 True Green a \"b\" '")]
+    [InlineData("""{"type": "lamp", "x": 0, "y": 0}""", "True 1.5")]
+    [InlineData("""{"type": "sign", "x": 0, "y": 0}""", "alone")]
+    [InlineData("""{"type": "post", "x": 0, "y": 0}""", "2")]
+    [InlineData("""{"type": "switch", "x": 0, "y": 0, "lamp": "lamp"}""", "True 0 -3 True Green a \"b\" '")]
     public void APlacement_LeavesOptionalParametersAtTheirDefaults(string placed, string built)
     {
         Entity entity = Composed(Registry.Value, Entities($"{Lamp}, {placed}")).Entities.ToArray()[1];
@@ -102,7 +102,7 @@ public sealed class OptionalParameterTests
 
     [Theory]
     [InlineData("scenes/cellar", """{"baseScene": "hall", "entities": []}""", 4)]
-    [InlineData("attic", """{"lamp": 1, "entities": [{"id": 1, "type": "lamp", "x": 0, "y": 0}]}""", 7)]
+    [InlineData("attic", """{"lamp": "lamp", "entities": [{"id": "lamp", "type": "lamp", "x": 0, "y": 0}]}""", 7)]
     public void ADocumentsScene_LeavesOptionalParametersAtTheirDefaults(string key, string document, int depth) =>
         Assert.Equal(depth, Member(Composed(Registry.Value, document, key), "Depth"));
 }

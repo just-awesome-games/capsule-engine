@@ -20,6 +20,14 @@ public sealed class CameraZoneTests
     // The scroll offset a test backdrop map is authored with, before any zone shifts it.
     private static readonly Vector2 AuthoredOffset = new(8f, -4f);
 
+    // A bare floor 48 tiles wide, its top at FloorTop, and an empty map for a backdrop.
+    private static readonly Dictionary<string, string> TileFiles = new()
+    {
+        ["floor.tilemap.json"] = $$"""{ "tileSet": "floor.tileset.json", "width": 48, "height": 12, "blocks": { "0,0": {{FloorBlock()}}, "16,0": {{FloorBlock()}}, "32,0": {{FloorBlock()}} } }""",
+        ["floor.tileset.json"] = """{ "tileSize": 16, "tiles": { "ground": { "layer": "solid" } } }""",
+        ["backdrop.tilemap.json"] = """{ "width": 1, "height": 1 }""",
+    };
+
     // Leaving one camera zone for an overlapping one hands the bounds to the zone still held. Leaving
     // that one too brings back the bounds held before the first.
     [Fact]
@@ -126,32 +134,21 @@ public sealed class CameraZoneTests
         Assert.Equal(AuthoredOffset, backdrop.ScrollOffset);
     }
 
+    // 16 rows of 16 tiles, the twelfth painted.
+    private static string FloorBlock() => JsonSerializer.Serialize(
+        Enumerable.Range(0, 16).Select(static row => string.Join(' ', Enumerable.Repeat(row == 11 ? "ground" : ".", 16))));
+
     // A room of bare floor with the player standing at its west end and the camera zones placed. The first zone
     // may shift a backdrop map, authored at AuthoredOffset, by (0, 16).
     private static SimulationHost ZonedRoom(Rect[] zones, bool firstShiftsBackdrop = false)
     {
-        const int Wide = 40;
-        const int High = 12;
-        int[] tiles = new int[Wide * High];
-        Array.Fill(tiles, 1, (High - 1) * Wide, Wide);
-
-        SceneDocumentEntry floor = new(
-            "tile-map",
-            JsonSerializer.SerializeToElement(new
-            {
-                tileSize = 16,
-                width = Wide,
-                height = High,
-                tileTypes = new object[] { new { name = "empty" }, new { name = "ground", layer = CollisionLayers.Solid } },
-                tiles,
-                collider = true,
-            }));
+        SceneDocumentEntry floor = new("tile-map", JsonSerializer.SerializeToElement(new { tiles = "floor.tilemap.json", collider = true }));
 
         SceneDocumentEntry Zone(Rect area, bool shifts) => new(
             "camera-zone",
             new EntitySpawn(area.Position),
             shifts
-                ? JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y }, backdrop = 1, backdropShift = new[] { 0f, 16f } })
+                ? JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y }, backdrop = "backdrop", backdropShift = new[] { 0f, 16f } })
                 : JsonSerializer.SerializeToElement(new { size = new[] { area.Size.X, area.Size.Y } }));
 
         List<SceneDocumentEntry> entries = [floor, new SceneDocumentEntry("player", new EntitySpawn(new Vector2(32f, RoomFixture.FloorTop - 8f)))];
@@ -160,9 +157,9 @@ public sealed class CameraZoneTests
             entries.Add(new SceneDocumentEntry(
                 "tile-map",
                 new EntitySpawn(Vector2.Zero) { ScrollOffset = AuthoredOffset },
-                JsonSerializer.SerializeToElement(new { tileSize = 16, width = 1, height = 1, tileTypes = new object[] { new { name = "empty" } }, tiles = new[] { 0 } }))
+                JsonSerializer.SerializeToElement(new { tiles = "backdrop.tilemap.json" }))
             {
-                Id = 1,
+                Id = "backdrop",
             });
         }
 
@@ -174,6 +171,8 @@ public sealed class CameraZoneTests
         SceneDocument document = new(
             entries,
             JsonSerializer.SerializeToElement(new { camera = new { type = "game-camera" }, track = "audio/music/room.ogg" }));
+
+        document = SceneDocument.Parse(document.ToJson(), TileFiles);
 
         Run run = new();
         run.StartGame(static run => new MinimalGameScene(run));

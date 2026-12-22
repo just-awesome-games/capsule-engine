@@ -60,7 +60,7 @@ public sealed class ColliderFootprintTests(ITestOutputHelper output)
         CellProfile2D[] profiles = new CellProfile2D[Entries];
         profiles[1] = new CellProfile2D(world.Layer(CollisionFixtures.Solid), CollisionFixtures.SlopeUp);
         int[] lookup = [.. Enumerable.Range(0, Entries)];
-        CellBlocks cells = CellBlocks.FromDense(16, 16, new int[16 * 16], default);
+        CellBlocks cells = new(16, 16);
 
         long before = StepMeasurement.Start();
         world.AddGrid(CollisionFixtures.TileSize, cells, lookup, 1, profiles);

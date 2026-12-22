@@ -201,7 +201,7 @@ public sealed class ScenePauseTests
         body.Collider.ContactEntered += _ => log.Add("enter");
 
         HookScene scene = new();
-        scene.Add(Colliding(TerrainGrid("....", "####")));
+        scene.Add(Colliding(TerrainMap("....", "####")));
         using SceneSimulation simulation = Simulation(scene, body);
 
         scene.Paused = true;

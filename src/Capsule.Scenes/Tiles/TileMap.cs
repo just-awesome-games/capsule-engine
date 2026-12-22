@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Capsule.Animation;
 using Capsule.Assets;
@@ -15,16 +14,12 @@ namespace Capsule.Tiles;
 /// throws, and the map takes no <see cref="Entity.Parent"/>. Its own children's local values are world
 /// values. Every tile draws in the map's own <see cref="Entity.ZIndex"/> band and follows its
 /// <see cref="Entity.ScrollFactor"/> and <see cref="Entity.ScrollOffset"/>, which moves the drawn map where its
-/// position cannot. A map whose grid has no texture draws nothing and adds no draw
+/// position cannot. A map whose set has no texture draws nothing and adds no draw
 /// work. The map collides only through a <see cref="TileMapCollider2D"/> added to it.
 /// <para>
-/// The map shares its grid's cells, and an edit copies only the blocks of 16 by 16 tiles it changes. The
-/// <see cref="TileGrid"/> is never written, and every scene composed from one document holds the grid its first
-/// composition built.
-/// </para>
-/// <para>
-/// A scene document places one by the type key <c>tile-map</c>. The map is built from its authorable
-/// members before a subclass constructor body runs.
+/// A scene document places one by the type key <c>tile-map</c>, whose <c>tiles</c> names a <c>.tilemap.json</c>. The
+/// map is built before a subclass constructor body runs. Every map placed from one file reads the same cells, and an
+/// edit copies only the blocks of 16 by 16 tiles it changes.
 /// </para>
 /// </remarks>
 [TypeKey(Key)]
@@ -33,67 +28,25 @@ public class TileMap : Entity
     // The type key every logic assembly registers the engine's map under.
     internal const string Key = "tile-map";
 
-    private TileGrid _grid;
-
-    // The palette index and TileTransform of every painted cell, which drawing, reading and the collider all
-    // use. They are the grid's own until the first edit, and then the map's copy, which copies a block as it writes it.
+    // The slot and TileTransform of every painted cell, which drawing, reading and the collider all use. They are
+    // the map file's own until the first edit, and then the map's copy, which copies a block as it writes it.
     private CellBlocks _cells;
 
-    // Null for a map whose grid has no texture.
-    private VisibleTiles? _tiles;
+    // Whether _cells is still the file's, which every other map placed from it reads.
+    private bool _sharesCells;
 
-    /// <summary>The edge length of one tile in world units, which also equals its edge in atlas pixels.</summary>
+    /// <summary>The tiles the map paints with.</summary>
+    public TileSet TileSet { get; }
+
+    /// <inheritdoc cref="TileSet.TileSize"/>
+    public int TileSize => TileSet.TileSize;
+
+    /// <summary>The tile map file a scene document's entry names, or null for a map built in code.</summary>
     [Authorable(Required = true)]
-    public int TileSize { get; protected set; }
-
-    /// <summary>Grid width in tiles.</summary>
-    [Authorable(Required = true)]
-    public int Width { get; protected set; }
-
-    /// <summary>Grid height in tiles.</summary>
-    [Authorable(Required = true)]
-    public int Height { get; protected set; }
-
-    /// <summary>The texture every drawn tile is cut from, or null for a map that draws nothing.</summary>
-    [Authorable]
-    protected TextureHandle? Texture { get; set; }
+    protected TileMapFile? Tiles { get; set; }
 
     /// <summary>
-    /// How many cells wide <see cref="Texture"/> is, and 0 without one. Cell numbers run across a row of this
-    /// many and then wrap to the next row.
-    /// </summary>
-    [Authorable]
-    protected int Columns { get; set; }
-
-    /// <summary>
-    /// The palette every tile indexes. Index 0 is a plain <see cref="TileType"/> named
-    /// <see cref="TileGrid.EmptyTileName"/>, and names are unique.
-    /// </summary>
-    /// <remarks>
-    /// Each entry composes a <see cref="TileType"/>, or the subclass its <c>type</c> names, and
-    /// <see cref="TileAt(int, int)"/> and <c>TileContact2D.Type</c> return that instance. The palette is read once
-    /// per document, and every scene composed from that document holds the same instances.
-    /// </remarks>
-    [Authorable(Required = true)]
-    protected ReadOnlyMemory<TileType> TileTypes { get; set; }
-
-    /// <summary>
-    /// Every tile's palette index, <see cref="Width"/> * <see cref="Height"/> of them, row by row from the top-left.
-    /// The build ships them compiled into blocks, and a map composed from a built document finds this member empty.
-    /// </summary>
-    [Authorable]
-    protected ReadOnlyMemory<int> Tiles { get; set; }
-
-    /// <summary>
-    /// How each tile in <see cref="Tiles"/> is mirrored or turned, as its <see cref="TileTransform"/> value, or
-    /// null for every tile as authored. 1 mirrors it left to right, 2 top to bottom, 4 swaps its axes before
-    /// either, and the sum combines them.
-    /// </summary>
-    [Authorable]
-    protected ReadOnlyMemory<int>? Transforms { get; set; }
-
-    /// <summary>
-    /// Whether the map is built with a <see cref="TileMapCollider2D"/>, false by default. The palette must then
+    /// Whether the map is built with a <see cref="TileMapCollider2D"/>, false by default. The tile set must then
     /// name a layer, the map's scroll factor stay one and its scroll offset zero.
     /// </summary>
     /// <remarks>Code finds the collider as the map's component, through <c>TryGet</c>.</remarks>
@@ -103,71 +56,82 @@ public class TileMap : Entity
     // The map's collider, set while one is attached.
     internal TileMapCollider2D? AttachedCollider { get; set; }
 
-    /// <param name="grid">The grid to hold and draw. Its palette decides what each tile looks like.</param>
-    public TileMap(TileGrid grid)
+    /// <summary>An empty map of <paramref name="width"/> by <paramref name="height"/> tiles.</summary>
+    /// <param name="tileSet">The tiles it paints with.</param>
+    /// <param name="width">The map's width in tiles.</param>
+    /// <param name="height">The map's height in tiles.</param>
+    public TileMap(TileSet tileSet, int width, int height)
         : base(Vector2.Zero)
     {
-        ArgumentNullException.ThrowIfNull(grid);
+        ArgumentNullException.ThrowIfNull(tileSet);
 
         Anchored = true;
-        Build(grid);
+        TileSet = tileSet;
+        _cells = new CellBlocks(width, height);
+        AddRenderer();
     }
 
-    /// <summary>A map built from the members a scene document authors.</summary>
+    /// <summary>A map built from the file a scene document's entry names.</summary>
     /// <param name="spawn">The placement, which leaves the map at the world origin, unturned and unscaled.</param>
-    /// <exception cref="ArgumentException">The placement moves, turns or scales the map, or its members describe no valid grid.</exception>
+    /// <exception cref="ArgumentException">The placement moves, turns or scales the map, or names no tiles.</exception>
     public TileMap(EntitySpawn spawn)
         : base(spawn)
     {
         if (spawn.Position != Vector2.Zero || spawn.Rotation != 0f || spawn.Scale != Vector2.One)
         {
             throw new ArgumentException(
-                "A tile map is anchored at the world origin, unturned and unscaled. Drop its x, y, rotation and scale, and turn single tiles with transforms.",
+                "A tile map is anchored at the world origin, unturned and unscaled. Drop its x, y, rotation and scale, and turn single tiles in the tile map file.",
                 nameof(spawn));
         }
 
-        Anchored = true;
+        if (Tiles is not { } file)
+        {
+            throw new ArgumentException("A spawn built in code names no tiles. Build the map with its tile set and size, and paint it.", nameof(spawn));
+        }
 
-        // The document's first composition builds the grid, and every later one holds that grid. Each one reads
-        // the key of the compiled blocks, which only the first decodes.
-        bool compiled = spawn.Members.Has(CompiledTiles.Key);
-        Build(spawn.Members.Whole<TileGrid>() ?? spawn.Members.KeepWhole(compiled && CompiledCells(spawn.Members) is { } cells
-            ? new TileGrid(TileSize, Width, Height, TileTypes, cells, Texture, Columns)
-            : new TileGrid(TileSize, Width, Height, TileTypes, Tiles, Texture, Columns, Transforms)));
+        Anchored = true;
+        TileSet = file.TileSet;
+        _cells = file.Cells;
+        _sharesCells = true;
+        AddRenderer();
         if (Collider)
         {
             Add(new TileMapCollider2D());
         }
     }
 
-    /// <summary>How many world units the grid spans, measured from the world origin.</summary>
-    public Vector2 Size => new(Width * TileSize, Height * TileSize);
+    /// <summary>The map's width in tiles.</summary>
+    public int Width => _cells.Width;
 
-    internal TileGrid Grid => _grid;
+    /// <summary>The map's height in tiles.</summary>
+    public int Height => _cells.Height;
+
+    /// <summary>How many world units the map spans, measured from the world origin.</summary>
+    public Vector2 Size => new(Width * TileSize, Height * TileSize);
 
     // The cells a collision grid reads in place.
     internal CellBlocks Cells => _cells;
 
     /// <summary>
-    /// Returns the palette entry at a tile coordinate, and the entry named <see cref="TileGrid.EmptyTileName"/>
-    /// where the map is empty. Every cell painted with one entry returns the same instance.
+    /// Returns the tile at a tile coordinate, or null for an empty cell. Every cell painted with one tile returns the
+    /// same instance.
     /// </summary>
     /// <example>
     /// <code>
     /// if (map.TileAt(x, y) is Ice ice) { ... }
-    /// bool open = map.TileAt(x, y).Name == TileGrid.EmptyTileName;
+    /// bool open = map.TileAt(x, y) is null;
     /// </code>
     /// </example>
-    public TileType TileAt(int x, int y)
+    public TileType? TileAt(int x, int y)
     {
         _cells.RequireOnGrid(x, y);
 
-        return _grid.Slots[_cells.ValueAt(x, y)];
+        return TileSet.Slots[_cells.ValueAt(x, y)];
     }
 
     /// <summary>
-    /// Returns the palette entry of the cell a world position falls in, or null where the position lies
-    /// outside the map.
+    /// Returns the tile of the cell a world position falls in, or null where that cell is empty or lies outside
+    /// the map.
     /// </summary>
     /// <example>
     /// <code>
@@ -178,7 +142,7 @@ public class TileMap : Entity
     {
         (int x, int y) = CellAt(position);
 
-        return (uint)x < (uint)Width && (uint)y < (uint)Height ? _grid.Slots[_cells.ValueAt(x, y)] : null;
+        return (uint)x < (uint)Width && (uint)y < (uint)Height ? TileSet.Slots[_cells.ValueAt(x, y)] : null;
     }
 
     /// <summary>Returns how the tile at a tile coordinate is mirrored or turned.</summary>
@@ -189,13 +153,15 @@ public class TileMap : Entity
         return (TileTransform)_cells.VariantAt(x, y);
     }
 
-    // The surface velocity of the tile a cell holds now, turned the way the cell faces.
+    // The surface velocity of the tile a cell holds now, turned the way the cell faces, and zero for an empty cell.
     internal Vector2 SurfaceVelocityAt(int x, int y)
     {
         _cells.RequireOnGrid(x, y);
 
         // A direction maps as a point in a tile of size 0, where each flip negates its axis.
-        return TileTransforms.Apply(_grid.Slots[_cells.ValueAt(x, y)].SurfaceVelocity, 0f, (TileTransform)_cells.VariantAt(x, y));
+        return TileSet.Slots[_cells.ValueAt(x, y)] is { } tile
+            ? TileTransforms.Apply(tile.SurfaceVelocity, 0f, (TileTransform)_cells.VariantAt(x, y))
+            : Vector2.Zero;
     }
 
     /// <summary>
@@ -205,7 +171,7 @@ public class TileMap : Entity
     /// <example>
     /// <code>
     /// var (x, y) = map.CellAt(Position);
-    /// string tile = map.TileAt(x, y).Name;
+    /// TileTransform facing = map.TransformAt(x, y);
     /// </code>
     /// </example>
     public (int X, int Y) CellAt(Vector2 position)
@@ -258,22 +224,21 @@ public class TileMap : Entity
 
     /// <summary>Paints every cell of the region with one tile and transform.</summary>
     /// <remarks>Each edit has the same collision and neighbour-rule effects as <see cref="SetTile"/>.</remarks>
-    public void SetTiles(TileRegion region, string name, TileTransform transform = TileTransform.None)
+    public void SetTiles(TileRegion region, TileKey tile, TileTransform transform = TileTransform.None)
     {
         RequireOnGrid(region, nameof(region));
-        ValidatePaint(name, transform);
-        int palette = PaintIndex(name, transform);
-        foreach ((int x, int y) in region)
-        {
-            Paint(x, y, palette, transform);
-        }
+        Paint(region, PaintIndex(tile, transform), transform);
     }
 
     /// <summary>Clears every cell of the region.</summary>
-    public void ClearTiles(TileRegion region) => SetTiles(region, TileGrid.EmptyTileName);
+    public void ClearTiles(TileRegion region)
+    {
+        RequireOnGrid(region, nameof(region));
+        Paint(region, 0, TileTransform.None);
+    }
 
-    /// <summary>Copies a region's tile names and transforms to the destination starting at <paramref name="x"/> and <paramref name="y"/>.</summary>
-    /// <remarks>The destination palette must contain every copied name. Rule tiles use the destination's neighbours. Regions in the same map may overlap.</remarks>
+    /// <summary>Copies a region's tiles and transforms to the destination starting at <paramref name="x"/> and <paramref name="y"/>.</summary>
+    /// <remarks>Both maps must paint with one tile set, or with sets read from one file, unless the region is empty. Rule tiles use the destination's neighbours. Regions in the same map may overlap.</remarks>
     public void CopyTiles(TileMap source, TileRegion region, int x, int y)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -288,11 +253,30 @@ public class TileMap : Entity
             return;
         }
 
-        foreach ((int sx, int sy) in region)
+        // Two documents each read a set of their own from one file, and only a tile's name holds in both. Every cell is
+        // checked before the first is written.
+        bool sameSet = source.TileSet == TileSet;
+        if (!sameSet)
         {
-            int sourceValue = source._cells.ValueAt(sx, sy);
-            var transform = (TileTransform)source._cells.VariantAt(sx, sy);
-            _ = PaintIndex(source._grid.Slots[sourceValue].Name, transform);
+            bool sameFile = TileSet.Key is { } key && key == source.TileSet.Key;
+            foreach ((int sx, int sy) in region)
+            {
+                if (source.TileAt(sx, sy) is not { } held)
+                {
+                    continue;
+                }
+
+                if (sameFile)
+                {
+                    PaintIndex(held.Name, source.TransformAt(sx, sy));
+                }
+                else
+                {
+                    throw new ArgumentException(
+                        $"The source paints \"{held.Name}\" from {Describe(source.TileSet)}, and this map paints from {Describe(TileSet)}. Copy between maps of one tile set.",
+                        nameof(source));
+                }
+            }
         }
 
         // Traverse away from the destination to preserve source data when the two ranges overlap.
@@ -306,22 +290,24 @@ public class TileMap : Entity
                 int dx = rightFirst ? region.Width - 1 - column : column;
                 int sx = region.X + dx;
                 int sy = region.Y + dy;
-                string name = source._grid.Slots[source._cells.ValueAt(sx, sy)].Name;
-                var transform = (TileTransform)source._cells.VariantAt(sx, sy);
-                Paint(x + dx, y + dy, PaletteIndexOf(name), transform);
+                int tile = sameSet ? source._cells.ValueAt(sx, sy)
+                    : source.TileAt(sx, sy) is { } held ? TileSet.IndexOf(held.Name)
+                    : 0;
+                Paint(x + dx, y + dy, tile, (TileTransform)source._cells.VariantAt(sx, sy));
             }
         }
     }
 
-    /// <summary>
-    /// Clears the tile at a tile coordinate to <see cref="TileGrid.EmptyTileName"/> with
-    /// <see cref="TileTransform.None"/>.
-    /// </summary>
-    public void RemoveTile(int x, int y) => SetTile(x, y, TileGrid.EmptyTileName);
+    /// <summary>Clears the cell at a tile coordinate.</summary>
+    public void RemoveTile(int x, int y)
+    {
+        _cells.RequireOnGrid(x, y);
+        Paint(x, y, 0, TileTransform.None);
+    }
 
     /// <summary>
-    /// Changes the tile at a tile coordinate to the palette entry named <paramref name="name"/>, facing
-    /// the way <paramref name="transform"/> says. This sets what the cell draws and collides as.
+    /// Changes the tile at a tile coordinate to a tile of the map's set, facing the way
+    /// <paramref name="transform"/> says. This sets what the cell draws and collides as.
     /// </summary>
     /// <remarks>
     /// A tile type with <see cref="TileType.Rules"/> picks the cell's look from its neighbours, and a paint that
@@ -329,26 +315,23 @@ public class TileMap : Entity
     /// </remarks>
     /// <param name="x">The tile column.</param>
     /// <param name="y">The tile row.</param>
-    /// <param name="name">
-    /// A tile type name from the grid's palette. <see cref="TileGrid.EmptyTileName"/> clears the cell.
-    /// </param>
+    /// <param name="tile">A <c>CapsuleAssets</c> member, a tile's name, or its number for a cell of the sheet.</param>
     /// <param name="transform">
     /// How the tile is mirrored or turned. The default paints it as authored, whichever way the cell
     /// faced before.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The palette has no tile type named <paramref name="name"/>, or it names a rule tile with a transform.
+    /// The map's set has no such tile, or it is a rule tile painted with a transform.
     /// </exception>
     /// <example>
     /// <code>
-    /// map.SetTile(x, y, "slope", TileTransform.FlipX);
+    /// map.SetTile(x, y, CapsuleAssets.Tilesets.GroundTileSet.Slope, TileTransform.FlipX);
     /// </code>
     /// </example>
-    public void SetTile(int x, int y, string name, TileTransform transform = TileTransform.None)
+    public void SetTile(int x, int y, TileKey tile, TileTransform transform = TileTransform.None)
     {
-        ValidatePaint(name, transform);
         _cells.RequireOnGrid(x, y);
-        Paint(x, y, PaintIndex(name, transform), transform);
+        Paint(x, y, PaintIndex(tile, transform), transform);
     }
 
     /// <inheritdoc/>
@@ -356,7 +339,7 @@ public class TileMap : Entity
     {
         ArgumentNullException.ThrowIfNull(assets);
 
-        if (_grid.Texture is { } texture && texture != default)
+        if (TileSet.Texture is { } texture && texture != default)
         {
             assets.Add(texture);
         }
@@ -381,9 +364,10 @@ public class TileMap : Entity
         }
     }
 
-    private static void ValidatePaint(string name, TileTransform transform)
+    // The index of tile in the map's set, which may paint with transform. A set built in code has no key, and takes
+    // any set's tile by its name.
+    private int PaintIndex(TileKey tile, TileTransform transform)
     {
-        ArgumentNullException.ThrowIfNull(name);
         if (!TileTransforms.IsDefined(transform))
         {
             throw new ArgumentOutOfRangeException(
@@ -391,24 +375,44 @@ public class TileMap : Entity
                 transform,
                 $"transform is {(byte)transform}. Use a TileTransform in 0..{TileTransforms.Count - 1}.");
         }
-    }
 
-    private int PaintIndex(string name, TileTransform transform)
-    {
-        int palette = PaletteIndexOf(name);
-        if (_grid.Slots[palette].Rules is not null && transform != TileTransform.None)
+        if (tile.TileSet is { } named && TileSet.Key is { } key && !string.Equals(key, named, StringComparison.Ordinal))
         {
-            throw new ArgumentException($"\"{name}\" is a rule tile, which picks its own look. Paint it without a transform.", nameof(transform));
+            throw new ArgumentException($"\"{tile}\" is a tile of \"{named}\", and this map paints from \"{key}\". Name a tile of its own set.", nameof(tile));
         }
 
-        return palette;
+        int index = TileSet.IndexOf(tile.Name);
+        if (index < 0)
+        {
+            string[] names = [.. TileSet.TileTypes[(TileSet.Columns * TileSet.Rows)..].ToArray().Select(static tileType => tileType.Name)];
+            string cells = TileSet.Texture is null ? "no numbered tile" : $"the cells 0 to {(TileSet.Columns * TileSet.Rows) - 1}";
+            throw new ArgumentException($"{Describe(TileSet)} has no tile \"{tile}\". It has {cells} and {(names.Length == 0 ? "no named tile" : string.Join(", ", names))}.", nameof(tile));
+        }
+
+        if (TileSet.Slots[index]!.Rules is not null && transform != TileTransform.None)
+        {
+            throw new ArgumentException($"\"{tile}\" is a rule tile, which picks its own look. Paint it without a transform.", nameof(transform));
+        }
+
+        return index;
     }
 
-    private void Paint(int x, int y, int palette, TileTransform transform)
+    private static string Describe(TileSet set) => set.Key is { } key ? $"\"{key}\"" : "a tile set built in code";
+
+    private void Paint(TileRegion region, int tile, TileTransform transform)
     {
-        if (_grid.Rules is not { } rules)
+        foreach ((int x, int y) in region)
         {
-            if (Write(x, y, palette, (int)transform))
+            Paint(x, y, tile, transform);
+        }
+    }
+
+    // Paints a cell with the tile at a slot of the set, where slot 0 clears it.
+    private void Paint(int x, int y, int tile, TileTransform transform)
+    {
+        if (TileSet.Rules is not { } rules)
+        {
+            if (Write(x, y, tile, (int)transform))
             {
                 AttachedCollider?.Refresh(x, y);
             }
@@ -417,7 +421,7 @@ public class TileMap : Entity
         }
 
         int before = _cells.ValueAt(x, y);
-        int value = rules.Pick(_cells, x, y, palette);
+        int value = rules.Pick(_cells, x, y, tile);
         if (!Write(x, y, value, (int)transform))
         {
             return;
@@ -429,7 +433,7 @@ public class TileMap : Entity
             return;
         }
 
-        // Every look of an entry collides as the entry does. A repicked neighbour leaves the collider as it was.
+        // Every look of a tile collides as the tile does. A repicked neighbour leaves the collider as it was.
         for (int side = 0; side < 8; side++)
         {
             (int nx, int ny) = TileRules.Beside(x, y, side);
@@ -446,56 +450,30 @@ public class TileMap : Entity
         }
     }
 
-    // A map with animated entries draws from its own copy of the table. Two maps may share a grid and step apart.
-    // A grid with no texture draws nothing, and its map adds no renderer.
-    [MemberNotNull(nameof(_grid), nameof(_cells))]
-    private void Build(TileGrid grid)
+    // A map of a set with animated tiles draws from its own copy of the table. Two maps may share a set and step apart.
+    // A set with no texture draws nothing, and its map adds no renderer.
+    private void AddRenderer()
     {
-        _grid = grid;
-        _cells = grid.Cells;
-        TileSize = grid.TileSize;
-        Width = grid.Width;
-        Height = grid.Height;
-        if (grid.Texture is null)
+        if (TileSet.Texture is null)
         {
             return;
         }
 
-        ReadOnlyMemory<Sprite?> sprites = grid.Sprites;
+        ReadOnlyMemory<Sprite?> sprites = TileSet.Sprites;
         TileAnimator? animator = null;
-        if (!grid.Animations.IsEmpty)
+        if (!TileSet.Animations.IsEmpty)
         {
-            Sprite?[] own = grid.Sprites.ToArray();
+            Sprite?[] own = sprites.ToArray();
             sprites = own;
-            animator = new TileAnimator(grid.Animations, own);
+            animator = new TileAnimator(TileSet.Animations, own);
             Add(animator);
         }
 
-        _tiles = new VisibleTiles(this, grid, sprites, animator);
-        Add(_tiles);
-    }
-
-    // The cells a compiled document's blocks hold, or null for a size no grid takes.
-    private CellBlocks? CompiledCells(AuthoredMembers members)
-    {
-        if (members.Has(CompiledTiles.Tiles) || members.Has(CompiledTiles.Transforms))
-        {
-            throw new ArgumentException("The map authors both compiled blocks and dense tiles or transforms. Keep tiles and transforms, which the build compiles.", nameof(members));
-        }
-
-        // The grid refuses a size it cannot hold, naming the defect.
-        if (Width <= 0 || Height <= 0)
-        {
-            return null;
-        }
-
-        (int width, int height) = (Width, Height);
-
-        return members.Built(CompiledTiles.Key, blocks => CompiledTiles.Read(blocks.Span, width, height));
+        Add(new VisibleTiles(this, TileSet, sprites, animator));
     }
 
     // Writes a cell unless it already holds value and variant, and says whether it wrote. The map edits its own copy
-    // of the cells, never the grid's, and the collider's grid reads the copy from then on.
+    // of the cells, never the file's, and the collider's grid reads the copy from then on.
     private bool Write(int x, int y, int value, int variant)
     {
         if (_cells.ValueAt(x, y) == value && _cells.VariantAt(x, y) == variant)
@@ -503,9 +481,10 @@ public class TileMap : Entity
             return false;
         }
 
-        if (_cells == _grid.Cells)
+        if (_sharesCells)
         {
-            _cells = _grid.Cells.Share();
+            _sharesCells = false;
+            _cells = _cells.Share();
             AttachedCollider?.Rebind(_cells);
         }
 
@@ -514,37 +493,26 @@ public class TileMap : Entity
         return true;
     }
 
-    private int PaletteIndexOf(string name)
-    {
-        int index = _grid.IndexOf(name);
-
-        return index >= 0
-            ? index
-            : throw new ArgumentException(
-                $"The palette has no tile type named \"{name}\". Use one of: {string.Join(", ", _grid.TileTypes.ToArray().Select(static tileType => tileType.Name))}.",
-                nameof(name));
-    }
-
-    // Steps each animated entry's clip and writes its current frame into the map's table. It steps with
-    // the map, and a held map holds its frames. Each entry counts down the steps its frame has left. A step
-    // reads an entry's clip only when its frame ends.
+    // Steps each animated tile's clip and writes its current frame into the map's table. It steps with
+    // the map, and a held map holds its frames. Each tile counts down the steps its frame has left. A step
+    // reads a tile's clip only when its frame ends.
     private sealed class TileAnimator : Component
     {
-        private readonly ReadOnlyMemory<TileGrid.Animation> _animations;
+        private readonly ReadOnlyMemory<TileSet.Animation> _animations;
         private readonly Sprite?[] _sprites;
         private readonly int[] _frames;
         private readonly int[] _stepsLeft;
 
-        // How many steps have shown some entry another frame.
+        // How many steps have shown some tile another frame.
         internal int Frames { get; private set; }
 
-        internal TileAnimator(ReadOnlyMemory<TileGrid.Animation> animations, Sprite?[] sprites)
+        internal TileAnimator(ReadOnlyMemory<TileSet.Animation> animations, Sprite?[] sprites)
         {
             _animations = animations;
             _sprites = sprites;
             _frames = new int[animations.Length];
             _stepsLeft = new int[animations.Length];
-            ReadOnlySpan<TileGrid.Animation> entries = animations.Span;
+            ReadOnlySpan<TileSet.Animation> entries = animations.Span;
             for (int i = 0; i < entries.Length; i++)
             {
                 _stepsLeft[i] = entries[i].Clip.FrameTicks[0];
@@ -553,7 +521,7 @@ public class TileMap : Entity
 
         protected internal override void OnStep(in StepContext context)
         {
-            ReadOnlySpan<TileGrid.Animation> entries = _animations.Span;
+            ReadOnlySpan<TileSet.Animation> entries = _animations.Span;
             int[] stepsLeft = _stepsLeft;
             bool changed = false;
             for (int i = 0; i < stepsLeft.Length; i++)
@@ -569,7 +537,7 @@ public class TileMap : Entity
                 _frames[i] = next;
                 stepsLeft[i] = ticks[next];
                 Sprite frame = clip.Frames[next];
-                ref Sprite? shown = ref _sprites[entries[i].Palette];
+                ref Sprite? shown = ref _sprites[entries[i].Tile];
                 if (shown != frame)
                 {
                     shown = frame;
@@ -582,19 +550,19 @@ public class TileMap : Entity
     }
 
     // The sprite table is indexed by slot. The map's cells are read on each draw, since an edit replaces them.
-    private sealed class VisibleTiles(TileMap map, TileGrid grid, ReadOnlyMemory<Sprite?> sprites, TileAnimator? animator)
+    private sealed class VisibleTiles(TileMap map, TileSet set, ReadOnlyMemory<Sprite?> sprites, TileAnimator? animator)
         : Renderer, ITileSource
     {
         // How many cell blocks run along one side of a chunk.
         private const int BlocksPerChunk = 1 << (TileRun.ChunkShift - CellBlocks.BlockShift);
 
-        // Whether each palette entry animates, or null for a map with no animated entry.
-        private readonly bool[]? _animates = Animates(grid);
+        // Whether each slot animates, or null for a map with no animated tile.
+        private readonly bool[]? _animates = Animates(set);
 
         // The tint and flash the map was last drawn under.
         private (ColorRgba Tint, ColorRgba Flash) _style = (ColorRgba.White, default);
 
-        TextureHandle ITileSource.Texture => grid.Texture!.Value;
+        TextureHandle ITileSource.Texture => set.Texture!.Value;
 
         // Draws only the cells the camera's swept bounds reach, row by row, and skips each stretch of a row whose
         // block holds nothing. Every cell drawn meets the bounds the view culls against, and the view's own test
@@ -649,17 +617,17 @@ public class TileMap : Entity
             return count;
         }
 
-        private static bool[]? Animates(TileGrid grid)
+        private static bool[]? Animates(TileSet set)
         {
-            if (grid.Animations.IsEmpty)
+            if (set.Animations.IsEmpty)
             {
                 return null;
             }
 
-            bool[] animates = new bool[grid.Slots.Length];
-            foreach (TileGrid.Animation animation in grid.Animations.Span)
+            bool[] animates = new bool[set.Slots.Length];
+            foreach (TileSet.Animation animation in set.Animations.Span)
             {
-                animates[animation.Palette] = true;
+                animates[animation.Tile] = true;
             }
 
             return animates;
@@ -670,7 +638,7 @@ public class TileMap : Entity
         {
             CellBlocks cells = map._cells;
             int frames = animator?.Frames ?? 0;
-            float span = TileRun.ChunkSize * (float)grid.TileSize;
+            float span = TileRun.ChunkSize * (float)set.TileSize;
             for (int y = minY >> TileRun.ChunkShift; y <= (maxY - 1) >> TileRun.ChunkShift; y++)
             {
                 int by = y * BlocksPerChunk;
@@ -719,7 +687,7 @@ public class TileMap : Entity
         // that holds nothing, and returns how many it wrote.
         private int WriteRow(CellBlocks cells, ReadOnlySpan<Sprite?> table, int y, int minX, int maxX, Span<SpriteIntent> row)
         {
-            Vector2 size = new(grid.TileSize, grid.TileSize);
+            Vector2 size = new(set.TileSize, set.TileSize);
             int written = 0;
             for (int bx = minX >> CellBlocks.BlockShift; bx <= (maxX - 1) >> CellBlocks.BlockShift; bx++)
             {
@@ -769,13 +737,13 @@ public class TileMap : Entity
             }
 
             return (
-                (int)MathF.Floor(ToTiles(swept.Left, grid.Width)),
-                (int)MathF.Floor(ToTiles(swept.Top, grid.Height)),
-                (int)MathF.Ceiling(ToTiles(swept.Right, grid.Width)),
-                (int)MathF.Ceiling(ToTiles(swept.Bottom, grid.Height)));
+                (int)MathF.Floor(ToTiles(swept.Left, map.Width)),
+                (int)MathF.Floor(ToTiles(swept.Top, map.Height)),
+                (int)MathF.Ceiling(ToTiles(swept.Right, map.Width)),
+                (int)MathF.Ceiling(ToTiles(swept.Bottom, map.Height)));
         }
 
-        // A world coordinate in tiles, clamped to the grid's extent on that axis.
-        private float ToTiles(float boundary, int limit) => Math.Clamp(boundary / grid.TileSize, 0f, limit);
+        // A world coordinate in tiles, clamped to the map's extent on that axis.
+        private float ToTiles(float boundary, int limit) => Math.Clamp(boundary / set.TileSize, 0f, limit);
     }
 }

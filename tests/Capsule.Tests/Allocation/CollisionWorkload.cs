@@ -35,7 +35,6 @@ internal static class CollisionWorkload
     /// <summary>The workloads' tile types: empty, then solid and platform at palette indices 1 and 2.</summary>
     internal static readonly TileType[] Palette =
     [
-        TileGrid.EmptyTile,
         new() { Name = Solid, Cell = 0, Layer = Solid },
         new() { Name = Platform, Cell = 1, Layer = Platform, OneWay = true },
         new() { Name = "slope-up", Cell = 0, Layer = Solid, Shape = CollisionFixtures.SlopeUpPoints },
@@ -104,7 +103,7 @@ internal static class CollisionWorkload
 
     internal static Scene Room()
     {
-        return SceneFixtures.Terrain(new TileGrid(TileSize, TilesWide, TilesHigh, Palette, Cells(), Atlas, 2));
+        return SceneFixtures.Terrain(SceneFixtures.Painted(TileSize, TilesWide, TilesHigh, Palette, Cells(), Atlas, 2));
     }
 
     /// <summary>A character-sized grounded body that walks, falls off ledges and turns around at a wall.</summary>

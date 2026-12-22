@@ -6,7 +6,6 @@
 [assembly: global::Capsule.Generated.CapsuleGeneratedRegistryClaimAttribute(0, "lamp", typeof(global::Game.Lamp))]
 [assembly: global::Capsule.Generated.CapsuleGeneratedRegistryClaimAttribute(0, "portal", typeof(global::Game.Portal))]
 [assembly: global::Capsule.Generated.CapsuleGeneratedRegistryClaimAttribute(0, "tile-map", typeof(global::Capsule.Tiles.TileMap))]
-[assembly: global::Capsule.Generated.CapsuleGeneratedTileMapAttribute("tile-map")]
 
 namespace Capsule.Generated
 {
@@ -72,31 +71,12 @@ namespace Capsule.Generated
         private static void Apply_Capsule_Tiles_TileMap(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
         {
             global::Capsule.Tiles.TileMap entity = (global::Capsule.Tiles.TileMap)placed;
-            SetTileSize(entity, members.Int("tileSize"));
-            SetWidth(entity, members.Int("width"));
-            SetHeight(entity, members.Int("height"));
-            if (members.Has("texture"))
-            {
-                SetTexture(entity, members.IsNull("texture") ? null : members.Texture("texture", FindTexture));
-            }
-            if (members.Has("columns"))
-            {
-                SetColumns(entity, members.Int("columns"));
-            }
-            SetTileTypes(entity, members.Shared<global::Capsule.Tiles.TileType>("tileTypes", static element => Object_Capsule_Tiles_TileType(null, element.Object("tileTypes"), replaces: true)));
-            if (members.Has("tiles"))
-            {
-                SetTiles(entity, members.Shared<int>("tiles", static element => element.Int("tiles")));
-            }
-            if (members.Has("transforms"))
-            {
-                SetTransforms(entity, members.IsNull("transforms") ? null : members.Shared<int>("transforms", static element => element.Int("transforms")));
-            }
+            SetTiles(entity, members.IsNull("tiles") ? null : members.TileMap("tiles", static tile => Object_Capsule_Tiles_TileType(null, tile, replaces: true)));
             if (members.Has("collider"))
             {
                 SetCollider(entity, members.Bool("collider"));
             }
-            members.Declares("tileSize, width, height, texture, columns, tileTypes, tiles, transforms, collider");
+            members.Declares("tiles, collider");
         }
 
         private static global::Capsule.Tiles.TileFrame Object_Capsule_Tiles_TileFrame(global::Capsule.Tiles.TileFrame? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
@@ -162,7 +142,6 @@ namespace Capsule.Generated
 
         private static global::Capsule.Tiles.TileType Fill_Capsule_Tiles_TileType(global::Capsule.Tiles.TileType target, global::Capsule.Scenes.AuthoredMembers members)
         {
-            SetName(target, members.String("name"));
             if (members.Has("cell"))
             {
                 SetCell(target, members.IsNull("cell") ? null : members.Int("cell"));
@@ -203,7 +182,7 @@ namespace Capsule.Generated
             {
                 SetSurfaceVelocity(target, members.Vector2("surfaceVelocity"));
             }
-            members.Declares("name, cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity");
+            members.Declares("cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity");
             return target;
         }
 
@@ -221,7 +200,7 @@ namespace Capsule.Generated
             {
                 SetGrip(target, members.Float("grip"));
             }
-            members.Declares("name, cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity, grip");
+            members.Declares("cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity, grip");
             return target;
         }
 
@@ -231,29 +210,8 @@ namespace Capsule.Generated
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_charge")]
         private static extern ref int SetCharge(global::Game.Lamp owner);
 
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_TileSize")]
-        private static extern void SetTileSize(global::Capsule.Tiles.TileMap owner, int value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Width")]
-        private static extern void SetWidth(global::Capsule.Tiles.TileMap owner, int value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Height")]
-        private static extern void SetHeight(global::Capsule.Tiles.TileMap owner, int value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Texture")]
-        private static extern void SetTexture(global::Capsule.Tiles.TileMap owner, global::Capsule.Assets.TextureHandle? value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Columns")]
-        private static extern void SetColumns(global::Capsule.Tiles.TileMap owner, int value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_TileTypes")]
-        private static extern void SetTileTypes(global::Capsule.Tiles.TileMap owner, global::System.ReadOnlyMemory<global::Capsule.Tiles.TileType> value);
-
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Tiles")]
-        private static extern void SetTiles(global::Capsule.Tiles.TileMap owner, global::System.ReadOnlyMemory<int> value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Transforms")]
-        private static extern void SetTransforms(global::Capsule.Tiles.TileMap owner, global::System.ReadOnlyMemory<int>? value);
+        private static extern void SetTiles(global::Capsule.Tiles.TileMap owner, global::Capsule.Tiles.TileMapFile? value);
 
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Collider")]
         private static extern void SetCollider(global::Capsule.Tiles.TileMap owner, bool value);
@@ -269,9 +227,6 @@ namespace Capsule.Generated
 
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Joined")]
         private static extern void SetJoined(global::Capsule.Tiles.TileRule owner, global::Capsule.Tiles.TileSides value);
-
-        [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Name")]
-        private static extern void SetName(global::Capsule.Tiles.TileType owner, string value);
 
         [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "set_Cell")]
         private static extern void SetCell(global::Capsule.Tiles.TileType owner, int? value);

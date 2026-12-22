@@ -64,44 +64,60 @@ internal static class AssetCorpusProjects
 
         """;
 
-    // Reads its palette through the import context, which makes the palette an input of every room naming it.
+    // A palette imports as a tile set, and a room as a scene of one tile map that paints from its palette's set.
     private const string RoomImporter = """
         using System.Text;
         using Capsule.Build;
 
         namespace AssetCorpus.Build;
 
-        // A toy editor format. A room names the palette it draws with and its size, then holds its grid,
-        // one comma-separated row per line. It imports as a scene document with one tile map.
+        // A toy editor format. A palette names its texture, then a tile a line. A room names the palette it draws with
+        // and its size, then holds its grid, a row per line of numbers separated by spaces.
         public sealed class RoomImporter : IAssetImporter
         {
-            public IReadOnlyList<string> Extensions { get; } = [".room"];
+            public IReadOnlyList<string> Extensions { get; } = [".palette", ".room"];
 
             public void Import(AssetImportContext context)
             {
-                string[] room = context.ReadAllText(context.SourcePath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                string[] palette = context.ReadAllText(Path.Combine(context.AssetRoot, room[0]["palette ".Length..])).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                string[] size = room[1].Split(' ');
-
-                StringBuilder scene = new();
-                scene.Append("{\n  \"entities\": [\n    {\n      \"type\": \"tile-map\",\n");
-                scene.Append($"      \"tileSize\": 16,\n      \"width\": {size[1]},\n      \"height\": {size[2]},\n      \"texture\": \"{palette[0]["texture ".Length..]}\",\n      \"columns\": {palette[1]["columns ".Length..]},\n");
-                scene.Append("      \"tileTypes\": [\n        { \"name\": \"empty\" }");
-                foreach (string line in palette.Skip(2))
+                string[] lines = context.ReadAllText(context.SourcePath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                if (context.AssetPath.EndsWith(".palette", StringComparison.OrdinalIgnoreCase))
                 {
-                    string[] fields = line.Split(' ');
-                    string layer = fields.Length > 2 ? $", \"layer\": \"{fields[2]}\"" : string.Empty;
-                    scene.Append($",\n        {{ \"name\": \"{fields[0]}\", \"cell\": {fields[1]}{layer} }}");
+                    ImportPalette(context, lines);
+                }
+                else
+                {
+                    ImportRoom(context, lines);
+                }
+            }
+
+            private static void ImportPalette(AssetImportContext context, string[] lines)
+            {
+                IEnumerable<string> tiles = lines.Skip(2).Select(static line => line.Split(' ')).Select(static fields =>
+                    $"    \"{fields[0]}\": {{ \"cell\": {fields[1]}{(fields.Length > 2 ? $", \"layer\": \"{fields[2]}\"" : string.Empty)} }}");
+                context.Write(
+                    Path.ChangeExtension(context.AssetPath, ".tileset.json"),
+                    $"{{\n  \"texture\": \"{lines[0]["texture ".Length..]}\",\n  \"tileSize\": 16,\n  \"columns\": {lines[1]["columns ".Length..]},\n  \"tiles\": {{\n{string.Join(",\n", tiles)}\n  }}\n}}\n");
+            }
+
+            private static void ImportRoom(AssetImportContext context, string[] lines)
+            {
+                string[] size = lines[1].Split(' ');
+                string[][] rows = [.. lines.Skip(2).Select(static row => row.Split(' '))];
+                StringBuilder map = new();
+                map.Append($"{{\n  \"tileSet\": \"{Path.ChangeExtension(lines[0]["palette ".Length..], ".tileset.json")}\",\n  \"width\": {size[1]},\n  \"height\": {size[2]},\n  \"blocks\": {{");
+                for (int top = 0; top < rows.Length; top += 16)
+                {
+                    for (int left = 0; left < rows[top].Length; left += 16)
+                    {
+                        IEnumerable<string> block = rows.Skip(top).Take(16).Select(row =>
+                            $"      \"{string.Join(' ', row.Skip(left).Take(16).Select(static tile => tile == "0" ? "." : $"t{tile}"))}\"");
+                        map.Append($"{(top + left == 0 ? string.Empty : ",")}\n    \"{left},{top}\": [\n{string.Join(",\n", block)}\n    ]");
+                    }
                 }
 
-                scene.Append("\n      ],\n      \"tiles\": [\n");
-                foreach (string row in room.Skip(2))
-                {
-                    scene.Append("        ").Append(row).Append('\n');
-                }
-
-                scene.Append("      ]\n    }\n  ]\n}\n");
-                context.Write(Path.ChangeExtension(context.AssetPath, ".scene.json"), scene.ToString());
+                string tiles = Path.ChangeExtension(context.AssetPath, ".tilemap.json");
+                context.Write(tiles, map.Append("\n  }\n}\n").ToString());
+                context.Write(Path.ChangeExtension(context.AssetPath, ".scene.json"), $"{{ \"entities\": [{{ \"type\": \"tile-map\", \"tiles\": \"{tiles}\" }}] }}\n");
             }
         }
 

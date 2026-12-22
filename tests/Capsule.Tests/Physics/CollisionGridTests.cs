@@ -11,7 +11,6 @@ public sealed class CollisionGridTests
     {
         CollisionWorld2D world = new();
 
-        Assert.Throws<ArgumentException>(() => world.AddGrid(16, 2, 2, [0, 0, 0], CollisionFixtures.Profiles(world)));
         Assert.Throws<ArgumentException>(() => world.AddGrid(16, 1, 1, [7], CollisionFixtures.Profiles(world)));
         Assert.Throws<ArgumentException>(() => world.AddGrid(16, 1, 1, [0], []));
         Assert.Throws<ArgumentOutOfRangeException>(() => world.AddGrid(0, 1, 1, [0], CollisionFixtures.Profiles(world)));
@@ -26,7 +25,8 @@ public sealed class CollisionGridTests
     public void AGridReadsItsOwnersCells_AndARefreshedCellCollidesAsWritten()
     {
         CollisionWorld2D world = new();
-        CellBlocks cells = CellBlocks.FromDense(2, 1, [0, 1], default);
+        CellBlocks cells = new(2, 1);
+        cells.Set(1, 0, 1, 0);
 
         CollisionGrid2D grid = world.AddGrid(16, cells, CollisionFixtures.Profiles(world));
         cells.Set(0, 0, 1, 0);

@@ -1,75 +1,75 @@
 {
-  "timestamp": "2026-12-04T13:22:42Z",
-  "label": "in-process-dxc",
-  "commit": "7c160d28",
+  "timestamp": "2026-12-22T15:24:20Z",
+  "label": "52a",
+  "commit": "a70ea9b6",
   "configuration": "Release",
   "nativeAot": false,
   "os": "Microsoft Windows 10.0.26300",
   "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
   "gpu": "AMD Radeon RX 9070 XT",
-  "engineVersion": "0.0.0+7c160d28ed441c70e79335c40eb44714637e8916",
-  "corpusVersion": 3,
-  "corpusFiles": 11351,
-  "corpusBytes": 1287497040,
+  "engineVersion": "0.0.0+a70ea9b623820d10467c632dc159cfb20d935121",
+  "corpusVersion": 5,
+  "corpusFiles": 12160,
+  "corpusBytes": 1262718016,
   "cases": [
     {
       "case": "cold",
-      "wallMs": 6309,
-      "toolMs": 3436,
+      "wallMs": 7950,
+      "toolMs": 4545,
       "runs": 1
     },
     {
       "case": "no-change",
-      "wallMs": 1928,
-      "toolMs": 414,
+      "wallMs": 1943,
+      "toolMs": 212,
       "runs": 5
     },
     {
       "case": "texture-edit",
-      "wallMs": 1914,
-      "toolMs": 414,
+      "wallMs": 2372,
+      "toolMs": 505,
       "runs": 5
     },
     {
       "case": "atlas-member-edit",
-      "wallMs": 2624,
-      "toolMs": 1143,
+      "wallMs": 3102,
+      "toolMs": 1292,
       "runs": 5
     },
     {
       "case": "r8-edit",
-      "wallMs": 1943,
-      "toolMs": 431,
+      "wallMs": 2347,
+      "toolMs": 528,
       "runs": 5
     },
     {
       "case": "scene-edit",
-      "wallMs": 1853,
-      "toolMs": 408,
+      "wallMs": 2271,
+      "toolMs": 492,
       "runs": 5
     },
     {
       "case": "import-edit",
-      "wallMs": 1915,
-      "toolMs": 421,
+      "wallMs": 2508,
+      "toolMs": 543,
       "runs": 5
     },
     {
       "case": "tileset-edit",
-      "wallMs": 2047,
-      "toolMs": 535,
+      "wallMs": 2603,
+      "toolMs": 584,
       "runs": 5
     },
     {
       "case": "shader-edit",
-      "wallMs": 1932,
-      "toolMs": 444,
+      "wallMs": 2473,
+      "toolMs": 537,
       "runs": 5
     },
     {
       "case": "touch-only",
-      "wallMs": 1893,
-      "toolMs": 411,
+      "wallMs": 2334,
+      "toolMs": 509,
       "runs": 5
     }
   ]

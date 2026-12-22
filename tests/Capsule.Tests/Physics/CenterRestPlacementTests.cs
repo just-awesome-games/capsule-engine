@@ -17,7 +17,7 @@ public sealed class CenterRestPlacementTests
     [InlineData(-1f)]
     public void ABodyPutWithACornerInASlopesFoot_StandsThere_AndWalksUpTheSlope(float way)
     {
-        Scene scene = SceneFixtures.Terrain(RiseGrid(way < 0f)).Started();
+        Scene scene = SceneFixtures.Terrain(RiseMap(way < 0f)).Started();
         SceneFixtures.Body body = CenterRestTests.Rest(scene, new Vector2(way > 0f ? 0f : RiseWidth - CenterRestTests.Edge, 0f));
         Vector2 put = new(way > 0f ? 42f : RiseWidth - 50f, 24f);
 
@@ -72,7 +72,7 @@ public sealed class CenterRestPlacementTests
 
     // Flat ground to x = 48, then a 1:4 rise over four cells onto a plateau 16 units higher, with ground
     // below all of it. Mirrored, the same terrain rises to the left.
-    private static TileGrid RiseGrid(bool mirrored)
+    private static TileMap RiseMap(bool mirrored)
     {
         TileType Piece(string name, params Vector2[] points)
         {
@@ -95,12 +95,11 @@ public sealed class CenterRestPlacementTests
             Array.Reverse(cells, row * 12, 12);
         }
 
-        return new TileGrid(
+        return SceneFixtures.Painted(
             SceneFixtures.TileSize,
             12,
             3,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "solid", Cell = 0, Layer = "solid" },
                 Piece("rise-foot", new(0f, 16f), new(16f, 12f), new(16f, 16f)),
                 Piece("rise-lower", new(0f, 12f), new(16f, 8f), new(16f, 16f), new(0f, 16f)),

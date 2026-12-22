@@ -55,13 +55,13 @@ internal static class StageWorkload
     internal static EntityRegistry Entities() =>
         new(
         [
-            new EntityRegistration("tile-map", static _ => new TileMap(Grid())),
+            new EntityRegistration("tile-map", static _ => Terrain()),
             new EntityRegistration("hero", static spawn => new Hero(spawn)),
             new EntityRegistration("actor", static spawn => new Actor(spawn)),
         ]);
 
     // The terrain the document's tile-map entry composes, which a game's generated registration reads from the entry.
-    private static TileGrid Grid()
+    private static TileMap Terrain()
     {
         int[] tiles = new int[TilesWide * TilesHigh];
         for (int x = 0; x < TilesWide; x++)
@@ -85,7 +85,7 @@ internal static class StageWorkload
             }
         }
 
-        return new TileGrid(TileSize, TilesWide, TilesHigh, CollisionWorkload.Palette, tiles, Atlas, 2);
+        return SceneFixtures.Painted(TileSize, TilesWide, TilesHigh, CollisionWorkload.Palette, tiles, Atlas, 2);
     }
 
     internal static SceneRegistry Scenes() =>

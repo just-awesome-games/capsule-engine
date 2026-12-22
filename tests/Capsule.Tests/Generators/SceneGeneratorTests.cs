@@ -257,6 +257,7 @@ public sealed class SceneGeneratorTests
     private static Scene ComposedHall(Assembly assembly) =>
         GeneratorHarness.Composed(
             GeneratorHarness.Registry(assembly),
-            """{"entities": [{"type": "tile-map", "tileSize": 16, "width": 1, "height": 1, "tileTypes": [{"name": "empty"}], "tiles": [0]}]}""",
-            "scenes/halls/hall");
+            """{"entities": [{"type": "tile-map", "tiles": "scenes/halls/hall/floor.tilemap.json"}]}""",
+            "scenes/halls/hall",
+            new Dictionary<string, string> { ["scenes/halls/hall/floor.tilemap.json"] = """{"width": 1, "height": 1}""" });
 }

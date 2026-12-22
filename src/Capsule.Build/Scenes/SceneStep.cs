@@ -2,36 +2,33 @@ using System.IO.Compression;
 using Capsule.Build.Caching;
 using Capsule.Build.Registry;
 using Capsule.Scenes;
-using Capsule.Tiles;
 
 namespace Capsule.Build.Scenes;
 
 /// <summary>
 /// Every scene document, authored or imported, validated and re-emitted compact and gzipped
-/// where it ships with each tile map's cells compiled into blocks, and each key declared as a constant.
+/// where it ships, and each key declared as a constant.
 /// </summary>
 internal static class SceneStep
 {
     private const string Step = "scenes";
 
-    /// <returns>The tile-map keys every document was built with, which a run with no defect keeps.</returns>
-    internal static string[] Run(PipelinePass pass)
-    {
-        // A publish spends the time to ship the smallest documents. Any other build compresses fastest.
-        CompressionLevel level = pass.Requests.Shipping ? CompressionLevel.SmallestSize : CompressionLevel.Fastest;
+    /// <summary>How documents and tile files compress. A publish spends the time to ship the smallest, and any other build compresses fastest.</summary>
+    internal static CompressionLevel Compression(PipelinePass pass) =>
+        pass.Requests.Shipping ? CompressionLevel.SmallestSize : CompressionLevel.Fastest;
 
-        // A TileMap class added or removed changes the keys, and every document builds again once.
-        string[] tileMaps = pass.Configuration.TileMaps ?? TileMapKeys.Built(pass.Full(pass.OutputDirectory));
-        string settings = $"gzip={level};tiles={CompiledTiles.Version};tile-maps={string.Join(',', tileMaps)}";
+    internal static void Run(PipelinePass pass)
+    {
+        CompressionLevel level = Compression(pass);
         foreach ((Source document, string attribute) in pass.Each(
             Step,
             pass.Of(AssetType.Scenes),
-            source => Derivation.Of(source, settings),
+            source => Derivation.Of(source, $"gzip={level}"),
             (source, files) =>
             {
                 // Reading it as text drops any byte order mark an editor added.
                 SceneDocument document = SceneDocument.Parse(File.ReadAllText(pass.Full(source.Path)));
-                files.Write(source.Key + ShippedSceneDocument.Extension, path => ShippedSceneDocument.Write(CompiledTiles.Compile(document, tileMaps), path, level));
+                files.Write(source.Key + ShippedSceneDocument.Extension, path => ShippedSceneDocument.Write(document, path, level));
 
                 return SceneMembers.Attribute(document, source.Key);
             },
@@ -41,7 +38,5 @@ internal static class SceneStep
             pass.Assets.Index.Scene(document);
             pass.Declare(document, attribute, SceneMembers.Write);
         }
-
-        return tileMaps;
     }
 }

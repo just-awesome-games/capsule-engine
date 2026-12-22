@@ -10,7 +10,7 @@ namespace Capsule.Tiles;
 [Flags]
 public enum TileTransform : byte
 {
-    /// <summary>The tile as its palette entry draws it.</summary>
+    /// <summary>The tile as its tile type draws it.</summary>
     None = 0,
 
     /// <summary>Mirrors the tile left to right.</summary>

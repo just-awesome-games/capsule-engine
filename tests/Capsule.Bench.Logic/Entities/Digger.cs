@@ -22,8 +22,15 @@ public sealed class Digger(TileMap map, string fill) : Entity(Vector2.Zero)
         for (int index = 0; index < PerStep; index++, _painted++)
         {
             int cell = (int)((long)_painted * Stride % area);
-            bool dug = _painted / area % 2 == 0;
-            map.SetTile(cell % map.Width, cell / map.Width, dug ? TileGrid.EmptyTileName : fill);
+            (int x, int y) = (cell % map.Width, cell / map.Width);
+            if (_painted / area % 2 == 0)
+            {
+                map.RemoveTile(x, y);
+            }
+            else
+            {
+                map.SetTile(x, y, fill);
+            }
         }
     }
 }

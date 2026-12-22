@@ -68,7 +68,7 @@ public static class RoomFixture
         return room.Scene.Camera.Bounds;
     }
 
-    // The room also paints a backdrop from the terrain's palette. The scene document names both maps.
+    // The room also paints a backdrop from the terrain's tile set. The scene document names both maps.
     public static TileMap TerrainOf(SimulationHost room)
     {
         ArgumentNullException.ThrowIfNull(room);

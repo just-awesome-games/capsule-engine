@@ -109,8 +109,8 @@ public sealed class GeneratorSampleTests
         ("textures/lamp.png", null),
         ("scenes/hall.scene.json", """
             {"camera": {"type": "game-camera"}, "entities": [
-                {"id": 1, "type": "lamp", "glow": "bright", "icon": "textures/lamp.png"},
-                {"type": "floor-switch", "lamp": 1},
+                {"id": "lamp", "type": "lamp", "glow": "bright", "icon": "textures/lamp.png"},
+                {"type": "floor-switch", "lamp": "lamp"},
                 {"type": "portal", "exit": {"destination": "scenes/room"}}
             ]}
             """),

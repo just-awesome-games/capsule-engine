@@ -5,10 +5,10 @@ namespace Capsule.Scenes;
 
 /// <summary>One entry in a scene document's ordered list: the entity class it places, where, and the members it authors.</summary>
 /// <example>
-/// An importer places a door at (96, 0) on band 3, which an entity reference names by id 4:
+/// A door at (96, 0) on band 3, which an entity reference names as <c>"north-door"</c>:
 /// <code>
 /// JsonElement members = JsonSerializer.SerializeToElement(new { destination = "scenes/hall" });
-/// SceneDocumentEntry door = new("door", new EntitySpawn(new Vector2(96f, 0f)) { ZIndex = 3 }, members) { Id = 4 };
+/// SceneDocumentEntry door = new("door", new EntitySpawn(new Vector2(96f, 0f)) { ZIndex = 3 }, members) { Id = "north-door" };
 /// </code>
 /// </example>
 /// <param name="Type">The type key of the entity class the entry places, <c>tile-map</c> for the engine's map.</param>
@@ -22,6 +22,9 @@ namespace Capsule.Scenes;
 /// </param>
 public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn, JsonElement? Members = null)
 {
+    // The form of an id, as the schema states it. IsId reads the same form.
+    internal const string IdPattern = "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
+
     // The levels an entry's members may nest, themselves included. The entry is the document's third level.
     private const int Depth = SceneDocumentJson.MaxDepth - 2;
 
@@ -39,7 +42,11 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     internal string? Refusal => _members.Refusal;
 
     /// <summary>The id an entity reference names this entry by, or null when nothing references it.</summary>
-    public int? Id { get; init; }
+    /// <remarks>
+    /// Unique in the document: lower-case ASCII letters and digits, starting with a letter, in words joined by single
+    /// hyphens, as <c>north-door</c>.
+    /// </remarks>
+    public string? Id { get; init; }
 
     /// <summary>An entry placing its entity at the world origin, unturned and at scale one.</summary>
     public SceneDocumentEntry(string type, JsonElement? members = null)
@@ -53,6 +60,26 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     {
         get => Authored?.ToElement() ?? _members.Refused;
         init => _members = Take(value);
+    }
+
+    // Whether id is lower-case ASCII words and digits joined by single hyphens, from a letter on.
+    internal static bool IsId(string id)
+    {
+        if (id.Length == 0 || !char.IsAsciiLetterLower(id[0]))
+        {
+            return false;
+        }
+
+        for (int i = 1; i < id.Length; i++)
+        {
+            bool joins = id[i] == '-' && id[i - 1] != '-' && i < id.Length - 1;
+            if (!joins && !char.IsAsciiLetterLower(id[i]) && !char.IsAsciiDigit(id[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static (AuthoredObject?, JsonElement?, string?) Take(JsonElement? members)

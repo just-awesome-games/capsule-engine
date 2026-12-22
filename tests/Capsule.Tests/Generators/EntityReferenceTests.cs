@@ -44,11 +44,11 @@ public sealed class EntityReferenceTests
         }
         """;
 
-    // The lift at id 3 comes after the switch, and the one at id 1 before it.
+    // The high lift comes after the switch, and the low one before it.
     private const string Linked = """
-        {"id": 1, "type": "lift", "x": 0, "y": 0},
-        {"id": 2, "type": "floor-switch", "x": 0, "y": 0, "lift": 3, "target": 1},
-        {"id": 3, "type": "lift", "x": 0, "y": 0}
+        {"id": "low", "type": "lift", "x": 0, "y": 0},
+        {"type": "floor-switch", "x": 0, "y": 0, "lift": "high", "target": "low"},
+        {"id": "high", "type": "lift", "x": 0, "y": 0}
         """;
 
     private static readonly Lazy<SceneRegistry> Registry = new(static () => GeneratorHarness.Registry(GeneratorHarness.Compile(Game)));
@@ -72,13 +72,13 @@ public sealed class EntityReferenceTests
 
     // A reference is checked when the scene loads.
     [Theory]
-    [InlineData(99, "sets 'lift' to 99, which names no entity in the document. Write the id of an entity entry.")]
-    [InlineData(5, "sets 'lift' to entity 5, a Shuttle, but the member takes Lift. Write the id of an entity that is a Lift.")]
-    public void AReferenceNamingNoEntityItsMemberTakes_FailsTheLoad(int target, string fix)
+    [InlineData("nowhere", "sets 'lift' to \"nowhere\", which names no entity in the document. Write the id of an entity entry.")]
+    [InlineData("shuttle", "sets 'lift' to entity \"shuttle\", a Shuttle, but the member takes Lift. Write the id of an entity that is a Lift.")]
+    public void AReferenceNamingNoEntityItsMemberTakes_FailsTheLoad(string target, string fix)
     {
         string entries = $$$"""
-            {"id": 2, "type": "floor-switch", "x": 0, "y": 0, "lift": {{{target}}}},
-            {"id": 5, "type": "shuttle", "x": 0, "y": 0}
+            {"type": "floor-switch", "x": 0, "y": 0, "lift": "{{{target}}}"},
+            {"id": "shuttle", "type": "shuttle", "x": 0, "y": 0}
             """;
 
         GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[0] ('floor-switch') ", fix);

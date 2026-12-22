@@ -237,8 +237,7 @@ internal sealed class DerivationCache
             }
         }
 
-        string[] tileMaps = pass.Configuration.TileMaps ?? TileMapKeys.Built(written);
-        if (CleanStamp(pass, walked, written, tileMaps, _previous, _previousStarted) is not { } stamp || stamp != clean.Stamp)
+        if (CleanStamp(pass, walked, written, _previous, _previousStarted) is not { } stamp || stamp != clean.Stamp)
         {
             return false;
         }
@@ -271,9 +270,9 @@ internal sealed class DerivationCache
     }
 
     /// <summary>Captures a clean run's fingerprint and the outputs it left under <paramref name="written"/>.</summary>
-    internal CleanBuildJson CaptureClean(PipelinePass pass, IReadOnlyList<Request> walked, string written, string[] tileMaps) => new()
+    internal CleanBuildJson CaptureClean(PipelinePass pass, IReadOnlyList<Request> walked, string written) => new()
     {
-        Stamp = CleanStamp(pass, walked, written, tileMaps, _completed, previousStarted: null)!,
+        Stamp = CleanStamp(pass, walked, written, _completed, previousStarted: null)!,
         Outputs = OutputsUnder(written),
     };
 
@@ -310,13 +309,12 @@ internal sealed class DerivationCache
         }
     }
 
-    // A SHA-256 over the run's tools, configuration, shader tools, tile-map keys, walked sources and any
+    // A SHA-256 over the run's tools, configuration, shader tools, walked sources and any
     // external reads outside the asset tree. Returns null when an external read is missing or as new as previousStarted.
     private string? CleanStamp(
         PipelinePass pass,
         IReadOnlyList<Request> walked,
         string written,
-        string[] tileMaps,
         Dictionary<string, Dictionary<string, DerivationJson>> derivations,
         DateTime? previousStarted)
     {
@@ -338,12 +336,6 @@ internal sealed class DerivationCache
         Add(stamp, pass.Requests.Shipping ? 1 : 0);
         Add(stamp, pass.Configuration.SourceLanguage);
         Add(stamp, pass.Configuration.FallbackLanguage ?? string.Empty);
-
-        Add(stamp, tileMaps.Length);
-        foreach (string key in tileMaps)
-        {
-            Add(stamp, key);
-        }
 
         ShaderTools shaderTools = pass.Requests.ShaderTools;
         Add(stamp, shaderTools.Package);
@@ -405,8 +397,7 @@ internal sealed class DerivationCache
         return Convert.ToHexStringLower(stamp.GetHashAndReset());
     }
 
-    // Every derived file under written, excluding the lock, the cache itself and tile-maps.txt (which the build
-    // targets touch after each compile).
+    // Every derived file under written, excluding the lock and the cache itself.
     private static Dictionary<string, FileRecordJson> OutputsUnder(string written)
     {
         Dictionary<string, FileRecordJson> outputs = new(Keys.PathComparer);
@@ -435,8 +426,7 @@ internal sealed class DerivationCache
         foreach ((string path, FileRecordJson record) in files)
         {
             if (Keys.PathComparer.Equals(path, AssetPipeline.LockFile)
-                || Keys.PathComparer.Equals(path, FileName)
-                || Keys.PathComparer.Equals(path, TileMapKeys.FileName))
+                || Keys.PathComparer.Equals(path, FileName))
             {
                 continue;
             }

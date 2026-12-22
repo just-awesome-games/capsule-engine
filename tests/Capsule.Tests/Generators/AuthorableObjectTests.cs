@@ -74,7 +74,7 @@ public sealed class AuthorableObjectTests
     [Fact]
     public void AConstructorBody_ReadsTheValuesItsComponentWasAuthored()
     {
-        Entity placed = Composed("""{"entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1, "delay": 0.5}}]}""").Entities[1];
+        Entity placed = Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp", "delay": 0.5}}]}""").Entities[1];
 
         Assert.Equal(0.5f, Member(placed, "DelayInConstructor"));
     }
@@ -85,7 +85,7 @@ public sealed class AuthorableObjectTests
         Scene scene = Composed("""
             {
               "camera": {"type": "game-camera"},
-              "entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1}, "movement": {"type": "patrol", "speed": 30, "reach": 64}}]
+              "entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp"}, "movement": {"type": "patrol", "speed": 30, "reach": 64}}]
             }
             """);
         object movement = Member(scene.Entities[1], "Movement")!;
@@ -98,7 +98,7 @@ public sealed class AuthorableObjectTests
     [Fact]
     public void ASetOnlyMember_TakesTheObjectItsTypeNames()
     {
-        Entity placed = Composed("""{"entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1}, "next": {"type": "patrol", "reach": 8}}]}""").Entities[1];
+        Entity placed = Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp"}, "next": {"type": "patrol", "reach": 8}}]}""").Entities[1];
 
         Assert.Equal(8f, (float)Member(Member(placed, "NextSet")!, "Reach")!);
     }
@@ -107,7 +107,7 @@ public sealed class AuthorableObjectTests
     [Fact]
     public void AReferenceInsideAnObject_NamesAnotherEntry()
     {
-        Scene scene = Composed("""{"entities": [{"type": "switch", "trigger": {"target": 2}}, {"id": 2, "type": "lamp"}]}""");
+        Scene scene = Composed("""{"entities": [{"type": "switch", "trigger": {"target": "lamp"}}, {"id": "lamp", "type": "lamp"}]}""");
 
         Assert.Same(scene.Entities[1], Member(Member(scene.Entities[0], "Trigger")!, "Target"));
     }
@@ -115,7 +115,7 @@ public sealed class AuthorableObjectTests
     [Fact]
     public void AKeyNoNestedMemberTakes_FailsTheLoadNamingItsPath() =>
         GeneratorHarness.AssertLoadRefused(
-            () => Composed("""{"entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1, "dely": 2}}]}"""),
+            () => Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp", "dely": 2}}]}"""),
             "scene document 'scenes/room': entities[1] ('switch') ",
             "sets 'trigger.dely', which no authorable member takes. 'trigger's authorable members are: target, delay.");
 
@@ -123,7 +123,7 @@ public sealed class AuthorableObjectTests
     [Fact]
     public void AnAbstractMemberWithNoType_FailsTheLoadNamingTheTypes() =>
         GeneratorHarness.AssertLoadRefused(
-            () => Composed("""{"entities": [{"id": 1, "type": "lamp"}, {"type": "switch", "trigger": {"target": 1}, "movement": {"speed": 30}}]}"""),
+            () => Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp"}, "movement": {"speed": 30}}]}"""),
             "scene document 'scenes/room': entities[1] ('switch') ",
             "sets 'movement' with no type, and the member holds no object to fill. Write one of: patrol.");
 

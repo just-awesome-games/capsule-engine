@@ -41,24 +41,12 @@ tile map, a lamp, a switch that names the lamp, and a door to the hall:
   "entities": [
     {
       "type": "tile-map",
+      "tiles": "scenes/room/terrain.tilemap.json",
       "zIndex": -10,
-      "tileSize": 16,
-      "width": 4,
-      "height": 2,
-      "texture": "textures/terrain.png",
-      "columns": 4,
-      "tileTypes": [
-        { "name": "empty" },
-        { "name": "wall", "cell": 0, "layer": "solid" }
-      ],
-      "tiles": [
-        0, 0, 0, 0,
-        1, 1, 1, 1
-      ],
       "collider": true
     },
-    { "id": 1, "type": "lamp", "x": 16, "y": 8, "color": "#ffd08a" },
-    { "type": "switch", "x": 32, "y": 8, "lamp": 1 },
+    { "id": "hall-lamp", "type": "lamp", "x": 16, "y": 8, "color": "#ffd08a" },
+    { "type": "switch", "x": 32, "y": 8, "lamp": "hall-lamp" },
     { "type": "door", "x": 48, "y": 0, "destination": "scenes/halls/hall" }
   ]
 }
@@ -92,20 +80,20 @@ public sealed class Door : Entity
 }
 ```
 
-Each JSON object is a C# object. Its reserved keys are structure, listed in code as `SceneDocumentKeys`, and every
-other key sets the member of that name its class marks `[Authorable]`:
+Each JSON object is a C# object. Its reserved keys are structure, and every other key sets the member of that name
+its class marks `[Authorable]`:
 
 | Object | Reserved keys | Every other key sets a member of |
 | --- | --- | --- |
 | The document | `$schema`, `baseScene`, `entities` | the composing scene: the class claiming the document, the `baseScene` it names, or `Scene`, whose own are `size`, `clearColor`, `ambient`, `unlit` and `camera` |
-| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `scrollFactor`, `scrollOffset`, `tint`, `unlit` | the entity class its `type` names |
+| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `scrollFactor`, `scrollOffset`, `visible`, `tint`, `unlit` | the entity class its `type` names |
 | A member's object | `type` | the object the member holds, or else a new one of the member's class or of the subclass its `type` names |
 
 An entry's spawn keys reach the entity's constructor as an `EntitySpawn`. An `id` is needed only on an entry
-another names, and ids are unique. A `name` sets the entity's `Name`, which `Scene.FindFirst<T>(name)` finds it
-by, and an entity with none answers to its type name. `AuthorableAttribute` documents how a key is named and when a value lands. The
-format's JSON Schema documents every reserved field
-([Editor completion](configuring-assets.md#editor-completion)). An invalid document throws
+another names. It is lower-case letters and digits, starting with a letter, in words joined by single hyphens. It is
+unique in the document and no part of the entity. A `name` sets the entity's `Name`, which `Scene.FindFirst<T>(name)`
+finds it by, and an entity with none answers to its type name. `AuthorableAttribute` documents how a key is named and when a value lands. The format's JSON Schema documents
+every reserved field ([Editor completion](configuring-assets.md#editor-completion)). An invalid document throws
 `SceneDocumentFormatException`, naming the defect.
 
 ### Member values
@@ -121,12 +109,11 @@ format's JSON Schema documents every reserved field
 | `TextureHandle`, `AudioClip` | key and extension, `"textures/lamp.png"`, preloaded with the scene |
 | `SceneKey` | the document's key, `"scenes/halls/hall"` |
 | `TextKey` | the text's key path in the source language, `"hints.jump"` |
-| an `Entity` subclass or interface | the target entry's id, readable from `OnStart` on |
+| an `Entity` subclass or interface | the target entry's id, `"hall-lamp"`, readable from `OnStart` on |
 | a definition: a `readonly` struct or immutable record with `public static readonly` instances | an instance's name camel-cased, `"default"`, shared by every placement naming it |
 | a type with `[JsonConverter]` | its converter's form, checked at load |
 | a class declaring `[Authorable]` members | an object of them, `{ "speed": 30 }`, filling the instance the member holds or else a new one. Its `type` key names a subclass to construct in its place. |
 | `T[]` of any of these | `[a, b, c]`, a new array for each scene |
-| `ReadOnlyMemory<T>` of a built-in type, an enum, a definition or a class declaring `[Authorable]` members | `[a, b, c]`, read once per document and shared by every scene composed from it and by every member of it that authors the same array. Each object is one instance they all hold. Its class and subclasses take no entity reference, and declare each authorable member `{ get; init; }`. |
 | a nullable of any of these | also `null` |
 
 ### Validating every document
@@ -138,17 +125,71 @@ Every game should carry this one test, which validates every shipped document wi
 public void EveryScenePlacementIsValid() => CapsuleScenes.Registry.ComposeAll();
 ```
 
-### The tile map entry
+### Tile maps and tile sets
 
-`tile-map` places the engine's `TileMap`, whose members are its grid and each of whose `tileTypes` is a
-`TileType` object. A document may carry any number, interleaved with game entities, all anchored at the world
-origin and drawn by their `zIndex` bands. A scene that authors no `size` spans its largest map. A map's
-`tileTypes` are read and its grid built once per document, and every scene composed from it holds the same
-`TileType` instances. Maps of one document that author the same `tileTypes` hold one read of them.
+`tile-map` places the engine's `TileMap`, painted from the `*.tilemap.json` its `tiles` names. A document may carry
+any number, interleaved with game entities, all anchored at the world origin and drawn by their `zIndex` bands. A
+scene that authors no `size` spans its largest map. A map with `"visible": false` draws nothing. It still
+collides, and code can copy its tiles onto another map.
 
-A map's `tiles` and `transforms` are authored dense, one per cell. The build ships the cells of every entry whose
-class is or derives from `TileMap` packed into blocks of 16 by 16, holding only the blocks with a painted cell, and
-a map reads them without parsing a cell. A document composed without the build reads its dense cells.
+A `*.tileset.json` is one sheet and what its cells mean:
+
+```json
+{
+  "texture": "textures/terrain.png",
+  "tileSize": 16,
+  "columns": 4,
+  "tiles": {
+    "0-3": { "layer": "solid" },
+    "4": { "layer": "platform", "oneWay": true },
+    "water": { "frames": [{ "cell": 8, "ticks": 6 }, { "cell": 9, "ticks": 6 }] },
+    "ice": { "type": "ice", "cell": 0, "layer": "solid", "grip": 0.2 }
+  }
+}
+```
+
+Every cell of the sheet is a tile named by its number, counted from 0 along each row, and needs no entry to be
+painted. Grow a sheet by adding rows, since a wider sheet renumbers its cells. A number or a list of ranges, as `"0-3, 8-11"`, gives those cells data. Any other key names a tile of its own,
+which draws its `cell`, `frames` or `rules`. Painting a cell's number never gives the data of a name that draws it: above,
+`0` is solid ground and `ice` is ice. Each value is a `TileType` object, or the subclass its `type` names. A set
+without a `texture` draws nothing. Its maps can still collide.
+
+A `*.tilemap.json` is one layer painted from one set:
+
+```json
+{
+  "tileSet": "tilesets/terrain.tileset.json",
+  "width": 20,
+  "height": 12,
+  "blocks": {
+    "0,0": [
+      ". . . . . . . . . . . . . . . .",
+      …
+      "0 1 2 3 3:x water water 0 1 2 3 . . . . ."
+    ]
+  }
+}
+```
+
+`blocks` holds the painted cells 16 by 16. Each key is a block's top-left cell as `"x,y"`, both multiples of 16: cell
+(37, 20) is in block `"32,16"`, on its row 4 at column 5. Each value is 16 rows of 16 tiles. A tile is `.` for none, or a
+tile's number or name. `:x` after it mirrors it left to right, `:y` top to bottom, and `:t` swaps its axes first,
+together as `:xy`.
+
+Blocks are listed by y, then x, and the build refuses one out of order. A block with nothing painted is left out: painting
+its first cell adds it in its place, and clearing its last removes it.
+
+The build checks each set against its texture and each map against its set, and ships the cells packed. A set's named
+tiles compile to keys, and `SetTile` takes a key or a plain name:
+
+```csharp
+map.SetTile(4, 2, CapsuleAssets.Tilesets.TerrainTileSet.Ice);
+```
+
+Every map of one document that names a set holds the same `TileSet` and `TileType` instances, and so does every scene
+composed from that document. A `TileType` subclass takes no entity reference, and declares each authorable member
+`{ get; init; }`. A test composes a document without the build by handing `SceneDocument.Parse` the text of its tile
+files.
 
 A tile type with `rules` picks each cell's look from its neighbours. This wall draws a rim on every side no other
 wall joins. Knocking one out with `RemoveTile` repaints the walls around the hole:
@@ -171,11 +212,10 @@ TileType wall = new()
 };
 ```
 
-A document's `tileTypes` author the same wall:
+A tile set authors the same wall:
 
 ```json
-{
-  "name": "wall",
+"wall": {
   "layer": "solid",
   "terrain": "wall",
   "rules": [

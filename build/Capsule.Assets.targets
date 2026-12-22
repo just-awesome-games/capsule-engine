@@ -75,34 +75,15 @@
            here or forwarded by the shell. docs/packages.md names the options the tool takes. -->
       <_CapsuleShaderFormatArguments>@(CapsuleShaderFormat->' --shader-format &quot;%(Identity)=%(Tool)&quot;', '')</_CapsuleShaderFormatArguments>
       <_CapsuleShaderFormatArguments Condition="'$(CapsuleShaderFormatTools)' != ''">$(_CapsuleShaderFormatArguments) --shader-format &quot;$(CapsuleShaderFormatTools.Replace('|', '&quot; --shader-format &quot;'))&quot;</_CapsuleShaderFormatArguments>
-      <!-- The command line in two halves, between which the run after the compile names the logic assembly. -->
-      <_CapsuleBuildToolCommand>&quot;$(CapsuleDotNetHost)&quot; &quot;@(_CapsuleBuildTool)&quot; --assets &quot;$(_CapsuleAssetsArgument)&quot; --out &quot;$(_CapsuleOutArgument)&quot;$(_CapsuleShippingArgument)</_CapsuleBuildToolCommand>
-      <_CapsuleShaderToolArguments>--shader-tools &quot;$(_CapsuleShaderToolsArgument)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleShaderToolArguments>
+      <_CapsuleBuildToolCommand>&quot;$(CapsuleDotNetHost)&quot; &quot;@(_CapsuleBuildTool)&quot; --assets &quot;$(_CapsuleAssetsArgument)&quot; --out &quot;$(_CapsuleOutArgument)&quot;$(_CapsuleShippingArgument) --shader-tools &quot;$(_CapsuleShaderToolsArgument)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleBuildToolCommand>
     </PropertyGroup>
 
     <MakeDir Directories="$(CapsuleObjDir)" />
-    <Exec Command="$(_CapsuleBuildToolCommand) $(_CapsuleShaderToolArguments)"
+    <Exec Command="$(_CapsuleBuildToolCommand)"
           WorkingDirectory="$(_CapsuleProjectDirectory)"
           EnvironmentVariables="DOTNET_TieredPGO=0"
           LogStandardErrorAsError="true"
           StandardOutputImportance="normal" />
-  </Target>
-
-  <!-- Only the compiled logic assembly knows the TileMap classes, whose cells a document ships compiled.
-       After a compile writes one, the tool builds again only when their keys differ from tile-maps.txt's.
-       The touch dates the file past the assembly. A build whose compile wrote nothing then skips this. -->
-  <Target Name="CapsuleReadTileMapKeys"
-          Condition="'$(CapsuleBuildAssets)' == 'true' and '$(CapsuleGameLogic)' == 'true' and '$(DesignTimeBuild)' != 'true'"
-          AfterTargets="CoreCompile"
-          DependsOnTargets="CapsuleRunBuildTool"
-          Inputs="@(IntermediateAssembly)"
-          Outputs="$(CapsuleObjDir)/tile-maps.txt">
-    <Exec Command="$(_CapsuleBuildToolCommand) --tile-maps &quot;@(IntermediateAssembly->'%(FullPath)')&quot; $(_CapsuleShaderToolArguments)"
-          WorkingDirectory="$(_CapsuleProjectDirectory)"
-          EnvironmentVariables="DOTNET_TieredPGO=0"
-          LogStandardErrorAsError="true"
-          StandardOutputImportance="normal" />
-    <Touch Files="$(CapsuleObjDir)/tile-maps.txt" />
   </Target>
 
   <!-- A platform module declares its formats on the shell, and the logic library it references builds

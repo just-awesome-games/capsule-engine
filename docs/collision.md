@@ -10,7 +10,7 @@ step's translation to a body's `Move`.
 | Need | Piece |
 | --- | --- |
 | A shape on an entity | `BoxCollider2D`, `CircleCollider2D`, `CapsuleCollider2D` or `PolygonCollider2D` |
-| A tile map that collides | `TileMapCollider2D`, with each tile type's layer and shape in the palette. It is a component, not a `Collider2D`, and its contacts arrive on the other collider as `ColliderContact2D.Tile` |
+| A tile map that collides | `TileMapCollider2D`, with each tile type's layer and shape in its tile set. It is a component, not a `Collider2D`, and its contacts arrive on the other collider as `ColliderContact2D.Tile` |
 | What finds and blocks what | A collider's `Layer`, and the `CollisionMask` sets a collider's `Detects` and a body's `BlockedBy` and `MovedBy` take |
 | A reaction to what a collider touches | `ReportsContacts`, with `ContactEntered`, `ContactExited` and `Touching` |
 | A body that stops on what it hits | `KinematicBody2D` |

@@ -10,6 +10,7 @@ using Capsule.Build.Shaders;
 using Capsule.Build.Sheets;
 using Capsule.Build.Strings;
 using Capsule.Build.Textures;
+using Capsule.Build.Tiles;
 
 namespace Capsule.Build;
 
@@ -116,7 +117,6 @@ internal static class AssetPipeline
                 return 1;
             }
 
-            string[]? tileMaps = null;
             CleanBuildJson? clean = null;
             try
             {
@@ -138,7 +138,8 @@ internal static class AssetPipeline
                     () => AudioStep.Run(pass),          // .ogg and .wav sources -> .flac encodings or copies, sound members
                     () => AnimStep.Run(pass, SheetStep.Run(pass)), // .sheet.json sources, the keyed textures -> sheet members; .anim.json sources, the sheets -> library members
                     () => ShaderStep.Run(pass),         // .fx sources -> compiled shader stages, shader members
-                    () => tileMaps = SceneStep.Run(pass), // .scene.json sources -> gzipped documents, scene members
+                    () => SceneStep.Run(pass),          // .scene.json sources -> gzipped documents, scene members
+                    () => TileStep.Run(pass),           // .tileset.json and .tilemap.json sources, the keyed textures -> gzipped tile files, tile set members
                     () => IconStep.Run(pass),           // Icon.png at the asset root -> icon/Icon.ico, icon/Icon.png
                     () => strings = StringsStep.Run(pass)); // .strings.json sources -> CapsuleStrings
 
@@ -168,7 +169,7 @@ internal static class AssetPipeline
                 pass.Shipped.Prune();
                 if (!pass.HasWarnings)
                 {
-                    clean = pass.Cache.CaptureClean(pass, walked, written, tileMaps!);
+                    clean = pass.Cache.CaptureClean(pass, walked, written);
                 }
             }
             finally
@@ -176,9 +177,6 @@ internal static class AssetPipeline
                 // Written after every file it vouches for, whatever the run reported.
                 pass.Cache.Write(clean);
             }
-
-            // Kept only by a run with no defect, whose every document ships with them. A run with any builds them again.
-            TileMapKeys.KeepBuilt(written, tileMaps!);
         }
         catch (Exception ex) when (PipelinePass.IsReportable(ex))
         {

@@ -1,3 +1,5 @@
+using Capsule.Tiles;
+
 namespace Capsule.Build;
 
 /// <summary>One type of authored source, admitted by its extension wherever it sits under <c>Assets/</c>.</summary>
@@ -24,6 +26,10 @@ internal sealed class AssetType(string suffix, params string[] extensions)
 
     internal static readonly AssetType Scenes = new("Scene", ".scene.json");
 
+    internal static readonly AssetType TileMaps = new("TileMap", TileMapFile.Extension);
+
+    internal static readonly AssetType TileSets = new("TileSet", TileSetFile.Extension);
+
     internal static readonly AssetType Sheets = new("Sheet", ".sheet.json");
 
     internal static readonly AssetType Animations = new("Anim", ".anim.json");
@@ -43,7 +49,7 @@ internal sealed class AssetType(string suffix, params string[] extensions)
     /// </remarks>
     internal static readonly AssetType Configs = new("Config", ".config.json");
 
-    private static readonly AssetType[] Admitting = [Textures, Audio, Fonts, Shaders, Scenes, Sheets, Animations, Strings, Atlases, Configs];
+    private static readonly AssetType[] Admitting = [Textures, Audio, Fonts, Shaders, Scenes, TileMaps, TileSets, Sheets, Animations, Strings, Atlases, Configs];
 
     internal string Suffix { get; } = suffix;
 

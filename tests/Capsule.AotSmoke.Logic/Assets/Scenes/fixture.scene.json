@@ -1,36 +1,19 @@
 {
   "entities": [
     {
-      "id": 1,
+      "id": "anchor",
       "type": "fixture-entity"
     },
     {
       "type": "tile-map",
-      "tileSize": 1,
-      "width": 1,
-      "height": 1,
-      "texture": "Textures/TileSets/Cave_Wall.png",
-      "columns": 1,
-      "tileTypes": [
-        {
-          "name": "empty"
-        },
-        {
-          "name": "wall",
-          "cell": 0
-        }
-      ],
-      "tiles": [
-        1
-      ]
+      "tiles": "scenes/fixture/terrain.tilemap.json"
     },
     {
-      "id": 3,
       "type": "beacon",
       "route": "cave\u003Evault",
       "band": 3,
       "charge": 3,
-      "anchor": 1
+      "anchor": "anchor"
     }
   ]
 }

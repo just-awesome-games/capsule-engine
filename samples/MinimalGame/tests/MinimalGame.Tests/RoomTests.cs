@@ -41,7 +41,7 @@ public sealed class RoomTests
         // to jump from, and the script settles for one step first.
         room.Play(new InputScript().Wait(1).Tap(Key.Space).Build());
         Assert.True(room.RunUntil(() => body.IsOnFloor, StepBudget), "the player never landed");
-        Assert.Equal(TileGrid.EmptyTileName, map.TileAt(2, 8).Name);
+        Assert.Null(map.TileAt(2, 8));
 
         room.Step(DeviceSnapshot.Of(Key.Space));
         float highestFeet = PlayerFeet(player);
@@ -63,13 +63,13 @@ public sealed class RoomTests
     {
         using SimulationHost room = RoomFixture.Simulate();
         TileMap map = RoomFixture.TerrainOf(room);
-        map.SetTiles(new TileRegion(1, 8, 3, 1), "brick");
+        map.SetTiles(new TileRegion(1, 8, 3, 1), CapsuleAssets.Tilesets.TerrainTileSet.Brick);
         Vector2 underTheBrick = new(40f, BrickRowBottom + 8f);
         Bolt bolt = room.Scene.Pool<Bolt>().Take().Fire(underTheBrick, -Vector2.UnitY, BoltTuning.Default);
         room.Scene.Add(bolt);
 
         Assert.True(room.RunUntil(() => bolt.SceneOrNull is null, StepBudget), "the bolt never ended");
-        Assert.Equal(TileGrid.EmptyTileName, map.TileAt(2, 8).Name);
+        Assert.Null(map.TileAt(2, 8));
         Assert.IsType<Brick>(map.TileAt(1, 8));
         Assert.IsType<Brick>(map.TileAt(3, 8));
         Assert.True(bolt.Position.Y > BrickRowBottom - 1f, $"the bolt flew on to {bolt.Position.Y}");

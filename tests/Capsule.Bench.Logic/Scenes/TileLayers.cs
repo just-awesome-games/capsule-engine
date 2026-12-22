@@ -18,13 +18,6 @@ public sealed class TileLayers : Scene
     private const int High = 256;
     private const int Layers = 4;
 
-    private static readonly TileType[] Palette =
-    [
-        new() { Name = TileGrid.EmptyTileName },
-        new() { Name = "rock", Cell = 0 },
-        new() { Name = "ledge", Cell = 1 },
-    ];
-
     private readonly TileMap? _edited;
 
     public TileLayers()
@@ -33,23 +26,21 @@ public sealed class TileLayers : Scene
             ? new ParkedCamera(World.HdViewportSize / 2f, World.HdViewportSize)
             : new LoopCamera(World.HdViewportSize / 2f, new Vector2(4_000f, 2_000f)) { ViewportSize = World.HdViewportSize };
 
+        TileSet terrain = new(TileSize, [], CapsuleAssets.Textures.TerrainTexture, 2, 1);
         TileMap? front = null;
         for (int layer = 0; layer < Layers; layer++)
         {
-            int[] tiles = new int[Wide * High];
-            TileTransform[] transforms = new TileTransform[tiles.Length];
-            for (int cell = 0; cell < tiles.Length; cell++)
+            front = new TileMap(terrain, Wide, High) { ZIndex = layer };
+            for (int cell = 0; cell < Wide * High; cell++)
             {
-                // One cell in sixteen is left empty, and the rest take either entry and one of four facings.
+                // One cell in sixteen is left empty, and the rest take either tile and one of four facings.
                 int mix = (cell * 31) + (layer * 7) + (cell / Wide * 13);
-                tiles[cell] = mix % 16 == 0 ? 0 : 1 + (mix % 2);
-                transforms[cell] = (TileTransform)(mix / 2 % 4);
+                if (mix % 16 != 0)
+                {
+                    front.SetTile(cell % Wide, cell / Wide, mix % 2 == 0 ? "0" : "1", (TileTransform)(mix / 2 % 4));
+                }
             }
 
-            front = new TileMap(new TileGrid(TileSize, Wide, High, Palette, tiles, CapsuleAssets.Textures.TerrainTexture, 2, transforms))
-            {
-                ZIndex = layer,
-            };
             if (layer < 2)
             {
                 front.ScrollFactor = new Vector2(0.5f + (layer * 0.25f));
@@ -66,7 +57,7 @@ public sealed class TileLayers : Scene
         if (_edited is not null)
         {
             (int x, int y) = _edited.CellAt(Camera.Center);
-            _edited.SetTile(x, y, context.Tick % 2 == 0 ? "rock" : "ledge");
+            _edited.SetTile(x, y, context.Tick % 2 == 0 ? "0" : "1");
         }
     }
 }

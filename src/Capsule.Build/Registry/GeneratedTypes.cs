@@ -35,5 +35,7 @@ internal static class GeneratedTypes
 
     internal const string SceneKey = "global::Capsule.Scenes.SceneKey";
 
+    internal const string TileKey = "global::Capsule.Tiles.TileKey";
+
     internal const string CapsuleAssets = "global::Capsule.Generated.CapsuleAssets";
 }

@@ -12,7 +12,7 @@ public sealed class TileRegionTests
     [Fact]
     public void AWorldRectangleSelectsWholeCells_AndRejectsUnalignedEdges()
     {
-        TileMap map = new(new TileGrid(12, 4, 3, [TileGrid.EmptyTile], new int[12]));
+        TileMap map = SceneFixtures.Painted(12, 4, 3, [], new int[12]);
         Rect bounds = new(12f, 12f, 36f, 24f);
 
         TileRegion region = map.Region(bounds);
@@ -30,12 +30,12 @@ public sealed class TileRegionTests
     [Fact]
     public void PaintingARegionChangesItsCollision_AndAnOutOfBoundsPaintLeavesAllItsCellsUntouched()
     {
-        TileMap map = SceneFixtures.Colliding(SceneFixtures.TerrainGrid(["..."]));
+        TileMap map = SceneFixtures.Colliding(SceneFixtures.TerrainMap(["..."]));
         Scene scene = new Scene().Started();
         scene.Add(map);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => map.SetTiles(new TileRegion(1, 0, 3, 1), "solid"));
-        Assert.Equal(TileGrid.EmptyTileName, map.TileAt(1, 0).Name);
+        Assert.Null(map.TileAt(1, 0));
         TileRegion middle = new(1, 0, 2, 1);
         map.SetTiles(middle, "solid");
         Assert.True(scene.Collision.Raycast(new Vector2(24f, -8f), Vector2.UnitY, 32f, CollisionFilter.Everything, out _));
@@ -50,7 +50,7 @@ public sealed class TileRegionTests
     [Fact]
     public void AnOverlappingCopyPreservesTheSourceValuesAndTransforms()
     {
-        TileMap map = new(new TileGrid(8, 3, 1, [TileGrid.EmptyTile, new TileType { Name = "tile" }], [1, 0, 0]));
+        TileMap map = SceneFixtures.Painted(8, 3, 1, [new TileType { Name = "tile" }], [1, 0, 0]);
         map.SetTile(0, 0, "tile", TileTransform.FlipX);
 
         TileRegion pair = new(0, 0, 2, 1);
@@ -58,15 +58,15 @@ public sealed class TileRegionTests
         Assert.Throws<ArgumentOutOfRangeException>("y", () => map.CopyTiles(map, pair, 0, 1));
         map.CopyTiles(map, pair, 1, 0);
 
-        Assert.Equal("tile", map.TileAt(1, 0).Name);
+        Assert.Equal("tile", map.TileAt(1, 0)?.Name);
         Assert.Equal(TileTransform.FlipX, map.TransformAt(1, 0));
-        Assert.Equal(TileGrid.EmptyTileName, map.TileAt(2, 0).Name);
+        Assert.Null(map.TileAt(2, 0));
     }
 
     [Fact]
     public void CopyingRuleTilesRepicksTheDestinationAndItsNeighbours()
     {
-        TileMap map = new(new TileGrid(8, 5, 1, TileRuleTests.Palette, [0, 4, 4, 0, 0], SceneFixtures.Atlas, 8));
+        TileMap map = SceneFixtures.Painted(8, 5, 1, TileRuleTests.Palette, [0, 4, 4, 0, 0], SceneFixtures.Atlas, 8);
 
         map.CopyTiles(map, new TileRegion(1, 0, 1, 1), 3, 0);
 
@@ -74,27 +74,17 @@ public sealed class TileRegionTests
         Assert.Equal(31, TileRuleTests.LookOf(map, 3, 0));
     }
 
+    // An index means nothing to another set. Empty cells copy between any two, as from a layer nothing is painted on.
     [Fact]
-    public void ATransformedTileThatMapsToARuleRejectsTheCopyBeforeAnyWrite()
+    public void ACopyBetweenTileSets_IsRefusedBeforeAnyWrite_UnlessItsCellsAreEmpty()
     {
-        TileType rail = new() { Name = "rail" };
-        TileMap source = new(new TileGrid(8, 2, 1, [TileGrid.EmptyTile, rail], [1, 0]));
-        source.SetTile(1, 0, "rail", TileTransform.FlipX);
-        TileMap destination = new(new TileGrid(8, 2, 1, TileRuleTests.Palette, [0, 0], SceneFixtures.Atlas, 8));
+        TileMap source = SceneFixtures.Painted(8, 3, 1, [new TileType { Name = "tile" }], [0, 1, 0]);
+        TileMap destination = SceneFixtures.Painted(8, 3, 1, [new TileType { Name = "tile" }], [1, 1, 1]);
 
         Assert.Throws<ArgumentException>(() => destination.CopyTiles(source, new TileRegion(0, 0, 2, 1), 0, 0));
-        Assert.Equal(TileGrid.EmptyTileName, destination.TileAt(0, 0).Name);
-    }
+        Assert.Equal("tile", destination.TileAt(0, 0)?.Name);
 
-    [Fact]
-    public void AMissingDestinationTileLeavesTheWholeDestinationRegionUntouched()
-    {
-        TileType tile = new() { Name = "tile" };
-        TileMap source = new(new TileGrid(8, 2, 1, [TileGrid.EmptyTile, tile, new TileType { Name = "other" }], [1, 2]));
-        TileMap destination = new(new TileGrid(8, 2, 1, [TileGrid.EmptyTile, tile], [0, 0]));
-
-        Assert.Throws<ArgumentException>(() => destination.CopyTiles(source, new TileRegion(0, 0, 2, 1), 0, 0));
-
-        Assert.Equal(TileGrid.EmptyTileName, destination.TileAt(0, 0).Name);
+        destination.CopyTiles(source, new TileRegion(2, 0, 1, 1), 2, 0);
+        Assert.Null(destination.TileAt(2, 0));
     }
 }

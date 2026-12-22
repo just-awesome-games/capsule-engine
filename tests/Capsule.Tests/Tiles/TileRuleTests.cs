@@ -11,7 +11,6 @@ public sealed class TileRuleTests
     // "dirt" joins nothing. "rail" reads only its left and right, and "nook" its up, right and the corner between.
     internal static readonly TileType[] Palette =
     [
-        TileGrid.EmptyTile,
         new TileType { Name = "wall", Layer = "solid", Terrain = "wall", Rules = [.. Enumerable.Range(0, 16).Select(static joined => new TileRule(joined, (TileSides)joined))] },
         new TileType { Name = "stone", Cell = 20, Layer = "solid", Terrain = "wall" },
         new TileType { Name = "dirt", Cell = 21 },
@@ -54,40 +53,38 @@ public sealed class TileRuleTests
     {
         int[] tiles = Parse(rows, out int width, out int height);
 
-        // Decoded cells are shared by every composition of a document, and keep the entries they were authored with.
-        CellBlocks decoded = CellBlocks.FromDense(width, height, tiles, []);
-        foreach (TileGrid grid in new[]
-        {
-            new TileGrid(8, width, height, Palette, tiles, SceneFixtures.Atlas, 8),
-            new TileGrid(8, width, height, Palette, decoded, SceneFixtures.Atlas, 8),
-        })
-        {
-            TileMap map = new(grid);
+        TileMap map = SceneFixtures.Painted(8, width, height, Palette, tiles, SceneFixtures.Atlas, 8);
 
-            Assert.Equal(cell, LookOf(map, width / 2, height / 2));
-            Assert.Same(Palette[tiles[tiles.Length / 2]], map.TileAt(width / 2, height / 2));
-            Assert.Equal(tiles[tiles.Length / 2], decoded.ValueAt(width / 2, height / 2));
-        }
+        Assert.Equal(cell, LookOf(map, width / 2, height / 2));
+        Assert.Same(Palette[tiles[tiles.Length / 2] - 1], map.TileAt(width / 2, height / 2));
     }
 
     // Random paints on a map of every kind of tile, spanning four blocks. After each, only cells beside the painted
-    // one have changed, and every look and collision layer is the one a map built whole from the same tiles holds,
-    // however the cells came to hold them.
+    // one have changed, and every look is the one a tile map file of the same tiles settles to as it loads. A look
+    // collides as its tile does.
     [Fact]
     public void APaintRepicksOnlyTheCellsAroundIt_AsIfTheMapWereBuiltWhole()
     {
         const int Size = 20;
         Random random = new(7);
-        int[] tiles = [.. Enumerable.Range(0, Size * Size).Select(_ => random.Next(Palette.Length))];
-        TileMap map = Placed(tiles, Size);
+        int[] tiles = [.. Enumerable.Range(0, Size * Size).Select(_ => random.Next(Palette.Length + 1))];
+        TileMap map = SceneFixtures.Colliding(SceneFixtures.Painted(8, Size, Size, Palette, tiles, SceneFixtures.Atlas, 8));
+        new Scene().Started().Add(map);
 
         for (int paint = 0; paint < 400; paint++)
         {
             int[] before = Slots(map);
-            (int x, int y, int tile) = (random.Next(Size), random.Next(Size), random.Next(Palette.Length));
+            (int x, int y, int tile) = (random.Next(Size), random.Next(Size), random.Next(Palette.Length + 1));
             tiles[(y * Size) + x] = tile;
 
-            map.SetTile(x, y, Palette[tile].Name);
+            if (tile == 0)
+            {
+                map.RemoveTile(x, y);
+            }
+            else
+            {
+                map.SetTile(x, y, Palette[tile - 1].Name);
+            }
 
             int[] after = Slots(map);
             for (int cell = 0; cell < after.Length; cell++)
@@ -95,11 +92,16 @@ public sealed class TileRuleTests
                 Assert.True(before[cell] == after[cell] || Math.Max(Math.Abs((cell % Size) - x), Math.Abs((cell / Size) - y)) <= 1, $"paint {paint} at ({x}, {y}) changed cell {cell}");
             }
 
-            TileMap whole = Placed(tiles, Size);
+            CellBlocks settled = new(Size, Size);
+            for (int cell = 0; cell < tiles.Length; cell++)
+            {
+                settled.Set(cell % Size, cell / Size, NameOf(tiles[cell]) is { } name ? map.TileSet.IndexOf(name) : 0, 0);
+            }
+
+            map.TileSet.Rules!.Settle(settled);
+            Assert.Equal(Slots(settled), after);
             int[] layers = Layers(map);
-            Assert.Equal(Slots(whole), after);
-            Assert.Equal(Layers(whole), layers);
-            Assert.All(Enumerable.Range(0, after.Length), cell => Assert.Equal(map.TileAt(cell % Size, cell / Size).Layer is not null, layers[cell] != 0));
+            Assert.All(Enumerable.Range(0, after.Length), cell => Assert.Equal(map.TileAt(cell % Size, cell / Size)?.Layer is not null, layers[cell] != 0));
         }
     }
 
@@ -108,11 +110,11 @@ public sealed class TileRuleTests
     [Fact]
     public void RulesSharingACombination_ArePickedByPosition()
     {
-        TileType[] palette = [TileGrid.EmptyTile, new TileType { Name = "moss", Rules = [new(1), new(2)] }];
+        TileType[] palette = [new TileType { Name = "moss", Rules = [new(1), new(2)] }];
         int[] tiles = [.. Enumerable.Repeat(1, 32)];
 
-        int[] first = Looks(new TileMap(new TileGrid(8, 32, 1, palette, tiles, SceneFixtures.Atlas, 4)));
-        TileMap painted = new(new TileGrid(8, 32, 1, palette, new int[32], SceneFixtures.Atlas, 4));
+        int[] first = Looks(SceneFixtures.Painted(8, 32, 1, palette, tiles, SceneFixtures.Atlas, 4));
+        TileMap painted = SceneFixtures.Painted(8, 32, 1, palette, new int[32], SceneFixtures.Atlas, 4);
         for (int x = 31; x >= 0; x--)
         {
             painted.SetTile(x, 0, "moss");
@@ -130,8 +132,7 @@ public sealed class TileRuleTests
     [InlineData("stranger", "which no tile type's terrain is")]
     [InlineData("corner", "naming a corner without both its sides")]
     [InlineData("joinsAlone", "has no rules")]
-    [InlineData("turned", "drop its transform")]
-    public void AGrid_RefusesAMalformedRuleTile(string defect, string named)
+    public void ASet_RefusesAMalformedRuleTile(string defect, string named)
     {
         TileType entry = defect switch
         {
@@ -140,12 +141,11 @@ public sealed class TileRuleTests
             "unnamed" => new TileType { Name = "bad", Rules = [new(0), new(1, TileSides.Up)] },
             "stranger" => new TileType { Name = "bad", Joins = "u", Terrain = "t", Rules = [new(0)] },
             "corner" => new TileType { Name = "bad", Terrain = "t", Rules = [new(0), new(1, TileSides.UpLeft)] },
-            "joinsAlone" => new TileType { Name = "bad", Cell = 0, Joins = "t" },
-            _ => new TileType { Name = "bad", Terrain = "t", Rules = [new(0)] },
+            _ => new TileType { Name = "bad", Cell = 0, Joins = "t" },
         };
 
         ArgumentException error = Assert.Throws<ArgumentException>(
-            () => new TileGrid(8, 1, 1, [TileGrid.EmptyTile, entry], [1], SceneFixtures.Atlas, 4, defect == "turned" ? [TileTransform.FlipX] : null));
+            () => new TileSet(8, [entry], SceneFixtures.Atlas, 4, 1));
 
         Assert.Contains(named, error.Message, StringComparison.Ordinal);
     }
@@ -153,20 +153,14 @@ public sealed class TileRuleTests
     [Fact]
     public void ARuleTileIsPaintedWithoutATransform()
     {
-        TileMap map = new(new TileGrid(8, 1, 1, Palette, [0], SceneFixtures.Atlas, 8));
+        TileMap map = SceneFixtures.Painted(8, 1, 1, Palette, [0], SceneFixtures.Atlas, 8);
 
         Assert.Throws<ArgumentException>(() => map.SetTile(0, 0, "wall", TileTransform.FlipX));
     }
 
-    internal static int LookOf(TileMap map, int x, int y) => map.Grid.Rules!.LookCell(map.Cells.ValueAt(x, y));
+    internal static int LookOf(TileMap map, int x, int y) => map.TileSet.Rules!.LookCell(map.Cells.ValueAt(x, y));
 
-    private static TileMap Placed(int[] tiles, int size)
-    {
-        TileMap map = SceneFixtures.Colliding(new TileGrid(8, size, size, Palette, tiles, SceneFixtures.Atlas, 8));
-        new Scene().Started().Add(map);
-
-        return map;
-    }
+    private static string? NameOf(int tile) => tile == 0 ? null : Palette[tile - 1].Name;
 
     private static int[] Layers(TileMap map)
     {
@@ -183,8 +177,10 @@ public sealed class TileRuleTests
         return [.. string.Concat(lines).Select(static tile => Tiles.IndexOf(tile, StringComparison.Ordinal))];
     }
 
-    private static int[] Slots(TileMap map) =>
-        [.. Enumerable.Range(0, map.Width * map.Height).Select(cell => map.Cells.ValueAt(cell % map.Width, cell / map.Width))];
+    private static int[] Slots(TileMap map) => Slots(map.Cells);
+
+    private static int[] Slots(CellBlocks cells) =>
+        [.. Enumerable.Range(0, cells.Width * cells.Height).Select(cell => cells.ValueAt(cell % cells.Width, cell / cells.Width))];
 
     private static int[] Looks(TileMap map) => [.. Enumerable.Range(0, map.Width).Select(x => LookOf(map, x, 0))];
 }

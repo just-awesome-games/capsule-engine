@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/tileset.schema.json",
+  "texture": "textures/tiles.png",
+  "tileSize": 16,
+  "columns": 4,
+  "tiles": {
+    "ground": { "cell": 0, "layer": "solid" },
+    "ledge": { "cell": 1, "layer": "platform", "oneWay": true },
+    "brick": { "type": "brick", "layer": "solid", "terrain": "brick", "rules": [
+      { "cell": 16 },
+      { "cell": 17, "joined": "up" },
+      { "cell": 18, "joined": "right" },
+      { "cell": 19, "joined": "up, right" },
+      { "cell": 20, "joined": "down" },
+      { "cell": 21, "joined": "up, down" },
+      { "cell": 22, "joined": "right, down" },
+      { "cell": 23, "joined": "up, right, down" },
+      { "cell": 24, "joined": "left" },
+      { "cell": 25, "joined": "up, left" },
+      { "cell": 26, "joined": "right, left" },
+      { "cell": 27, "joined": "up, right, left" },
+      { "cell": 28, "joined": "down, left" },
+      { "cell": 29, "joined": "up, down, left" },
+      { "cell": 30, "joined": "right, down, left" },
+      { "cell": 31, "joined": "up, right, down, left" }
+    ] },
+    "slope": { "cell": 2, "layer": "solid", "shape": [[0, 16], [16, 0], [16, 16]] },
+    "girder": { "cell": 1, "layer": "platform", "oneWay": true, "solidSides": true },
+    "ice": { "type": "ice", "cell": 3, "layer": "solid" },
+    "curb": { "cell": 1, "layer": "solid", "shape": [[0, 0], [16, 0], [16, 5], [0, 5]] },
+    "falls": { "frames": [{ "cell": 4, "ticks": 8 }, { "cell": 5, "ticks": 8 }, { "cell": 6, "ticks": 8 }, { "cell": 7, "ticks": 8 }] },
+    "belt": { "frames": [{ "cell": 8, "ticks": 4 }, { "cell": 9, "ticks": 4 }, { "cell": 10, "ticks": 4 }, { "cell": 11, "ticks": 4 }], "layer": "platform", "surfaceVelocity": [-30, 0] },
+    "mound": { "cell": 12, "layer": "solid", "shape": [[0, 16], [4, 12], [6, 11], [10, 11], [12, 12], [16, 16]] }
+  }
+}

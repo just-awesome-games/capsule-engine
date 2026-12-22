@@ -1,5 +1,4 @@
 using System.Reflection;
-using Capsule.Build.Scenes;
 using Capsule.Build.Shaders;
 
 namespace Capsule.Build;
@@ -7,8 +6,7 @@ namespace Capsule.Build;
 /// <summary>A game's build configuration, which its build project's entry point configures and runs.</summary>
 /// <remarks>
 /// The build project is a console app referencing the <c>JAG.Capsule.Build</c> package, and the logic project
-/// names it in <c>CapsuleBuildProject</c>. Capsule's build targets run it before every compile, and again after
-/// a compile that changed the logic assembly, and its arguments go to <see cref="Configure"/> unchanged. The run
+/// names it in <c>CapsuleBuildProject</c>. Capsule's build targets run it before every compile, and its arguments go to <see cref="Configure"/> unchanged. The run
 /// reuses whatever it derived before from sources that have not changed since.
 /// </remarks>
 /// <example>
@@ -21,16 +19,13 @@ namespace Capsule.Build;
 public sealed class CapsuleBuild
 {
     private const string Usage =
-        "usage: <build project> --assets <dir> --out <dir> [--shipping] [--tile-maps <logic assembly>] --shader-tools <dir> [--shader-format <name>=<tool>]... Capsule's build targets run the build project with these.";
+        "usage: <build project> --assets <dir> --out <dir> [--shipping] --shader-tools <dir> [--shader-format <name>=<tool>]... Capsule's build targets run the build project with these.";
 
     private readonly string[] _args;
 
     private readonly List<(string Extension, IAssetImporter Importer)> _claims = [];
 
     internal IReadOnlyList<(string Extension, IAssetImporter Importer)> Claims => _claims;
-
-    // The tile-map keys a run after a compile read from the logic assembly, or null to build with the kept ones.
-    internal string[]? TileMaps { get; private set; }
 
     internal string SourceLanguage { get; private set; } = "en";
 
@@ -133,8 +128,6 @@ public sealed class CapsuleBuild
         string project = ProjectDirectory ?? Environment.CurrentDirectory;
         bool shipping = options is ["--shipping", ..];
         options = options[(shipping ? 1 : 0)..];
-        string? tileMaps = options is ["--tile-maps", string assembly, ..] ? Path.GetFullPath(assembly, project) : null;
-        options = options[(tileMaps is null ? 0 : 2)..];
         string? defect = null;
         if (options is not ["--shader-tools", string shaderTools, .. var formats] || ShaderFormats(project, formats, out defect) is not { } further)
         {
@@ -146,16 +139,6 @@ public sealed class CapsuleBuild
             error.WriteLine(Usage);
 
             return 2;
-        }
-
-        // The run after a compile builds only when the new logic assembly changed which entry types are tile maps.
-        if (tileMaps is not null)
-        {
-            TileMaps = TileMapKeys.Changed(project, Path.GetFullPath(outputDirectory, project), tileMaps, error, out int exitCode);
-            if (TileMaps is null)
-            {
-                return exitCode;
-            }
         }
 
         // A full path stays spelled as passed. A process loads the shader libraries from one spelling.

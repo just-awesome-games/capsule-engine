@@ -20,9 +20,6 @@ internal sealed class AuthoredObject
     // the first read keeps one. Most objects keep none.
     private object?[]? _reads;
 
-    // What the object's class built from every member together, which every later composition reuses.
-    private object? _whole;
-
     private AuthoredObject(string[] keys, ReadOnlyMemory<byte>[] values)
     {
         _keys = keys;
@@ -58,7 +55,7 @@ internal sealed class AuthoredObject
     // The members an element authors, read strictly from a copy of its bytes with the object at most depth levels deep.
     // The writer copies these bytes as they are. They must be what a scene document's reader takes, whatever the
     // element's own document allowed. A refusal completes "the members are" and names the fix.
-    internal static (AuthoredObject? Members, string? Refusal) From(JsonElement members, int depth)
+    internal static (AuthoredObject? Members, string? Refusal) From(JsonElement members, int depth, KeyTable? keys = null)
     {
         if (members.ValueKind != JsonValueKind.Object)
         {
@@ -71,7 +68,7 @@ internal sealed class AuthoredObject
             Utf8JsonReader reader = new(utf8, new JsonReaderOptions { MaxDepth = depth });
             reader.Read();
 
-            return (Read(ref reader, utf8, new KeyTable()) ?? new AuthoredObject([], []), null);
+            return (Read(ref reader, utf8, keys ?? new KeyTable()) ?? new AuthoredObject([], []), null);
         }
         catch (JsonException ex)
         {
@@ -103,12 +100,6 @@ internal sealed class AuthoredObject
 
         return Interlocked.CompareExchange(ref reads[IndexOf(key)], read, null) ?? read;
     }
-
-    // What a composition kept of the whole object, or null when none has.
-    internal object? Whole => _whole;
-
-    // Keeps built for the whole object unless a racing composition kept one first, and returns the one kept.
-    internal object KeepWhole(object built) => Interlocked.CompareExchange(ref _whole, built, null) ?? built;
 
     // Writes each member as compact JSON, exactly as a JsonElement over its value writes it.
     internal void WriteTo(Utf8JsonWriter writer)

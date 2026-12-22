@@ -289,7 +289,7 @@ public sealed class SceneCameraTests
     private static Entity Spanning8To16(Drawing drawing) =>
         drawing == Drawing.Sprite
             ? new SceneFixtures.Holder(new Vector2(8f, 0f), new SpriteRenderer(SceneFixtures.Frame(8, 8)))
-            : new TileMap(SceneFixtures.EightPixelRow(0, 1, 0, 0));
+            : SceneFixtures.EightPixelRow(0, 1, 0, 0);
 
     private static Action<Scene> Install(Camera camera) =>
         scene => ((SceneFixtures.HookScene)scene).Install(camera);

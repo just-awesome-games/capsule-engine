@@ -9,6 +9,7 @@ using Capsule.Audio;
 using Capsule.Localization;
 using Capsule.Navigation;
 using Capsule.Rendering;
+using Capsule.Tiles;
 
 namespace Capsule.Scenes;
 
@@ -25,10 +26,8 @@ namespace Capsule.Scenes;
 /// value of its own, whose reads take the array's key. Once the owner is composed, a key no read asked for
 /// at any level fails the same way.
 /// <para>
-/// A scene document keeps what <see cref="Shared{T}"/> reads, with the assets its elements named, and the keys of
-/// each object <see cref="Object(string)"/> visits outside an array. Every later composition of the same document
-/// reuses them instead of reading its JSON again, and so does every other member of the document that authors the
-/// same array. A repeated key reads its last value.
+/// A scene document keeps the keys of each object <see cref="Object(string)"/> visits outside an array. Every later
+/// composition of the same document reuses them instead of reading its JSON again. A repeated key reads its last value.
 /// </para>
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -65,8 +64,14 @@ public readonly struct AuthoredMembers
     }
 
     // The scene document's own members, read once every entry is constructed.
-    internal AuthoredMembers(SceneDocument scene, Dictionary<int, Entity> placed, AssetCollection assets)
+    internal AuthoredMembers(SceneDocument scene, Dictionary<string, Entity> placed, AssetCollection assets)
         : this(new Composition(scene, placed, assets), -1, scene.Authored, string.Empty)
+    {
+    }
+
+    // The members of one tile a tile set file lists, at path within it.
+    internal AuthoredMembers(Composition file, AuthoredObject members, string path)
+        : this(file, -1, members, path)
     {
     }
 
@@ -292,39 +297,20 @@ public readonly struct AuthoredMembers
     }
 
     /// <summary>
-    /// Reads an array, written <c>[a, b, c]</c>, once per scene document. Every scene composed from the document
-    /// receives the same elements, and an object among them is one instance they all hold.
+    /// Reads a tile map, written as its path under <c>Assets/</c> as <c>"scenes/hall/floor.tilemap.json"</c>. Every scene
+    /// composed from the document receives the same cells and tile types.
     /// </summary>
-    /// <remarks>
-    /// Members of one document that author the same array, byte for byte, and read it through the same
-    /// <paramref name="element"/> receive the same elements too. An asset an element names joins the preload of
-    /// every scene composed from the document. A key no read asked for at any level of an element fails this read.
-    /// <paramref name="element"/> must read no entity reference, which goes through <see cref="Array{T}"/>.
-    /// </remarks>
     /// <param name="key">The member's key.</param>
-    /// <param name="element">Reads one element from the value it is handed, by the same key.</param>
-    public ReadOnlyMemory<T> Shared<T>(string key, Func<AuthoredMembers, T> element)
+    /// <param name="tile">Reads one tile the map's set lists off the members it is handed.</param>
+    public TileMapFile TileMap(string key, Func<AuthoredMembers, TileType> tile)
     {
-        ArgumentNullException.ThrowIfNull(element);
-        ReadOnlyMemory<byte> array = Authored(key);
-        if (_index >= 0 || _owner is not { } owner)
-        {
-            return Array(key, element);
-        }
+        ArgumentNullException.ThrowIfNull(tile);
+        string path = AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, "a tile map", "a tile map's path, as \"scenes/hall/floor.tilemap.json\"");
+        TileMapFile file = _owner!.TileFiles.Map(path) ?? throw new SceneDocumentFormatException(
+            $"{Sets(key)} to the string \"{path}\", which names no tile map the document came with. Write the path of a {TileMapFile.Extension} under Assets/, and hand its text to SceneDocument.Parse where no build ships it.");
+        file.Compose(tile, _owner.Assets);
 
-        if (_members!.Kept(key) is not SharedRead<T> read)
-        {
-            if (owner.Shared.Kept(array, element) is not SharedRead<T> same)
-            {
-                same = (SharedRead<T>)owner.Shared.Keep(array, element, ReadShared(owner, key, element));
-            }
-
-            read = (SharedRead<T>)_members.Keep(key, same);
-        }
-
-        (owner.Sharing ?? owner.Assets).Add(read.Assets);
-
-        return read.Elements;
+        return file;
     }
 
     /// <summary>
@@ -365,19 +351,16 @@ public readonly struct AuthoredMembers
     public T Entity<T>(string key)
         where T : class
     {
-        if (!AuthoredValue.TryInt(Authored(key).Span, out int id))
-        {
-            throw Mismatch(key, typeof(T).Name, "an entity id, a whole number");
-        }
+        string id = AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, typeof(T).Name, "an entity's id in quotes");
 
         if (_owner?.Placed is not { } placed || !placed.TryGetValue(id, out Entity? target))
         {
             throw new SceneDocumentFormatException(
-                $"{Sets(key)} to {id}, which names no entity in the document. Write the id of an entity entry.");
+                $"{Sets(key)} to \"{id}\", which names no entity in the document. Write the id of an entity entry.");
         }
 
         return target as T ?? throw new SceneDocumentFormatException(
-            $"{Sets(key)} to entity {id}, a {target.GetType().Name}, but the member takes {typeof(T).Name}. Write the id of an entity that is a {typeof(T).Name}.");
+            $"{Sets(key)} to entity \"{id}\", a {target.GetType().Name}, but the member takes {typeof(T).Name}. Write the id of an entity that is a {typeof(T).Name}.");
     }
 
     /// <summary>
@@ -462,56 +445,9 @@ public readonly struct AuthoredMembers
     // Where a missing key of the owner's own values goes.
     private string? Holder => _owner is null ? null : _entry < 0 ? "the document" : "the entry";
 
-    // Whether these are an owner's own members, not a nested object's or an array element's.
-    private bool IsOwn => _members is not null && _index < 0 && _path.Length == 0;
-
-    // What build made of key's value, kept with the document so every composition of it shares one, or null when
-    // the members author no key. Only an entry's own members, not an array element, keep a read.
-    internal T? Built<T>(string key, Func<ReadOnlyMemory<byte>, T> build)
-        where T : class
-    {
-        if (_index >= 0 || !Find(key, out ReadOnlyMemory<byte> value))
-        {
-            return null;
-        }
-
-        return _members!.Kept(key) as T ?? (T)_members.Keep(key, build(value));
-    }
-
-    // What the owner's class built from all of its members and kept with the document, or null when no composition
-    // has. Only an owner's own members keep one.
-    internal T? Whole<T>()
-        where T : class => IsOwn ? _members!.Whole as T : null;
-
-    // Keeps built with the document unless a racing composition kept one first, and returns the one every
-    // composition of the document then shares. Members with nothing authored keep nothing.
-    internal T KeepWhole<T>(T built)
-        where T : class => IsOwn ? (T)_members!.KeepWhole(built) : built;
-
     // The refusal by an entity's constructor or a scene's setter of what the owner authors, as the failure naming the owner.
     internal SceneDocumentFormatException Refused(Exception defect) =>
         new($"{OwnerName} cannot be built: {defect.Message}", defect);
-
-    // Reads key's array for every scene and every member that shares it. The elements' assets are gathered apart
-    // from this scene's, and their levels are checked here, since no later read visits them again.
-    private SharedRead<T> ReadShared<T>(Composition owner, string key, Func<AuthoredMembers, T> element)
-    {
-        AssetCollection? outer = owner.Sharing;
-        AssetCollection named = new();
-        int levels = owner.LevelCount;
-        owner.Sharing = named;
-        try
-        {
-            T[] elements = Array(key, element);
-            owner.RefuseLevelsFrom(levels);
-
-            return new SharedRead<T>(elements, named);
-        }
-        finally
-        {
-            owner.Sharing = outer;
-        }
-    }
 
     // The owner and what it sets: a key, or one element of the array a key holds.
     private string Sets(string key) =>
@@ -558,7 +494,7 @@ public readonly struct AuthoredMembers
         T asset = keyed is not null && find(keyed) is { } found
             ? found
             : throw new SceneDocumentFormatException($"{Sets(key)} to the string \"{authored}\", but no {typeof(T).Name} keys as \"{keyed ?? authored}\". {fix}");
-        if ((_owner?.Sharing ?? _owner?.Assets) is { } assets)
+        if (_owner?.Assets is { } assets)
         {
             join?.Invoke(assets, asset);
         }
@@ -576,9 +512,6 @@ public readonly struct AuthoredMembers
         JsonValueKind.Object => "an object",
         _ => "null",
     };
-
-    // What one shared read made of a key's array: the elements, and every asset they named.
-    private sealed record SharedRead<T>(T[] Elements, AssetCollection Assets);
 
     // A deferred reference: the object whose member Set assigns, and the values it reads the reference from.
     private readonly record struct Deferred(object Target, Action<object, AuthoredMembers> Set, AuthoredMembers From);
@@ -645,59 +578,56 @@ public readonly struct AuthoredMembers
     }
 
     // What every owner of one composition shares: how a message names an owner, what references resolve against, the
-    // preload, the document's shared reads, and every level and deferred reference read so far. Finish reads the
+    // preload, the document's tile files, and every level and deferred reference read so far. Finish reads the
     // levels and references once every owner is constructed.
     internal sealed class Composition
     {
-        // The document whose entries own the values.
-        private readonly SceneDocument _document;
+        // The document whose entries own the values, or null for a tile set file's own.
+        private readonly SceneDocument? _document;
+
+        // The path of the tile set file, or null for a document.
+        private readonly string? _file;
 
         // A large document's levels grow in chunks, with no copy and no large-object array.
         private readonly Table<Level> _levels = new();
         private readonly Table<Deferred> _links = new();
 
-        // Where an asset joins in place of Assets while a shared read runs, and null outside one.
-        internal AssetCollection? Sharing { get; set; }
-
         // The names of the objects read off the owners' values, which the many elements of one array share.
         internal AuthoredObject.KeyTable Keys => field ??= new();
 
-        // The document's shared reads.
-        internal SharedReads Shared { get; }
+        internal TileFiles TileFiles { get; }
 
-        internal Dictionary<int, Entity> Placed { get; }
+        internal Dictionary<string, Entity> Placed { get; }
 
         internal AssetCollection Assets { get; }
 
         // The document's entries, or its own members. References resolve against placed.
-        internal Composition(SceneDocument document, Dictionary<int, Entity> placed, AssetCollection assets)
+        internal Composition(SceneDocument document, Dictionary<string, Entity> placed, AssetCollection assets)
         {
             _document = document;
             Placed = placed;
             Assets = assets;
-            Shared = document.Shared;
+            TileFiles = document.TileFiles;
         }
 
-        internal int LevelCount => _levels.Count;
+        // The tiles of the tile set file at path. No reference resolves in one.
+        internal Composition(string path, AssetCollection assets)
+        {
+            _file = path;
+            Placed = [];
+            Assets = assets;
+            TileFiles = TileFiles.None;
+        }
 
-        // How a message names the owner of entry's values, where an entry of -1 is the document itself.
+        // How a message names the owner of entry's values, where an entry of -1 is the document or file itself.
         internal string Name(int entry) =>
-            entry < 0 ? "the scene document" : string.Create(CultureInfo.InvariantCulture, $"entities[{entry}] ('{_document.Entries[entry].Type}')");
+            _document is null || entry < 0 ? _file ?? "the scene document" : string.Create(CultureInfo.InvariantCulture, $"entities[{entry}] ('{_document.Entries[entry].Type}')");
 
         internal int AddLevel(int entry, AuthoredObject members, string path) => _levels.Add(new Level(entry, members, path));
 
         internal ref Level LevelAt(int level) => ref _levels[level];
 
         internal void Defer(object target, Action<object, AuthoredMembers> set, AuthoredMembers from) => _links.Add(new Deferred(target, set, from));
-
-        // Refuses every level from first on, which no later read visits. Finish checks them again and finds nothing new.
-        internal void RefuseLevelsFrom(int first)
-        {
-            for (int index = first; index < _levels.Count; index++)
-            {
-                _levels[index].RefuseUnread(this);
-            }
-        }
 
         // Sets every deferred reference, then throws when any level carries a key no read asked for, one owner at a
         // time in document order.

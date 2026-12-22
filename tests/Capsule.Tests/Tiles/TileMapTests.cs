@@ -15,7 +15,7 @@ public sealed class TileMapTests
         SceneFixtures.Drifter drifter = new(new Vector2(7, 9));
         drifter.Add(new SpriteRenderer(SceneFixtures.Frame(4, 8)));
 
-        SceneSimulation simulation = Framed(new TileMap(SceneFixtures.RoomGrid()), drifter);
+        SceneSimulation simulation = Framed(SceneFixtures.RoomMap(), drifter);
 
         simulation.Step(SceneFixtures.Step());
 
@@ -34,7 +34,7 @@ public sealed class TileMapTests
     [Fact]
     public void ATilemapRefusesAPositionWrite()
     {
-        TileMap terrain = new(SceneFixtures.RoomGrid());
+        TileMap terrain = SceneFixtures.RoomMap();
 
         Assert.Throws<InvalidOperationException>(() => terrain.Position = new Vector2(1000, 1000));
         Assert.Throws<InvalidOperationException>(() => terrain.Teleport(new Vector2(1000, 1000)));
@@ -42,24 +42,22 @@ public sealed class TileMapTests
     }
 
     [Fact]
-    public void ATilemapIsBuiltFromAGridAlone_WithNoDocumentAnywhere()
+    public void ATilemapIsBuiltFromASetAlone_WithNoDocumentAnywhere()
     {
-        TileGrid grid = new(
+        TileMap tiles = SceneFixtures.Painted(
             8,
             2,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "solid", Cell = 3 }],
+            [new TileType { Name = "solid", Cell = 3 }],
             [0, 1],
             SceneFixtures.Atlas,
             2);
-
-        TileMap tiles = new(grid);
         SceneSimulation simulation = Framed(tiles);
         simulation.Step(SceneFixtures.Step());
 
         Assert.Equal(8, tiles.TileSize);
         Assert.Equal(new Vector2(16, 8), tiles.Size);
-        Assert.Equal("solid", tiles.TileAt(1, 0).Name);
+        Assert.Equal("solid", tiles.TileAt(1, 0)?.Name);
         Assert.Equal(
             new TextureRegion(8, 8, 8, 8),
             Assert.Single(simulation.View.Sprites.ToArray()).Sprite.Region);
@@ -69,16 +67,15 @@ public sealed class TileMapTests
     public void ATilemapsMaterial_DrawsEveryTile_AndLoadsWithTheScene()
     {
         Material stone = new(new Shader("effects/stone"));
-        TileGrid grid = new(
+        TileMap tiles = SceneFixtures.Painted(
             8,
             2,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "solid", Cell = 3 }],
+            [new TileType { Name = "solid", Cell = 3 }],
             [1, 1],
             SceneFixtures.Atlas,
             2);
-
-        TileMap tiles = new(grid) { Material = stone };
+        tiles.Material = stone;
         SceneSimulation simulation = Framed(tiles);
         simulation.Step(SceneFixtures.Step());
 
@@ -93,7 +90,8 @@ public sealed class TileMapTests
     public void ATintedTilemapWithAnEmptyCell_TintsAndCountsOnlyTheTilesItDraws()
     {
         ColorRgba tint = new(255, 128, 0, 255);
-        TileMap tiles = new(SceneFixtures.EightPixelRow(1, 0, 1, 1)) { Tint = tint };
+        TileMap tiles = SceneFixtures.EightPixelRow(1, 0, 1, 1);
+        tiles.Tint = tint;
         EntityHierarchyFixtures.Node after = new(new Vector2(4f, 4f));
         after.Add(new SpriteRenderer(SceneFixtures.Frame(1, 1)));
         SceneSimulation simulation = Framed(tiles, after);
@@ -115,7 +113,7 @@ public sealed class TileMapTests
         before.Add(new SpriteRenderer(SceneFixtures.Frame(1, 1)) { Material = shared });
         EntityHierarchyFixtures.Node after = new(new Vector2(4f, 4f));
         after.Add(new SpriteRenderer(SceneFixtures.Frame(1, 1)) { Material = shared });
-        TileMap tiles = new(SceneFixtures.EightPixelRow(0, 0, 1, 1));
+        TileMap tiles = SceneFixtures.EightPixelRow(0, 0, 1, 1);
 
         Scene scene = new();
         SceneFixtures.Open(scene, new Vector2(8f, 4f), new Vector2(16f, 8f));
@@ -132,7 +130,7 @@ public sealed class TileMapTests
         Scene scene = new();
         SceneFixtures.Open(scene, new Vector2(12, 4), new Vector2(8, 8));
 
-        SceneSimulation simulation = SceneFixtures.Simulation(scene, new TileMap(Strip()));
+        SceneSimulation simulation = SceneFixtures.Simulation(scene, Strip());
 
         SpriteIntent tile = Assert.Single(simulation.View.Sprites.ToArray());
         Assert.Equal(new Vector2(12, 4), tile.Position);
@@ -141,47 +139,42 @@ public sealed class TileMapTests
     [Fact]
     public void TerrainEmitsNothingBeforeTheCameraOpens()
     {
-        SceneSimulation simulation = SceneFixtures.Simulation(new Scene(), new TileMap(SceneFixtures.RoomGrid()));
+        SceneSimulation simulation = SceneFixtures.Simulation(new Scene(), SceneFixtures.RoomMap());
 
         Assert.Empty(simulation.View.Sprites.ToArray());
     }
 
-    // A grid with no texture takes a tile type with no cell. The grid and its map read it, and it has no
-    // sprite to draw in a view that frames it.
+    // A set with no texture draws nothing, and a map of it still reads as painted.
     [Fact]
     public void ACelllessSemanticTile_RemainsQueryableWithoutEmittingASprite()
     {
-        TileGrid grid = new(
+        TileMap tiles = SceneFixtures.Painted(
             tileSize: 8,
             width: 2,
             height: 1,
-            [TileGrid.EmptyTile, new TileType { Name = "hazard" }],
+            [new TileType { Name = "hazard" }],
             [0, 1]);
-        TileMap tiles = new(grid);
 
         SceneSimulation simulation = Framed(tiles);
 
-        Assert.Equal("hazard", grid.TileAt(1, 0).Name);
-        Assert.Equal("hazard", tiles.TileAt(1, 0).Name);
-        Assert.Null(grid.Sprites.Span[1]);
+        Assert.Equal("hazard", tiles.TileAt(1, 0)?.Name);
         Assert.Empty(simulation.View.Sprites.ToArray());
     }
 
     // Clearing a solid cell changes what the map collides as and nothing else. The body standing on it
-    // falls on its next move, the reporting collider exits at the next settle, the face the cell hid
-    // on its neighbour stops a sweep, and the grid the map was built from still reads as authored.
+    // falls on its next move, the reporting collider exits at the next settle, and the face the cell hid
+    // on its neighbour stops a sweep.
     [Fact]
-    public void SetTile_ChangesTheMapsCollision_AndLeavesTheGridItWasBuiltFromAlone()
+    public void RemoveTile_ChangesTheMapsCollision()
     {
-        TileGrid grid = SceneFixtures.TerrainGrid("....", "....", ".##.");
-        TileMap map = SceneFixtures.Colliding(grid);
+        TileMap map = SceneFixtures.Colliding(SceneFixtures.TerrainMap("....", "....", ".##."));
         (SceneSimulation simulation, SceneFixtures.Body body) = FloorBody(map, out List<ColliderContact2D> exits);
         using SceneSimulation run = simulation;
         Assert.Single(body.Collider.Touching.ToArray());
 
         map.RemoveTile(1, 2);
 
-        Assert.Equal(TileGrid.EmptyTileName, map.TileAt(1, 2).Name);
+        Assert.Null(map.TileAt(1, 2));
         simulation.Step(SceneFixtures.Step(1));
         Assert.Single(exits);
 
@@ -189,25 +182,24 @@ public sealed class TileMapTests
         Assert.False(body.Mover.IsOnFloor);
         AssertSweepStopsAtWall(simulation.Scene);
 
-        Assert.Equal("solid", new TileMap(grid).TileAt(1, 2).Name);
-
         ArgumentException unknown = Assert.Throws<ArgumentException>(() => map.SetTile(0, 0, "lava"));
         Assert.Contains("lava", unknown.Message, StringComparison.Ordinal);
-        Assert.Contains("empty, solid", unknown.Message, StringComparison.Ordinal);
+        Assert.Contains("solid, ledge", unknown.Message, StringComparison.Ordinal);
     }
 
-    // A map without a collider is decoration, whatever its palette's layers. A collider answers at the
+    // A map without a collider is decoration, whatever its set's layers. A collider answers at the
     // authored cells, and it and a scroll factor refuse each other in either order.
     [Fact]
     public void ADecorativeMapScrolls_AndAColliderThenRefusesIt()
     {
-        TileMap map = new(SceneFixtures.TerrainGrid("#")) { ScrollFactor = new Vector2(0.5f, 1f) };
+        TileMap map = SceneFixtures.TerrainMap("#");
+        map.ScrollFactor = new Vector2(0.5f, 1f);
         Scene scene = new Scene().Started();
         scene.Add(map);
         TileMapCollider2D collider = new();
 
         Assert.Empty(scene.Collision.Grids.ToArray());
-        Assert.Equal("solid", map.TileAt(0, 0).Layer);
+        Assert.Equal("solid", map.TileAt(0, 0)?.Layer);
         InvalidOperationException added = Assert.Throws<InvalidOperationException>(() => map.Add(collider));
         Assert.Contains("Remove the TileMapCollider2D, or set the scroll factor to one", added.Message, StringComparison.Ordinal);
         Assert.Null(collider.Entity);
@@ -225,7 +217,7 @@ public sealed class TileMapTests
     [Fact]
     public void ADisabledCollider_GetsItsEditsWhenItIsEnabledAgain()
     {
-        TileMap map = SceneFixtures.Colliding(SceneFixtures.TerrainGrid("....", "....", ".##."));
+        TileMap map = SceneFixtures.Colliding(SceneFixtures.TerrainMap("....", "....", ".##."));
         TileMapCollider2D collider = map.Get<TileMapCollider2D>();
         (SceneSimulation simulation, SceneFixtures.Body body) = FloorBody(map, out List<ColliderContact2D> exits);
         using SceneSimulation run = simulation;
@@ -255,8 +247,8 @@ public sealed class TileMapTests
         Entity entity = target switch
         {
             "entity" => new SceneFixtures.Drifter(Vector2.Zero),
-            "second" => SceneFixtures.Colliding(SceneFixtures.TerrainGrid("#")),
-            _ => new TileMap(SceneFixtures.RoomGrid()),
+            "second" => SceneFixtures.Colliding(SceneFixtures.TerrainMap("#")),
+            _ => SceneFixtures.RoomMap(),
         };
         TileMapCollider2D collider = new();
 
@@ -276,7 +268,7 @@ public sealed class TileMapTests
     [InlineData(1, 2147483648f, 0f, int.MaxValue, 0)]
     public void CellAt_FloorsAWorldPositionToTheCellItFallsIn(int tileSize, float x, float y, int cellX, int cellY)
     {
-        TileMap map = new(new TileGrid(tileSize, 1, 1, [TileGrid.EmptyTile], [0]));
+        TileMap map = SceneFixtures.Painted(tileSize, 1, 1, [], [0]);
 
         Assert.Equal((cellX, cellY), map.CellAt(new Vector2(x, y)));
     }
@@ -290,7 +282,7 @@ public sealed class TileMapTests
     [InlineData(4f, 8f, null)]
     public void TileAtAWorldPosition_ReadsTheCellItFallsIn_AndNullOutsideTheMap(float x, float y, string? name)
     {
-        TileMap map = new(Strip());
+        TileMap map = Strip();
 
         Assert.Equal(name, map.TileAt(new Vector2(x, y))?.Name);
     }
@@ -301,14 +293,14 @@ public sealed class TileMapTests
     [InlineData(-1, 2, -4f, 20f)]
     public void CellCenter_IsTheMiddleOfTheCell_InsideTheMapOrNot(int x, int y, float centreX, float centreY)
     {
-        TileMap map = new(Strip());
+        TileMap map = Strip();
 
         Assert.Equal(new Vector2(centreX, centreY), map.CellCenter(x, y));
         Assert.Equal((x, y), map.CellAt(map.CellCenter(x, y)));
     }
 
     // A row of four solid 8-pixel tiles.
-    private static TileGrid Strip() => SceneFixtures.EightPixelRow(1, 1, 1, 1);
+    private static TileMap Strip() => SceneFixtures.EightPixelRow(1, 1, 1, 1);
 
     // A simulation of map and then others, under a camera framing the map whole.
     private static SceneSimulation Framed(TileMap map, params Entity[] others)

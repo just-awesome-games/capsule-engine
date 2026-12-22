@@ -74,8 +74,8 @@ internal static class Keys
 
     /// <summary>The key of <paramref name="path"/>, a key or an authored path with no extension.</summary>
     /// <remarks>
-    /// A key names no file. <c>SheetStep</c> checks a sheet's texture, a scene checks its entities' assets
-    /// as it loads, and a tile map's texture is only keyed.
+    /// A key names no file. <c>SheetStep</c> checks a sheet's texture and <c>TileStep</c> a tile set's, and a scene
+    /// checks its entities' assets as it loads.
     /// </remarks>
     /// <param name="subject">What a refusal says of the source, as <c>is authored at "x"</c>.</param>
     /// <exception cref="FormatException">A segment is no C# name, or names a reserved device.</exception>

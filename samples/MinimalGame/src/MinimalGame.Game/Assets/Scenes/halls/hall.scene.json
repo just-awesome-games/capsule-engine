@@ -7,25 +7,7 @@
   "entities": [
     {
       "type": "tile-map",
-      "tileSize": 16,
-      "width": 10,
-      "height": 2,
-      "texture": "textures/tiles.png",
-      "columns": 2,
-      "tileTypes": [
-        {
-          "name": "empty"
-        },
-        {
-          "name": "ground",
-          "cell": 0,
-          "layer": "solid"
-        }
-      ],
-      "tiles": [
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1
-      ],
+      "tiles": "scenes/halls/hall/terrain.tilemap.json",
       "collider": true
     },
     {

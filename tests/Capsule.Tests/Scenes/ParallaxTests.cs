@@ -91,17 +91,15 @@ public sealed class ParallaxTests
     [Fact]
     public void ATileMap_SubmitsTheTilesItsVirtualCameraCovers()
     {
-        TileMap backdrop = new(new TileGrid(
+        TileMap backdrop = SceneFixtures.Painted(
             SceneFixtures.TileSize,
             40,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "back", Cell = 0 }],
+            [new TileType { Name = "back", Cell = 0 }],
             Enumerable.Repeat(1, 40).ToArray(),
             SceneFixtures.Atlas,
-            1))
-        {
-            ScrollFactor = new Vector2(0.5f, 1f),
-        };
+            1);
+        backdrop.ScrollFactor = new Vector2(0.5f, 1f);
         SceneFixtures.HookScene scene = new(SceneFixtures.Opens(new Vector2(400, 8), new Vector2(64, 16)));
         scene.Add(backdrop);
         SceneSimulation simulation = new(scene);

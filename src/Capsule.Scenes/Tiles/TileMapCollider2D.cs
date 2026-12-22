@@ -6,14 +6,14 @@ using Capsule.Scenes;
 
 namespace Capsule.Tiles;
 
-/// <summary>Makes the <see cref="TileMap"/> it is added to collide as its palette says.</summary>
+/// <summary>Makes the <see cref="TileMap"/> it is added to collide as its tile set says.</summary>
 /// <remarks>
 /// It registers one grid of the map's cells with the scene's world while it is enabled and its map
 /// is in a scene. Each cell collides on its tile type's layer, as its shape, one-way or solid-sided as
-/// the palette entry says. Bodies
+/// the tile type says. Bodies
 /// report the tiles they touch, and the grid raises no contacts of its own. The map keeps a
 /// <see cref="Entity.ScrollFactor"/> of one and an <see cref="Entity.ScrollOffset"/> of zero while the component is attached. A map holds at most
-/// one, and a map whose palette names no layer refuses it.
+/// one, and a map whose tile set names no layer refuses it.
 /// <para>
 /// An edge a solid neighbour lies flush against is no surface. A run of tiles reads as one floor, and a
 /// slope joins the ground beside it without a bump. A one-way tile keeps only the edges that face up, and a
@@ -27,7 +27,7 @@ namespace Capsule.Tiles;
 /// </remarks>
 /// <example>
 /// <code>
-/// TileMap terrain = new(grid);
+/// TileMap terrain = new(ground, 20, 12);
 /// terrain.Add(new TileMapCollider2D());
 /// </code>
 /// </example>
@@ -74,7 +74,7 @@ public sealed class TileMapCollider2D : Component
 
     internal override TransformSupport Supports => TransformSupport.Position;
 
-    // Only a map whose palette names a layer can collide, and one grid covers the whole map.
+    // Only a map whose set names a layer can collide, and one grid covers the whole map.
     internal override void OnAttachedTo(Entity entity)
     {
         if (entity is not TileMap map)
@@ -89,10 +89,10 @@ public sealed class TileMapCollider2D : Component
                 $"This {nameof(TileMap)} already holds a {nameof(TileMapCollider2D)}. Keep one per map, since each registers the whole grid.");
         }
 
-        if (!map.Grid.Collides)
+        if (map.TileSet.Collision is null)
         {
             throw new InvalidOperationException(
-                $"This {nameof(TileMap)}'s palette names no collision layer, and a {nameof(TileMapCollider2D)} on it could never collide. Give a tile type a layer, or remove the collider.");
+                $"This {nameof(TileMap)}'s tile set names no collision layer, and a {nameof(TileMapCollider2D)} on it could never collide. Give a tile type a layer, or remove the collider.");
         }
 
         map.AttachedCollider = this;
@@ -210,61 +210,12 @@ public sealed class TileMapCollider2D : Component
         }
     }
 
-    // Builds the grid over the map's current cells, which it reads in place. A cell's profile is the lookup
-    // entry its slot and facing name.
+    // Builds the grid over the map's current cells, which it reads in place.
     private void Register()
     {
-        TileMap map = _map!;
-        CollisionWorld2D world = _world!;
-        TileGrid tiles = map.Grid;
-        ReadOnlySpan<TileType> palette = tiles.TileTypes;
-        ReadOnlySpan<Shape2D?> shapes = tiles.Shapes;
-        int shaped = 0;
-        foreach (Shape2D? shape in shapes)
-        {
-            shaped += shape is null ? 0 : 1;
-        }
-
-        // The palette's own profiles come first. An untransformed cell's profile index is its palette
-        // index. Each shaped entry then appends one profile per other transform. Only the shape turns,
-        // and a one-way tile still passes bodies from below.
-        CellProfile2D[] profiles = new CellProfile2D[palette.Length + (shaped * (TileTransforms.Count - 1))];
-        int[] lookup = new int[tiles.Slots.Length * TileTransforms.Count];
-        int next = palette.Length;
-        for (int index = 0; index < palette.Length; index++)
-        {
-            TileType tileType = palette[index];
-            CellProfile2D profile = new(
-                tileType.Layer is { } layer ? world.Layer(layer) : null,
-                shapes[index],
-                tileType.OneWay,
-                tileType.SolidSides);
-            profiles[index] = profile;
-
-            for (int transform = 0; transform < TileTransforms.Count; transform++)
-            {
-                int slot = (index * TileTransforms.Count) + transform;
-                if (transform == 0 || shapes[index] is not { } shape)
-                {
-                    lookup[slot] = index;
-                    continue;
-                }
-
-                profiles[next] = profile with { Shape = TileTransforms.Apply(shape, tiles.TileSize, (TileTransform)transform) };
-                lookup[slot] = next++;
-            }
-        }
-
-        // A rule entry's looks share its profiles. Repicking a look never changes how a cell collides.
-        if (tiles.Rules is { } rules)
-        {
-            for (int slot = palette.Length; slot < tiles.Slots.Length; slot++)
-            {
-                lookup.AsSpan(rules.EntryOf(slot) * TileTransforms.Count, TileTransforms.Count).CopyTo(lookup.AsSpan(slot * TileTransforms.Count));
-            }
-        }
-
-        Grid = world.AddGrid(tiles.TileSize, map.Cells, lookup, TileTransforms.Count, profiles, this);
+        TileSet tiles = _map!.TileSet;
+        TileCollision collision = tiles.Collision!;
+        Grid = _world!.AddGrid(tiles.TileSize, _map.Cells, collision.Lookup, TileTransforms.Count, collision.In(_world), this);
     }
 
     private void Unregister()

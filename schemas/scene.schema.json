@@ -21,9 +21,9 @@
         "type": "object",
         "properties": {
           "id": {
-            "description": "The entry's id, which an entity reference names: positive and unique in the document. Absent on an entry nothing references.",
-            "type": "integer",
-            "minimum": 1
+            "description": "The entry's id, which an entity reference names, unique in the document: lower-case letters and digits, starting with a letter, in words joined by single hyphens. Absent on an entry nothing references.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
           },
           "name": {
             "description": "The entity's name, which a scene finds it by. It is not blank and does not end in a number in parentheses, which the scene gives. Absent keeps the name the entity's class sets, or its type name.",
@@ -81,6 +81,10 @@
             },
             "minItems": 2,
             "maxItems": 2
+          },
+          "visible": {
+            "description": "Whether the entry and its children draw. A hidden entry still steps, collides and plays sound. Absent keeps the setting the entity's class makes.",
+            "type": "boolean"
           },
           "tint": {
             "description": "The colour multiplied into everything the entry draws, alpha included, as \"#rrggbb\" or \"#rrggbbaa\" with the alpha last. Absent keeps the tint the entity's class sets.",

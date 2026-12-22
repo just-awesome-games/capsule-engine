@@ -4,37 +4,50 @@ using Capsule.Scenes;
 namespace Capsule.Tiles;
 
 /// <summary>
-/// One entry of a grid's tile palette: its name, which cell of the grid's texture it draws, and how it
+/// One tile of a <see cref="TileSet"/>: its name, which cell of the set's texture it draws, and how it
 /// collides. A game subclasses it to give a tile type data of its own.
 /// </summary>
 /// <remarks>
-/// One instance is shared by every cell painted with it, and every map built from the same grid shares it
-/// too. A scene document's palette is read once, and every scene composed from that document holds the same
-/// instances. A tile type therefore keeps no state that changes while a scene runs: a subclass declares each
+/// One instance is shared by every cell painted with it, and by every map painted with the same set. A scene
+/// document's tile sets are read once, and every scene composed from that document holds the same instances. A tile type therefore keeps no state that changes while a scene runs: a subclass declares each
 /// authorable member with an <c>init</c> accessor, which the build checks, and state that belongs to one cell
 /// lives on an entity. A tile type with no cell, frames or rules draws nothing, and one does not collide until it
 /// names a layer.
 /// </remarks>
 public class TileType
 {
-    /// <summary>The tile type's name, unique within the palette. It identifies the tile and is not a layer name.</summary>
-    [Authorable(Required = true)]
-    public string Name { get; init; } = string.Empty;
+    private string _name = string.Empty;
+    private int? _cell;
 
     /// <summary>
-    /// The cell of the grid's texture this tile type draws, counted from cell 0 left to right then top to
+    /// The tile's name, unique within its set, or its number for a cell of the sheet. It identifies the tile and is
+    /// not a layer name.
+    /// </summary>
+    /// <remarks>A tile set file names a tile by its key.</remarks>
+    public string Name
+    {
+        get => _name;
+        init => _name = value;
+    }
+
+    /// <summary>
+    /// The cell of the set's texture this tile type draws, counted from cell 0 left to right then top to
     /// bottom, or null for a tile type that animates through <see cref="Frames"/>, picks a look by
-    /// <see cref="Rules"/> or draws nothing. The grid's <c>Columns</c> and tile size turn it into a source region.
+    /// <see cref="Rules"/> or draws nothing. A tile named for a cell draws that one.
     /// </summary>
     [Authorable]
-    public int? Cell { get; init; }
+    public int? Cell
+    {
+        get => _cell;
+        init => _cell = value;
+    }
 
     /// <summary>
     /// The cells this tile type draws in turn, looping, in place of <see cref="Cell"/>, or null for a tile type
     /// that does not animate.
     /// </summary>
     /// <remarks>
-    /// A grid rejects a tile type that sets both <see cref="Cell"/> and frames. Frames play from the map's
+    /// A set rejects a tile type that sets both <see cref="Cell"/> and frames. Frames play from the map's
     /// own steps. A pause, a freeze or the map's <c>StepMode</c> holds them. A map starts at the first frame,
     /// and every cell of this tile type on one map shows the same frame, including a cell painted with it
     /// later. Collision and <c>TileAt</c> follow the tile type and never the frame.
@@ -54,7 +67,7 @@ public class TileType
     /// <remarks>
     /// Each cell draws the rule whose <see cref="TileRule.Joined"/> names exactly the sides whose neighbour's
     /// <see cref="Terrain"/> is <see cref="Joins"/>. Only the sides some rule names are read, a corner joins only
-    /// where both its sides do, and a neighbour past the map's edge joins. A grid rejects rules that leave a
+    /// where both its sides do, and a neighbour past the map's edge joins. A set rejects rules that leave a
     /// combination of those sides without a look. Several rules for one combination are picked between by the
     /// cell's position, the same way every run. The map picks a cell's look when it is painted and again whenever
     /// a neighbour's terrain changes, and collision and <c>TileAt</c> follow the tile type and never the look.
@@ -88,7 +101,7 @@ public class TileType
 
     /// <summary>
     /// The convex polygon this tile type collides as, three to <see cref="Physics.Shape2D.MaxPoints"/> points in
-    /// world units from the tile's top-left corner with Y down, or null for the whole tile. A grid rejects a shape on a tile with no
+    /// world units from the tile's top-left corner with Y down, or null for the whole tile. A set rejects a shape on a tile with no
     /// layer, and one reaching outside the tile.
     /// </summary>
     /// <example>
@@ -101,13 +114,13 @@ public class TileType
 
     /// <summary>
     /// Whether this tile type lets a mover pass from below and blocks it from above, and from the sides too
-    /// with <see cref="SolidSides"/>. A grid rejects it on a tile with no layer.
+    /// with <see cref="SolidSides"/>. A set rejects it on a tile with no layer.
     /// </summary>
     [Authorable]
     public bool OneWay { get; init; }
 
     /// <summary>
-    /// Whether a one-way tile type also blocks from the sides, passing a mover only from below. A grid
+    /// Whether a one-way tile type also blocks from the sides, passing a mover only from below. A set
     /// rejects it on a tile that is not one-way.
     /// </summary>
     [Authorable]
@@ -118,10 +131,16 @@ public class TileType
     /// riding it without moving, where zero, the default, carries nothing.
     /// </summary>
     /// <remarks>
-    /// A grid rejects it on a tile with no layer. A cell's flip or quarter turn turns the velocity as it
+    /// A set rejects it on a tile with no layer. A cell's flip or quarter turn turns the velocity as it
     /// turns the cell's shape.
     /// <see cref="Physics.KinematicBody2D.MovedBy"/> says which bodies ride it and when they are carried.
     /// </remarks>
     [Authorable]
     public Vector2 SurfaceVelocity { get; init; }
+
+    // Gives a tile a set file lists the name its key does, before any set holds it.
+    internal void Named(string name) => _name = name;
+
+    // Gives a tile named for a cell that cell, as the set takes it.
+    internal void Draws(int cell) => _cell = cell;
 }

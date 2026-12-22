@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Capsule.Assets;
+using Capsule.Tiles;
 
 namespace Capsule.Scenes;
 
@@ -24,8 +25,8 @@ public sealed class SceneDocument
     // The document's members, or null when it authors none.
     internal AuthoredObject? Authored { get; }
 
-    // What each shared read made of an array the document authors.
-    internal SharedReads Shared { get; } = new();
+    // The tile maps its entries name and the sets those paint from.
+    internal TileFiles TileFiles { get; } = TileFiles.None;
 
     /// <summary>A validated document over <paramref name="entries"/>.</summary>
     /// <param name="entries">Every entry, in composition order.</param>
@@ -36,10 +37,10 @@ public sealed class SceneDocument
     /// <param name="baseScene">The key of the abstract <see cref="Scene"/> subclass the composed scene derives from, or null.</param>
     /// <exception cref="ArgumentException">The document is malformed. The message names the defect.</exception>
     /// <example>
-    /// An importer for another editor's format builds a document whose scene member names the entry with id 3:
+    /// A document whose scene member names one of its entries:
     /// <code>
-    /// JsonElement members = JsonSerializer.SerializeToElement(new { startBounds = 3 });
-    /// SceneDocument document = new([new SceneDocumentEntry("camera-bounds") { Id = 3 }], members);
+    /// JsonElement members = JsonSerializer.SerializeToElement(new { startBounds = "hall-bounds" });
+    /// SceneDocument document = new([new SceneDocumentEntry("camera-bounds") { Id = "hall-bounds" }], members);
     /// </code>
     /// </example>
     public SceneDocument(IReadOnlyList<SceneDocumentEntry> entries, JsonElement? members = null, string? baseScene = null)
@@ -47,8 +48,17 @@ public sealed class SceneDocument
     {
     }
 
+    // document with the tile files its entries name.
+    internal SceneDocument(SceneDocument document, TileFiles tileFiles)
+    {
+        _entries = document._entries;
+        Authored = document.Authored;
+        BaseScene = document.BaseScene;
+        TileFiles = tileFiles;
+    }
+
     // A document over entries, which it keeps. A parsed document refuses a defect as a malformed file, and
-    // one an importer builds refuses it as a bad argument.
+    // one built in code refuses it as a bad argument.
     internal SceneDocument(SceneDocumentEntry[] entries, AuthoredObject? members, string? baseScene, bool parsed)
     {
         _entries = entries;
@@ -67,21 +77,31 @@ public sealed class SceneDocument
     public JsonElement? Members => Authored?.ToElement();
 
     /// <summary>Reads a document from its JSON form.</summary>
-    /// <exception cref="SceneDocumentFormatException">The JSON is malformed or the document breaks the format.</exception>
+    /// <param name="json">The scene document's text.</param>
+    /// <param name="tileFiles">
+    /// The text of each tile map the document places and each tile set those name, by its path under <c>Assets/</c>, or
+    /// null for none.
+    /// </param>
+    /// <exception cref="SceneDocumentFormatException">The JSON is malformed, or the document or a tile file breaks its format.</exception>
     /// <example>
     /// <code>
-    /// SceneDocument document = SceneDocument.Parse(File.ReadAllText("room.scene.json"));
+    /// SceneDocument document = SceneDocument.Parse(room, new Dictionary&lt;string, string&gt;
+    /// {
+    ///     ["scenes/room/terrain.tilemap.json"] = terrain,
+    ///     ["tilesets/ground.tileset.json"] = ground,
+    /// });
     /// </code>
     /// </example>
-    public static SceneDocument Parse(string json)
+    public static SceneDocument Parse(string json, IReadOnlyDictionary<string, string>? tileFiles = null)
     {
         ArgumentNullException.ThrowIfNull(json);
+        SceneDocument document = SceneDocumentJson.Read(Encoding.UTF8.GetBytes(json));
 
-        return SceneDocumentJson.Read(Encoding.UTF8.GetBytes(json));
+        return tileFiles is null ? document : new SceneDocument(document, TileFiles.Parse(tileFiles));
     }
 
     /// <summary>Writes the document as compact JSON, which <see cref="Parse"/> reads back to the same entries and members.</summary>
-    /// <remarks>The same document always writes the same text.</remarks>
+    /// <remarks>The same document always writes the same text. Its tile files are not part of it.</remarks>
     public string ToJson() => Encoding.UTF8.GetString(SceneDocumentJson.Write(this));
 
     // How a message names the entry at index: its place in the list and what it places.
@@ -90,7 +110,7 @@ public sealed class SceneDocument
 
     private void ValidateEntries(bool parsed)
     {
-        HashSet<int> seen = [];
+        HashSet<string> seen = [];
         for (int i = 0; i < _entries.Length; i++)
         {
             SceneDocumentEntry entry = _entries[i];
@@ -99,14 +119,17 @@ public sealed class SceneDocument
                 throw Malformed(parsed, $"entities[{i}] has no type. Name the type key of the entity class it places.");
             }
 
-            if (entry.Id is < 1)
+            if (entry.Id is { } id)
             {
-                throw Malformed(parsed, string.Create(CultureInfo.InvariantCulture, $"{Describe(entry, i)} has id {entry.Id}. Make it positive, or omit it."));
-            }
+                if (!SceneDocumentEntry.IsId(id))
+                {
+                    throw Malformed(parsed, $"{Describe(entry, i)} has id \"{id}\", which is not an id. Write lower-case words joined by hyphens, as \"north-door\", or omit it.");
+                }
 
-            if (entry.Id is { } id && !seen.Add(id))
-            {
-                throw Malformed(parsed, string.Create(CultureInfo.InvariantCulture, $"{Describe(entry, i)} has id {id}, which an earlier entry has. Give every entry a unique id."));
+                if (!seen.Add(id))
+                {
+                    throw Malformed(parsed, $"{Describe(entry, i)} has id \"{id}\", which an earlier entry has. Give every entry a unique id.");
+                }
             }
 
             if (entry.Spawn.Name is { } name && string.IsNullOrWhiteSpace(name))
@@ -163,7 +186,7 @@ public sealed class SceneDocument
         }
     }
 
-    // The members an importer handed in.
+    // The members a caller handed in.
     private static AuthoredObject? ObjectOf(JsonElement? members)
     {
         if (members is not { } handed)

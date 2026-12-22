@@ -17,15 +17,14 @@ public sealed class TileAnimationTests
     [Fact]
     public void EveryCellOfAnEntryDrawsTheFrameTheMapsStepsSelect_AndAPauseHoldsIt()
     {
-        TileGrid grid = new(
+        TileMap map = SceneFixtures.Painted(
             8,
             3,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "falls", Frames = [new(1, 2), new(2, 3)] }, new TileType { Name = "rock", Cell = 0 }],
+            [new TileType { Name = "falls", Frames = [new(1, 2), new(2, 3)] }, new TileType { Name = "rock", Cell = 0 }],
             [1, 1, 2],
             SceneFixtures.Atlas,
             4);
-        TileMap map = new(grid);
         Scene scene = new();
         scene.Add(map);
         SceneFixtures.Open(scene, map.Size / 2f, map.Size);
@@ -65,15 +64,14 @@ public sealed class TileAnimationTests
     [Fact]
     public void ARectOfCells_IsWrittenAnimatedOnlyWhereADrawnCellAnimates()
     {
-        TileGrid grid = new(
+        TileMap map = SceneFixtures.Painted(
             8,
             4,
             1,
-            [TileGrid.EmptyTile, new TileType { Name = "falls", Frames = [new(1, 2), new(2, 3)] }, new TileType { Name = "rock", Cell = 0 }],
+            [new TileType { Name = "falls", Frames = [new(1, 2), new(2, 3)] }, new TileType { Name = "rock", Cell = 0 }],
             [1, 0, 2, 2],
             SceneFixtures.Atlas,
             4);
-        TileMap map = new(grid);
         Scene scene = new();
         scene.Add(map);
         SceneFixtures.Open(scene, map.Size / 2f, map.Size);

@@ -181,7 +181,7 @@ public sealed class SurfaceVelocityTests
     public void AWall_StopsTheCarry()
     {
         Rider walker = new(new Vector2(30f, 16f), Belt);
-        Run(SceneFixtures.Terrain(Grid("......", "...#..", ">>>>>>")), walker, 20);
+        Run(SceneFixtures.Terrain(Map("......", "...#..", ">>>>>>")), walker, 20);
 
         Assert.Equal(40f, walker.Position.X, CollisionFixtures.Tolerance);
     }
@@ -201,7 +201,7 @@ public sealed class SurfaceVelocityTests
     public void ABodyLeavingABelt_KeepsNoneOfItsVelocity()
     {
         Rider walker = new(new Vector2(36f, 16f), Belt);
-        SceneSimulation simulation = Start(SceneFixtures.Terrain(Grid("......", "......", ">>>###")), walker);
+        SceneSimulation simulation = Start(SceneFixtures.Terrain(Map("......", "......", ">>>###")), walker);
         CollisionFixtures.Advance(simulation, 0, 20);
         float left = walker.Position.X;
         Assert.InRange(left, 48f, 49f + CollisionFixtures.Tolerance);
@@ -217,7 +217,7 @@ public sealed class SurfaceVelocityTests
     public void ACarryAlongASlope_WalksTheBodyDownIt()
     {
         Rider walker = new(new Vector2(4f, 0f), Belt);
-        Run(SceneFixtures.Terrain(Grid("......", "\\.....", "#\\....", "##\\...", "###\\..", "######")), walker, 30);
+        Run(SceneFixtures.Terrain(Map("......", "\\.....", "#\\....", "##\\...", "###\\..", "######")), walker, 30);
 
         Assert.Equal(34f, walker.Position.X, CollisionFixtures.Tolerance);
         Assert.Equal(walker.Position.X + 16f - Rider.Edge, walker.Position.Y, CollisionFixtures.Tolerance);
@@ -229,7 +229,7 @@ public sealed class SurfaceVelocityTests
     public void ABodyRestingOnItsCenter_CarriedOffASlope_StandsOnTheFlatGround()
     {
         Rider walker = new(new Vector2(4f, 0f), Belt) { Mover = { RestsOnCenter = true } };
-        Run(SceneFixtures.Terrain(Grid("......", "\\.....", "#\\....", "##\\...", "###\\..", "######")), walker, 80);
+        Run(SceneFixtures.Terrain(Map("......", "\\.....", "#\\....", "##\\...", "###\\..", "######")), walker, 80);
 
         Assert.InRange(walker.Position.X, 64f, 65f + CollisionFixtures.Tolerance);
         Assert.Equal(80f - Rider.Edge, walker.Position.Y, 0.01f);
@@ -240,7 +240,7 @@ public sealed class SurfaceVelocityTests
     {
         if (!collider)
         {
-            return SceneFixtures.Terrain(Grid("......", "......", ">>>>>>"));
+            return SceneFixtures.Terrain(Map("......", "......", ">>>>>>"));
         }
 
         Scene scene = new();
@@ -268,7 +268,7 @@ public sealed class SurfaceVelocityTests
 
     // '#' is solid ground, '>' a belt running right and '\' a slide slope falling to the right that
     // carries the same way.
-    private static TileGrid Grid(params string[] rows)
+    private static TileMap Map(params string[] rows)
     {
         int width = rows[0].Length;
         int[] cells = new int[width * rows.Length];
@@ -286,12 +286,11 @@ public sealed class SurfaceVelocityTests
             }
         }
 
-        return new TileGrid(
+        return SceneFixtures.Painted(
             SceneFixtures.TileSize,
             width,
             rows.Length,
             [
-                TileGrid.EmptyTile,
                 new TileType { Name = "solid", Cell = 0, Layer = CollisionFixtures.Solid },
                 new TileType { Name = "belt", Cell = 0, Layer = Belt, SurfaceVelocity = Speed },
                 new TileType { Name = "slide", Cell = 0, Layer = Belt, Shape = CollisionFixtures.SlopeDownPoints, SurfaceVelocity = Speed },

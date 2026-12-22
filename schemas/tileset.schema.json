@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/tileset.schema.json",
+  "$comment": "Generated from Capsule.Tiles.TileSetJson.",
+  "title": "Capsule tile set",
+  "description": "A tile set: one sheet of tiles and the data they carry. Each cell of the sheet is a tile named by its number, counted from 0 left to right then top to bottom.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The URL of this file's JSON Schema, which gives an editor completion and hover. The build ignores its value.",
+      "type": "string"
+    },
+    "texture": {
+      "description": "The sheet's key and extension, as \"textures/ground.png\". Absent makes a set that draws nothing.",
+      "type": "string"
+    },
+    "tileSize": {
+      "description": "The edge length of one tile, in texels and world units.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "columns": {
+      "description": "How many cells wide the sheet is, which the build checks against the texture. Absent without a texture.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "tiles": {
+      "description": "The tiles that carry data, each an object of its tile type's [Authorable] members. A number or a list of ranges, as \"0-63, 96-127\", gives those cells the data. Any other key names a tile of its own, which draws its \"cell\", \"frames\" or \"rules\".",
+      "type": "object"
+    }
+  },
+  "required": [
+    "tileSize"
+  ],
+  "additionalProperties": false
+}

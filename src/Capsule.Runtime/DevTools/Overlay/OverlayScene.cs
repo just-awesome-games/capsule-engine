@@ -200,7 +200,7 @@ internal sealed class OverlayScene : Scene
             line.Add(", ");
             line.Add(cell.Y);
             line.Add(") ");
-            line.Add(map.TileAt(cell.X, cell.Y).Name);
+            line.Add(map.TileAt(cell.X, cell.Y)?.Name ?? "empty");
         }
 
         ReadOnlySpan<char> written = line.Written;

@@ -1,0 +1,61 @@
+{
+  "tileSet": "tilesets/terrain.tileset.json",
+  "width": 34,
+  "height": 14,
+  "blocks": {
+    "0,0": [
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . . . . . . . . . . . . .",
+      "wall . . . up-1-1 wall wall down-1-1 . . . up-1-2-low up-1-2-high wall wall down-1-2-high",
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ],
+    "16,0": [
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      "down-1-2-low . . . up-1-4-a up-1-4-b up-1-4-c up-1-4-d wall wall down-1-4-d down-1-4-c down-1-4-b down-1-4-a . .",
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ],
+    "32,0": [
+      "wall wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      ". wall . . . . . . . . . . . . . .",
+      "wall wall . . . . . . . . . . . . . .",
+      "wall wall . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . .",
+      ". . . . . . . . . . . . . . . ."
+    ]
+  }
+}
