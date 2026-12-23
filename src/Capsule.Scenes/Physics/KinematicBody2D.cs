@@ -424,7 +424,8 @@ public sealed partial class KinematicBody2D : Component
     /// A body standing on such a collider rides it, and one moving into the body shoves it. A layer
     /// that moves the body also blocks it. The body rides the first such floor its last
     /// <see cref="Move(Vector2)"/> stopped on, and is carried exactly whether that floor steps before
-    /// or after it. A wall or ceiling stops a carry or a shove. A collider moving into several bodies
+    /// or after it. An <see cref="Entity.Teleport"/> of the collider neither carries nor shoves, and ends the
+    /// ride. A wall or ceiling stops a carry or a shove. A collider moving into several bodies
     /// shoves them one at a time, in the slot order of their colliders. A body that a
     /// <see cref="Crushed"/> handler adds to the path during the move is not shoved by it.
     /// <para>

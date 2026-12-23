@@ -15,7 +15,7 @@ namespace Capsule.Navigation;
 /// makes none.
 /// <para>
 /// <see cref="LoopMode.Repeat"/> on a path that is not <see cref="Path2D.Closed"/> jumps from the last point to
-/// the first. The jump is drawn with no motion between.
+/// the first. The jump is an <see cref="Entity.Teleport"/>, drawn with no motion between.
 /// </para>
 /// </remarks>
 /// <example>

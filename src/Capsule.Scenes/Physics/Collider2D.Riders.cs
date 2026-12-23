@@ -9,7 +9,8 @@ namespace Capsule.Physics;
 public abstract partial class Collider2D
 {
     // A collider no body is moved by only follows its entity. One that is carries its riders by the
-    // same translation and then shoves the bodies it moved into.
+    // same translation and then shoves the bodies it moved into. A teleport is no motion. It lets the
+    // riders go and shoves nothing.
     internal override void OnEntityMoved(bool teleport)
     {
         FollowScale();
@@ -28,6 +29,18 @@ public abstract partial class Collider2D
             Log.Warning(
                 $"A {GetType().Name} on a {Entity.GetType().Name} moved during {phase}. Contacts see the move next step. "
                 + "Move in OnStep or use Teleport for an intentional jump");
+        }
+
+        if (teleport)
+        {
+            bool left = position != world.PositionOf(_handle);
+            world.SetPosition(_handle, position);
+            if (left)
+            {
+                ReleaseRiders();
+            }
+
+            return;
         }
 
         bool moves = _riders.Count > 0 || _scene!.Physics.LayersMovedBy(_layerIndex) != 0;
@@ -181,7 +194,7 @@ public abstract partial class Collider2D
         return false;
     }
 
-    // Lets go of every rider as this collider leaves the world.
+    // Lets go of every rider as this collider teleports or leaves the world.
     private void ReleaseRiders()
     {
         for (int index = 0; index < _riders.Count; index++)

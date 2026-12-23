@@ -319,6 +319,48 @@ public sealed class RidingTests
         Assert.Equal(handler == "test" ? landed + 2f : landed, press.Position.X, CollisionFixtures.Tolerance);
     }
 
+    [Fact]
+    public void ATeleportingPlatform_LeavesItsRiderBehind_AndShovesNothingOnTheWay()
+    {
+        Scene scene = new Scene().Started();
+        Slab platform = new(new Vector2(0f, 40f), Platform);
+        Rider rider = new(new Vector2(12f, 20f), Platform);
+        Rider between = new(new Vector2(12f, 100f), Platform);
+        scene.Add(platform);
+        scene.Add(rider);
+        scene.Add(between);
+        CollisionFixtures.Land(rider.Mover);
+        Vector2 stood = rider.Position;
+
+        platform.Teleport(new Vector2(0f, 200f));
+        platform.Position += new Vector2(5f, 0f);
+
+        Assert.Equal(stood, rider.Position);
+        Assert.Equal(new Vector2(12f, 100f), between.Position);
+    }
+
+    // The press carries its rider down and crushes a body, whose handler teleports the press mid-move.
+    [Fact]
+    public void ACrushHandler_ThatTeleportsThePusher_EndsItsRiders()
+    {
+        Scene scene = SceneFixtures.Terrain("........", "........", "########").Started();
+        Slab press = new(new Vector2(16f, 4f), Platform);
+        Rider rider = new(new Vector2(36f, -10f), Platform);
+        Rider pinned = new(new Vector2(20f, 24f), Platform);
+        pinned.Mover.Crushed += _ => press.Teleport(new Vector2(200f, 0f));
+        scene.Add(press);
+        scene.Add(rider);
+        scene.Add(pinned);
+        CollisionFixtures.Land(rider.Mover);
+
+        press.Position += new Vector2(0f, 16f);
+        Vector2 left = rider.Position;
+        press.Position += new Vector2(0f, -4f);
+
+        Assert.Equal(200f, press.Position.X);
+        Assert.Equal(left, rider.Position);
+    }
+
     private static readonly Vector2 Gravity = new(0f, 1f);
 
     private static void AssertOnTop(Entity upper, Entity lower)

@@ -196,7 +196,7 @@ public sealed partial class KinematicBody2D
     internal Vector2 SweptOffset() =>
         _sink != 0f && Entity is { } entity ? Swept(entity) - entity.WorldPosition : Vector2.Zero;
 
-    // Called by a collider this body rides as it leaves the world. The collider has already let go.
+    // Called by a collider this body rides as it teleports or leaves the world. The collider has already let go.
     internal void ForgetFloor(Collider2D floor)
     {
         if (ReferenceEquals(_floor, floor))

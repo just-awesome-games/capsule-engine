@@ -117,7 +117,10 @@ public partial class Entity
     /// Moves the entity to <paramref name="position"/>, local to its <see cref="Parent"/>, with no
     /// interpolation from the old position.
     /// </summary>
-    /// <remarks>The write follows the rules <see cref="Transform"/> describes.</remarks>
+    /// <remarks>
+    /// The write follows the rules <see cref="Transform"/> describes. A collider beneath leaves the bodies riding it
+    /// behind and shoves none between the two places.
+    /// </remarks>
     public void Teleport(Vector2 position)
     {
         Store(position, _local.Rotation, _local.Scale, teleport: true);
