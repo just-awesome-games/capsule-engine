@@ -39,8 +39,8 @@
       },
       "JAG.Capsule.Native.SDL3": {
         "type": "Transitive",
-        "resolved": "3.4.18.8",
-        "contentHash": "p1NZ9On9YgNk5/9652NWz7SEOcZ4xRwYTX+hq1OK7zX1gcC5Dp2Y9M5rS4BvGCB/00wI34Xzm+jCT0B9amhzLA=="
+        "resolved": "3.4.18.9",
+        "contentHash": "CziLxcsRp/CO3p3klg5YrFuEKjHLMbZc/APqjOYQZo44de5ZnbDjnwnEFnqqgI694CmHi3YI1zqou3UttTQZmA=="
       },
       "JAG.Capsule.ShaderTools": {
         "type": "Transitive",
@@ -237,7 +237,7 @@
         "type": "Project",
         "dependencies": {
           "JAG.Capsule": "[0.0.0, )",
-          "JAG.Capsule.Native.SDL3": "[3.4.18.8, )"
+          "JAG.Capsule.Native.SDL3": "[3.4.18.9, )"
         }
       }
     }
