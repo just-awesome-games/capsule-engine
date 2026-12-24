@@ -37,7 +37,7 @@ public sealed class EntityRegistry
 
         _entities = new Dictionary<string, EntityRegistration>(StringComparer.Ordinal)
         {
-            [PlainKey] = new(PlainKey, static spawn => new Entity(spawn) { Scale = spawn.Scale }),
+            [PlainKey] = new(PlainKey, static spawn => new Entity(spawn)),
         };
         foreach (EntityRegistration entity in entities)
         {

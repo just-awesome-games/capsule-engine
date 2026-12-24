@@ -16,7 +16,7 @@ public sealed class FindAllAllocationTests
         Marked first = new();
         Marked second = new();
         scene.Add(first);
-        scene.Add(new Plain());
+        scene.Add(new Entity(Vector2.Zero));
         scene.Add(second);
         using SimulationHost run = new(scene);
 
@@ -46,6 +46,4 @@ public sealed class FindAllAllocationTests
     }
 
     private sealed class Marked() : Entity(Vector2.Zero), IMarked;
-
-    private sealed class Plain() : Entity(Vector2.Zero);
 }

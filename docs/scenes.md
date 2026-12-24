@@ -86,7 +86,7 @@ its class marks `[Authorable]`:
 | Object | Reserved keys | Every other key sets a member of |
 | --- | --- | --- |
 | The document | `$schema`, `baseScene`, `entities` | the composing scene: the class claiming the document, the `baseScene` it names, or `Scene`, whose own are `size`, `clearColor`, `ambient`, `unlit` and `camera` |
-| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `scrollFactor`, `scrollOffset`, `visible`, `tint`, `unlit`, `children` | the entity class its `type` names |
+| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `zIndexIsAbsolute`, `scrollFactor`, `scrollOffset`, `visible`, `tint`, `unlit`, `children` | the entity class its `type` names |
 | A member's object | `type` | the object the member holds, or else a new one of the member's class or of the subclass its `type` names |
 
 The order of the entries is part of the scene. They are built and stepped from the top of the file down, and the order
@@ -111,13 +111,14 @@ and rides it:
 ] }
 ```
 
-The platform is the lamp's `Entity.Parent`, and [parenting](entities.md#parenting) means what it does in code. The lamp's
-`x`, `y` and `rotation` are from the platform's own, its `zIndex` adds to the platform's, and it leaves the scene with the
-platform. `scrollFactor` and `scrollOffset` go on the outermost entry, which everything nested in it scrolls with. A tile
-map can hold children and cannot be one.
+The platform is the lamp's `Entity.Parent`, and [parenting](entities.md#parenting) means what it does in code. The
+lamp's `x`, `y` and `rotation` are from the platform's own, its `scale` multiplies the platform's, its `zIndex` adds to
+the platform's unless it sets `zIndexIsAbsolute`, and it leaves the scene with the platform. A negative factor in a
+`scale` mirrors the entity and everything nested in it. `scrollFactor` and `scrollOffset` go on the outermost entry,
+which everything nested in it scrolls with. A tile map can hold children and cannot be one.
 
 The type `entity` places an entity with no class, as a group or a pivot for the entries nested in it. Nest entries that
-move, draw or leave together. Nesting is no way to sort a long list, since each place in it is then a sum.
+move, draw or leave together. Nesting is no way to sort a long list, since each `x` and `y` in it is then from its parent.
 
 A child is linked to its parent once its own constructor returns. Both see each other from `OnStart` on, and a class that
 needs its place in the world reads `WorldPosition` there.

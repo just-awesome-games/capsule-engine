@@ -25,7 +25,7 @@ public sealed class SceneDocumentParseTests
     }
 
     // An untyped entry would reach the entity registry as "", failing at boot naming nothing an author could act on.
-    // A scale is two positive factors.
+    // A scale is two factors, neither zero.
     [Theory]
     [InlineData(", null", "entities[1] is null")]
     [InlineData(""",{"x": 8, "y": 0}""", "entities[1] has no type")]

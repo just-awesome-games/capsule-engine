@@ -179,12 +179,12 @@ public sealed class SceneDocument
                 throw Malformed(parsed, $"{Describe(i)} places with a number that is not finite. Make its position, rotation, scroll factor and scroll offset finite.");
             }
 
-            // A scale of zero or less has no size, and a non-finite one has no JSON number.
-            if (!IsScale(spawn.Scale.X) || !IsScale(spawn.Scale.Y))
+            // A scale of zero has no size, and a non-finite one has no JSON number.
+            if (spawn.Scale is { } scale && (!IsScale(scale.X) || !IsScale(scale.Y)))
             {
                 throw Malformed(parsed, string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{Describe(i)} is scaled ({spawn.Scale.X}, {spawn.Scale.Y}), which is not a scale. Make both factors finite and greater than zero."));
+                    $"{Describe(i)} is scaled ({scale.X}, {scale.Y}), which is not a scale. Make both factors finite and neither zero."));
             }
         }
     }
@@ -197,7 +197,7 @@ public sealed class SceneDocument
         }
     }
 
-    private static bool IsScale(float factor) => float.IsFinite(factor) && factor > 0f;
+    private static bool IsScale(float factor) => float.IsFinite(factor) && factor != 0f;
 
     private static Exception Malformed(bool parsed, string message, string parameterName = "entries") =>
         parsed ? new SceneDocumentFormatException(message) : new ArgumentException(message, parameterName);

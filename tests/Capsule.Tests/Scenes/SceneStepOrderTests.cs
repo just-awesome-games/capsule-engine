@@ -102,8 +102,8 @@ public sealed class SceneStepOrderTests
     public void AnEntityStartingToStepMidStep_StepsFromTheFirstWalkThatReachesItsTreePlace()
     {
         List<string> log = [];
-        Idle behind = new();
-        Idle ahead = new();
+        Entity behind = new(Vector2.Zero);
+        Entity ahead = new(Vector2.Zero);
         Adder adder = new(() =>
         {
             behind.Add(new SceneFixtures.RecordingComponent("behind", log));
@@ -127,7 +127,7 @@ public sealed class SceneStepOrderTests
         List<string> log = [];
         Holder early = new(Vector2.Zero, new StepOnly("early", log));
         Holder late = new(Vector2.Zero, new LateOnly("late", log));
-        Idle starter = new();
+        Entity starter = new(Vector2.Zero);
         Adder adder = new(() => starter.Add(new LateOnly("starter", log)));
         SceneSimulation simulation = Simulation(new HookScene(), starter, late, adder, early);
 
@@ -330,8 +330,6 @@ public sealed class SceneStepOrderTests
 
         Assert.Equal(1f / 30f, atStart);
     }
-
-    private sealed class Idle() : Entity(Vector2.Zero);
 
     private sealed class StepOnly(string name, List<string> log) : Component
     {

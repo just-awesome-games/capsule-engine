@@ -51,21 +51,21 @@ public sealed class SceneCompositionTests
 
     // The document writes degrees, and the entity reads radians before its own body runs.
     [Fact]
-    public void APlacementsRotation_LandsBeforeTheBody_AndABodyWriteWins()
+    public void APlacementsRotationAndScale_LandBeforeTheBody_AndABodyWriteWins()
     {
+        EntitySpawn placement = new(Vector2.Zero) { Rotation = float.DegreesToRadians(90f), Scale = new Vector2(-2f, 1f) };
         Scene scene = SceneFixtures.RoomScene(
-            SceneFixtures.Room(
-                new SceneDocumentEntry("turned", new EntitySpawn(Vector2.Zero) { Rotation = float.DegreesToRadians(90f) }),
-                new SceneDocumentEntry("upright", new EntitySpawn(Vector2.Zero) { Rotation = float.DegreesToRadians(90f) })),
+            SceneFixtures.Room(new SceneDocumentEntry("turned", placement), new SceneDocumentEntry("upright", placement)),
             SceneFixtures.Registry(
                 ("turned", static spawn => new Turned(spawn)),
                 ("upright", static spawn => new Upright(spawn))));
 
         Turned turned = Assert.IsType<Turned>(scene.Entities[0]);
 
-        Assert.Equal(float.DegreesToRadians(90f), turned.RotationInBody);
-        Assert.Equal(float.DegreesToRadians(90f), turned.Rotation);
-        Assert.Equal(0f, scene.Entities[1].Rotation);
+        Assert.Equal(float.DegreesToRadians(90f), turned.InBody.Rotation);
+        Assert.Equal(new Vector2(-2f, 1f), turned.InBody.Scale);
+        Assert.Equal(turned.InBody, turned.Transform);
+        Assert.Equal(Transform2D.Identity, scene.Entities[1].Transform);
     }
 
     // A collider cannot turn. The class that adds one to a turned spawn fails there, naming both
@@ -174,16 +174,20 @@ public sealed class SceneCompositionTests
 
     private sealed class Turned : Entity
     {
-        internal float RotationInBody { get; }
+        internal Transform2D InBody { get; }
 
         public Turned(EntitySpawn spawn)
-            : base(spawn) => RotationInBody = Rotation;
+            : base(spawn) => InBody = Transform;
     }
 
     private sealed class Upright : Entity
     {
         public Upright(EntitySpawn spawn)
-            : base(spawn) => Rotation = 0f;
+            : base(spawn)
+        {
+            Rotation = 0f;
+            Scale = Vector2.One;
+        }
     }
 
     private sealed class Renamed : Entity

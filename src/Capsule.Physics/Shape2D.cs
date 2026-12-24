@@ -77,11 +77,16 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         Guard.Finite(start, nameof(start));
         Guard.Finite(end, nameof(end));
 
+        if (Vector2.DistanceSquared(start, end) <= PointTolerance * PointTolerance)
+        {
+            throw new ArgumentException(
+                "Capsule endpoints are within the linear slop of each other. Use a circle instead.",
+                nameof(end));
+        }
+
         PointBuffer points = default;
         points[0] = start;
         points[1] = end;
-
-        RequireApart(points, nameof(end));
 
         return new Shape2D(ShapeKind2D.Capsule, points, 2, radius, Bounded(points[..2], radius, nameof(radius)));
     }
@@ -138,9 +143,9 @@ public readonly struct Shape2D : IEquatable<Shape2D>
             corners[index] = points[index];
         }
 
-        RequireDistinct(corners, nameof(points));
+        RequireDistinct(corners);
         NormaliseWinding(corners);
-        RequireConvex(corners, nameof(points));
+        RequireConvex(corners);
 
         Aabb2D bounds = Bounded(corners, radius, nameof(radius));
         ShapeKind2D kind = radius == 0f && points.Length == 4 && IsCornersOf(corners, bounds)
@@ -225,57 +230,6 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         return new Shape2D(Kind, moved, _count, Radius, Finite(Bounds.Translated(offset), nameof(offset)), _hull);
     }
 
-    /// <summary>
-    /// This shape with every point multiplied by <paramref name="scale"/> about the origin of its own
-    /// space. The radius scales too, and a rounded shape needs the same factor on both axes.
-    /// </summary>
-    /// <remarks>
-    /// The points of a polygon past four are kept once per distinct scaled polygon for the life of the
-    /// process. Scale a changing polygon once per scale it takes, not every step.
-    /// </remarks>
-    /// <exception cref="ArgumentException">The shape is the default value, the scale is non-uniform on a rounded shape, or the result is a shape construction would refuse.</exception>
-    public Shape2D Scaled(Vector2 scale)
-    {
-        RequireBuilt(this, null);
-        Guard.Positive(scale.X, nameof(scale));
-        Guard.Positive(scale.Y, nameof(scale));
-
-        if (Radius > 0f && scale.X != scale.Y)
-        {
-            throw new ArgumentException(
-                $"A {Kind} is rounded and needs the same scale factor on both axes. Pass a uniform scale.",
-                nameof(scale));
-        }
-
-        PointBuffer buffer = default;
-        Span<Vector2> scaled = _hull != 0 ? stackalloc Vector2[_count] : buffer[.._count];
-        for (int index = 0; index < _count; index++)
-        {
-            scaled[index] = PointAt(index) * scale;
-        }
-
-        // The scale is uniform whenever the radius is non-zero. Either component works.
-        float radius = Radius * scale.X;
-        if (Radius > 0f && !(float.IsFinite(radius) && radius > 0f))
-        {
-            throw new ArgumentException("Scaled radius is no longer a positive finite distance.", nameof(scale));
-        }
-
-        // A positive scale preserves winding and convexity in exact arithmetic. In floats it can
-        // still fold two corners together.
-        if (_count == 2)
-        {
-            RequireApart(scaled, nameof(scale));
-        }
-        else if (_count >= 3)
-        {
-            RequireDistinct(scaled, nameof(scale));
-            RequireConvex(scaled, nameof(scale));
-        }
-
-        return new Shape2D(Kind, buffer, _count, radius, Bounded(scaled, radius, nameof(scale)), _hull != 0 ? HullStore2D.Add(scaled) : 0);
-    }
-
     /// <inheritdoc/>
     public bool Equals(Shape2D other)
     {
@@ -319,7 +273,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
     public static bool operator !=(Shape2D left, Shape2D right) => !left.Equals(right);
 
     // Refuses the default value, which holds no points.
-    internal static void RequireBuilt(in Shape2D shape, string? parameterName)
+    internal static void RequireBuilt(in Shape2D shape, string parameterName)
     {
         if (shape._count == 0)
         {
@@ -411,17 +365,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         return new Shape2D(ShapeKind2D.Box, points, 4, 0f, box);
     }
 
-    private static void RequireApart(ReadOnlySpan<Vector2> points, string parameterName)
-    {
-        if (Vector2.DistanceSquared(points[0], points[1]) <= PointTolerance * PointTolerance)
-        {
-            throw new ArgumentException(
-                "Capsule endpoints are within the linear slop of each other. Use a circle instead.",
-                parameterName);
-        }
-    }
-
-    private static void RequireDistinct(ReadOnlySpan<Vector2> points, string parameterName)
+    private static void RequireDistinct(ReadOnlySpan<Vector2> points)
     {
         int count = points.Length;
         for (int i = 0; i < count; i++)
@@ -432,7 +376,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
                 {
                     throw new ArgumentException(
                         $"Polygon points {i} and {j} are closer together than the linear slop. Give each corner its own place.",
-                        parameterName);
+                        nameof(points));
                 }
             }
         }
@@ -460,7 +404,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
         }
     }
 
-    private static void RequireConvex(ReadOnlySpan<Vector2> points, string parameterName)
+    private static void RequireConvex(ReadOnlySpan<Vector2> points)
     {
         int count = points.Length;
         for (int index = 0; index < count; index++)
@@ -470,7 +414,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
             {
                 throw new ArgumentException(
                     $"Polygon corner {(index + 1) % count} is collinear or reflex. A shape must be strictly convex.",
-                    parameterName);
+                    nameof(points));
             }
         }
 
@@ -486,7 +430,7 @@ public readonly struct Shape2D : IEquatable<Shape2D>
                 {
                     throw new ArgumentException(
                         "Polygon points wind round the hull more than once. List the corners in order around it.",
-                        parameterName);
+                        nameof(points));
                 }
             }
         }

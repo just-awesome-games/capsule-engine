@@ -15,7 +15,7 @@ public sealed class EntityAttachmentTests
     [Fact]
     public void AnEntityHoldingTheMostComponents_RefusesAnother()
     {
-        Bare holder = new();
+        Entity holder = new(Vector2.Zero);
         for (int index = 0; index < Entity.MaxComponents; index++)
         {
             holder.Add(new Ticker());
@@ -200,8 +200,6 @@ public sealed class EntityAttachmentTests
 
         Assert.Equal(expected, log.Take(reattaches ? expected.Length : log.Count));
     }
-
-    private sealed class Bare() : Entity(Vector2.Zero);
 
     private sealed class Ticker : Component
     {

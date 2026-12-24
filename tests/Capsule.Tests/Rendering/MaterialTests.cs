@@ -136,7 +136,7 @@ public sealed class MaterialTests
         Material stone = new(Stone);
         Material moss = new(Stone);
         Sprite frame = SceneFixtures.Frame(1, 1);
-        Figure figure = new() { Material = stone };
+        Entity figure = new(Vector2.Zero) { Material = stone };
         figure.Add(new SpriteRenderer(frame));
         figure.Add(new SpriteRenderer(frame) { Material = moss });
         figure.Add(new SpriteRenderer(frame));
@@ -159,6 +159,4 @@ public sealed class MaterialTests
         view.Space = space;
         view.Add(SpriteFixtures.Drawn(SceneFixtures.Frame(1, 1), Vector2.Zero, Vector2.Zero));
     }
-
-    private sealed class Figure() : Entity(Vector2.Zero);
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Capsule.Physics;
 using Capsule.Scenes;
 using Capsule.Tests.Scenes;
 using Capsule.Tiles;
@@ -35,22 +36,40 @@ public sealed class SceneNestingTests
         Assert.Equal(new Vector2(114f, 0f), Named(scene, "Shifted").WorldPosition);
     }
 
-    [Fact]
-    public void APlainEntity_GivesItsChildrenItsPlaceScaleAndScroll()
+    // A negative factor mirrors the place of everything nested in the entry.
+    [Theory]
+    [InlineData("entity")]
+    [InlineData("placed")]
+    public void AnEntry_GivesItsChildrenItsPlaceScaleAndScroll(string type)
     {
-        Scene scene = Compose("""{ "type": "entity", "x": 100, "scale": [2, 2], "scrollFactor": [0.5, 1], "children": [{ "name": "east", "type": "placed", "x": 10 }] }""");
+        Scene scene = Compose($$"""{ "type": "{{type}}", "x": 100, "scale": [-2, 2], "scrollFactor": [0.5, 1], "children": [{ "name": "east", "type": "placed", "x": 10 }] }""");
         Entity east = Named(scene, "east");
 
-        Assert.Equal(new Vector2(120f, 0f), east.WorldPosition);
+        Assert.Equal(new Vector2(80f, 0f), east.WorldPosition);
+        Assert.Equal(new Vector2(-2f, 2f), east.WorldTransform.Scale);
         Assert.Equal(new Vector2(0.5f, 1f), east.ScrollFactor);
     }
 
-    // The parent is checked against the finished entity, whatever its constructor added or set.
+    // A band of the entry's own, or its class's where the entry gives none, stands alone.
     [Theory]
+    [InlineData("""{ "type": "placed", "zIndex": 7 }""", 27)]
+    [InlineData("""{ "type": "placed", "zIndex": 7, "zIndexIsAbsolute": true }""", 7)]
+    [InlineData("""{ "type": "banded", "zIndexIsAbsolute": true }""", 40)]
+    public void ANestedEntrysBand_AddsToItsParents_UnlessItIsAbsolute(string child, int band)
+    {
+        Scene scene = Compose($$"""{ "type": "entity", "zIndex": 20, "children": [{{child}}] }""");
+
+        Assert.Equal(band, scene.Entities[1].SumDrawBandFromAncestors());
+    }
+
+    // A class refuses what its own components cannot take, and the parent is checked against the finished entity,
+    // whatever its constructor added or set.
+    [Theory]
+    [InlineData("""{ "type": "placed" }, { "type": "round", "scale": [2, 2] }""", "entities[1]", "cannot be scaled")]
     [InlineData("""{ "type": "placed", "children": [{ "type": "placed" }, { "type": "anchored" }] }""", "entities[0].children[1]", "anchored at the world origin")]
     [InlineData("""{ "type": "entity", "rotation": 90, "children": [{ "type": "solid" }] }""", "entities[0].children[0]", "cannot be turned")]
     [InlineData("""{ "type": "placed" }, { "type": "placed", "children": [{ "type": "placed", "scrollFactor": [0.5, 1] }] }""", "entities[1].children[0]", "on the root instead")]
-    public void AChildItsParentCannotPlace_IsRefusedWhereTheFileNestsIt(string entities, string path, string defect)
+    public void AnEntryItsClassOrParentCannotPlace_IsRefusedWhereTheFileHoldsIt(string entities, string path, string defect)
     {
         SceneDocumentFormatException error = Assert.Throws<SceneDocumentFormatException>(() => Compose(entities));
 
@@ -85,9 +104,11 @@ public sealed class SceneNestingTests
         SceneDocument.Parse($$"""{ "entities": [{{entities}}] }"""),
         SceneFixtures.Registry(
             ("placed", static spawn => new SceneFixtures.Placed(spawn)),
+            ("banded", static spawn => new SceneFixtures.Placed(spawn) { ZIndex = 40 }),
             ("post", static spawn => new Post(spawn)),
             ("shifted", static spawn => new Shifted(spawn)),
             ("solid", static spawn => new SceneFixtures.Solid(spawn)),
+            ("round", static spawn => new SceneFixtures.Holder(spawn, new CircleCollider2D(4f))),
             ("anchored", static spawn => new TileMap(new TileSet(16, []), 1, 1))));
 
     private sealed class Post : Entity

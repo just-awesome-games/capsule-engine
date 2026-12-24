@@ -25,8 +25,6 @@ public static class SceneDocumentKeys
 
         // Every key the document object reserves.
         internal static string[] Keys { get; } = [Schema, BaseScene, Entities];
-
-        internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
     }
 
     /// <summary>The keys of one entry, in the document's <c>entities</c> list or another entry's <c>children</c>.</summary>
@@ -50,11 +48,14 @@ public static class SceneDocumentKeys
         /// <summary>The turn in degrees, clockwise on screen.</summary>
         public const string Rotation = "rotation";
 
-        /// <summary>The scale factors, written <c>[x, y]</c>.</summary>
+        /// <summary>The scale factors, written <c>[x, y]</c>. A negative one mirrors its axis.</summary>
         public const string Scale = "scale";
 
         /// <summary>The draw band.</summary>
         public const string ZIndex = "zIndex";
+
+        /// <summary>Whether the draw band is the entity's whole band, with no ancestor's added, written <c>true</c> or <c>false</c>.</summary>
+        public const string ZIndexIsAbsolute = "zIndexIsAbsolute";
 
         /// <summary>How far the entity moves with the camera, written <c>[x, y]</c>.</summary>
         public const string ScrollFactor = "scrollFactor";
@@ -75,9 +76,7 @@ public static class SceneDocumentKeys
         public const string Children = "children";
 
         // Every key an entry reserves.
-        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Visible, Tint, Unlit, Children];
-
-        internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
+        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ZIndexIsAbsolute, ScrollFactor, ScrollOffset, Visible, Tint, Unlit, Children];
     }
 
     /// <summary>The keys of an object a member holds, at any depth below the document or an entry.</summary>

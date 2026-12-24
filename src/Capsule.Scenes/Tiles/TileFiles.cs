@@ -101,10 +101,9 @@ internal sealed class TileFiles
     internal static T Deserialize<T>(string path, ReadOnlySpan<byte> json, JsonTypeInfo<T> type)
         where T : class
     {
-        ReadOnlySpan<byte> bom = [0xEF, 0xBB, 0xBF];
         try
         {
-            return JsonSerializer.Deserialize(json.StartsWith(bom) ? json[bom.Length..] : json, type)
+            return JsonSerializer.Deserialize(SceneDocumentJson.Unmarked(json), type)
                 ?? throw new SceneDocumentFormatException($"{path} is empty.");
         }
         catch (JsonException ex)

@@ -38,15 +38,10 @@ internal sealed class SceneDocumentJson
     [Required]
     public SceneEntryJson?[]? Entities { get; set; }
 
-    private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
-
     // Throws SceneDocumentFormatException when the JSON is malformed or empty, or breaks the format's shape.
     internal static SceneDocument Read(ReadOnlySpan<byte> utf8)
     {
-        if (utf8.StartsWith(Utf8Bom))
-        {
-            utf8 = utf8[Utf8Bom.Length..];
-        }
+        utf8 = Unmarked(utf8);
 
         // A member's text is read as its class asks for it, too late to blame the file.
         if (!Utf8.IsValid(utf8))
@@ -73,6 +68,10 @@ internal sealed class SceneDocumentJson
 
         return document.ToDocument(authored);
     }
+
+    // json past the byte order mark an editor may put ahead of it.
+    internal static ReadOnlySpan<byte> Unmarked(ReadOnlySpan<byte> json) =>
+        json[(json.StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0)..];
 
     // The members a caller hands in for owner, kept past the element's own document, or an undefined element for none.
     internal static JsonElement Taken(JsonElement? members, ReadOnlySpan<string> reserved, string owner)
@@ -189,7 +188,7 @@ internal sealed class SceneDocumentJson
         return next;
     }
 
-    // An absent position or rotation is 0 and an absent scale is identity. Each is left out at its default.
+    // An absent position or rotation is 0. Each is left out at its default.
     private static SceneEntryJson Entry(SceneDocumentEntry entry)
     {
         EntitySpawn spawn = entry.Spawn;
@@ -202,8 +201,9 @@ internal sealed class SceneDocumentJson
             X = spawn.Position.X == 0f ? null : spawn.Position.X,
             Y = spawn.Position.Y == 0f ? null : spawn.Position.Y,
             Rotation = spawn.Rotation == 0f ? null : Degrees(spawn.Rotation),
-            Scale = spawn.Scale == Vector2.One ? null : Pair(spawn.Scale),
+            Scale = Pair(spawn.Scale),
             ZIndex = spawn.ZIndex,
+            ZIndexIsAbsolute = spawn.ZIndexIsAbsolute,
             ScrollFactor = Pair(spawn.ScrollFactor),
             ScrollOffset = Pair(spawn.ScrollOffset),
             Visible = spawn.Visible,
@@ -255,8 +255,9 @@ internal sealed class SceneDocumentJson
             {
                 Name = entry.Name,
                 Rotation = float.DegreesToRadians(entry.Rotation ?? 0f),
-                Scale = Pair(entry.Scale, SceneDocumentKeys.Entry.Scale, earlier, depth) ?? Vector2.One,
+                Scale = Pair(entry.Scale, SceneDocumentKeys.Entry.Scale, earlier, depth),
                 ZIndex = entry.ZIndex,
+                ZIndexIsAbsolute = entry.ZIndexIsAbsolute,
                 ScrollFactor = Pair(entry.ScrollFactor, SceneDocumentKeys.Entry.ScrollFactor, earlier, depth),
                 ScrollOffset = Pair(entry.ScrollOffset, SceneDocumentKeys.Entry.ScrollOffset, earlier, depth),
                 Visible = entry.Visible,
@@ -384,15 +385,19 @@ internal sealed class SceneEntryJson
     public float? Rotation { get; set; }
 
     [JsonPropertyName(SceneDocumentKeys.Entry.Scale)]
-    [Description("The raw authored factor as [x, y], both finite and greater than zero. Absent is identity.")]
+    [Description("The scale as [x, y], both finite and neither zero. A negative factor mirrors its axis. Absent keeps the scale the entity's class sets.")]
     [SchemaLength(2, 2)]
-    [Range(0d, double.MaxValue, MinimumIsExclusive = true)]
+    [DeniedValues(0d)]
     public float[]? Scale { get; set; }
 
     // An authored 0 is an ordinary band and is written back. It stays distinct from an absent field.
     [JsonPropertyName(SceneDocumentKeys.Entry.ZIndex)]
-    [Description("The entry's draw band. Absent keeps the band the entity's class sets.")]
+    [Description("The entry's draw band, which a nested entry adds to its parent's unless zIndexIsAbsolute is true. Absent keeps the band the entity's class sets.")]
     public int? ZIndex { get; set; }
+
+    [JsonPropertyName(SceneDocumentKeys.Entry.ZIndexIsAbsolute)]
+    [Description("Whether the draw band is the entry's whole band, with no parent's added. Absent keeps the setting the entity's class makes.")]
+    public bool? ZIndexIsAbsolute { get; set; }
 
     [JsonPropertyName(SceneDocumentKeys.Entry.ScrollFactor)]
     [Description("How far the entry moves with the camera, as [x, y], both finite. Absent keeps the factor the entity's class sets.")]

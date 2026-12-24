@@ -23,17 +23,17 @@ public sealed class SceneDocumentRoundTripTests
     }
 
     // Rotation is degrees in the document and sits between the position and the scale. An absent position or
-    // rotation is 0 and an absent scale is identity, and the writer writes none of them at that value.
+    // rotation is 0, and the writer writes neither at that value. A scale is written whatever it is.
     // Several degrees can read as one float of radians. The writer may then write different degrees that read back
     // as the same radians.
     [Fact]
     public void ATurnedEntry_RoundTrips_AndAnEntryAtItsDefaultsWritesOnlyItsType()
     {
-        const string Json = """{"entities":[{"type":"spike","x":8,"rotation":-22.5,"scale":[2,1],"zIndex":3},{"type":"coin","y":16},{"type":"tile-map"}]}""";
+        const string Json = """{"entities":[{"type":"spike","x":8,"rotation":-22.5,"scale":[-2,1],"zIndex":3},{"type":"coin","y":16},{"type":"coin","scale":[1,1]},{"type":"tile-map"}]}""";
 
         SceneDocument document = SceneDocument.Parse(Json);
 
-        Assert.Equal(new SceneDocumentEntry("spike", new EntitySpawn(new Vector2(8f, 0f)) { Rotation = float.DegreesToRadians(-22.5f), Scale = new Vector2(2f, 1f), ZIndex = 3 }), document.Entries[0]);
+        Assert.Equal(new SceneDocumentEntry("spike", new EntitySpawn(new Vector2(8f, 0f)) { Rotation = float.DegreesToRadians(-22.5f), Scale = new Vector2(-2f, 1f), ZIndex = 3 }), document.Entries[0]);
         Assert.Equal(new SceneDocumentEntry("coin", new EntitySpawn(new Vector2(0f, 16f))), document.Entries[1]);
         Assert.Equal(Json, document.ToJson());
 
@@ -70,11 +70,11 @@ public sealed class SceneDocumentRoundTripTests
         Assert.Equal(Json, SceneDocument.Parse(Json.Replace("#484c68", "#484C68FF", StringComparison.Ordinal)).ToJson());
     }
 
-    // The band, the factor and the offset sit after the scale.
+    // The band, whether it is absolute, the factor and the offset sit after the scale.
     [Fact]
     public void BandScrollFactorAndOffset_RoundTrip()
     {
-        const string Json = """{"entities":[{"type":"sky","x":8,"scrollFactor":[0,0],"scrollOffset":[0,-64.5]},{"type":"coin","scale":[2,2],"zIndex":0,"scrollFactor":[1,1],"scrollOffset":[0,0]},{"type":"coin"}]}""";
+        const string Json = """{"entities":[{"type":"sky","x":8,"scrollFactor":[0,0],"scrollOffset":[0,-64.5]},{"type":"coin","scale":[2,2],"zIndex":0,"zIndexIsAbsolute":false,"scrollFactor":[1,1],"scrollOffset":[0,0]},{"type":"coin"}]}""";
 
         SceneDocument document = SceneDocument.Parse(Json);
 

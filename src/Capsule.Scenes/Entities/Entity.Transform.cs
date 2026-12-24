@@ -347,7 +347,7 @@ public partial class Entity
     }
 
     private static InvalidOperationException Scaled(Component component, Entity holder, Entity carrier, Vector2 scale) =>
-        new($"A {component.GetType().Name} on a {holder.GetType().Name} cannot be scaled, and {carrier.GetType().Name} carries a scale of {DebugPanel.Format(scale)} that every entity under it inherits. Reset that scale to one or move the component out of the subtree.");
+        new($"A {component.GetType().Name} on a {holder.GetType().Name} cannot be scaled, and {carrier.GetType().Name} carries a scale of {DebugPanel.Format(scale)} that every entity under it inherits. Reset that scale to one, whether placed or set in code, or move the component out of the subtree.");
 
     // Notifies every component on this entity, then recurses into each branch that holds a collider.
     // The last child is visited by the loop instead of a call. A deep chain then costs no stack.

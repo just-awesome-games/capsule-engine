@@ -24,7 +24,8 @@ namespace Capsule.Build.Schemas;
 /// <remarks>
 /// The files under <c>schemas/</c> are this output, committed. A test holds them equal to it. A member's
 /// <c>[Description]</c> is its text, and its <c>[Required]</c>, <c>[Range]</c>, <c>[SchemaLength]</c>,
-/// <c>[RegularExpression]</c>, <c>[AllowedValues]</c> and <c>[DefaultValue]</c> become the matching keywords.
+/// <c>[RegularExpression]</c>, <c>[AllowedValues]</c>, <c>[DeniedValues]</c> and <c>[DefaultValue]</c> become the
+/// matching keywords.
 /// The parsers do not read those attributes. Each reader enforces its own rules.
 /// </remarks>
 internal static class FormatSchemas
@@ -285,6 +286,11 @@ internal static class FormatSchemas
             {
                 values["enum"] = new JsonArray(spelled);
             }
+        }
+
+        if (member.GetCustomAttribute<DeniedValuesAttribute>() is { Values: var denied })
+        {
+            values["not"] = new JsonObject { ["enum"] = new JsonArray([.. denied.Select(static value => Literal(value!))]) };
         }
     }
 

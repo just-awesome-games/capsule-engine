@@ -270,7 +270,12 @@ internal static partial class SceneFixtures
     internal sealed class Holder : Entity
     {
         internal Holder(Vector2 position, Component held)
-            : base(position) =>
+            : this(new EntitySpawn(position), held)
+        {
+        }
+
+        internal Holder(EntitySpawn spawn, Component held)
+            : base(spawn) =>
             Add(held);
     }
 

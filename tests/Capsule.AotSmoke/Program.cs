@@ -20,7 +20,6 @@ internal static class Program
 
     private const long DrivenSteps = IdleSteps + 1;
 
-
     // The document's one entity and its one tile, plus a glyph per character of the label: a font
     // that generated nothing, or a page that did not ship, draws fewer than this.
     private const int DocumentSprites = 2;

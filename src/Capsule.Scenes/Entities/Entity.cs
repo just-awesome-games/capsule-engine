@@ -287,17 +287,27 @@ public partial class Entity
     }
 
     // A plain root at the origin, for an engine child that must hold its components before it is
-    // parented. Parenting then checks them against the ancestry before the child is linked.
+    // parented. Parenting then checks them against the ancestry before the child is linked. It stays
+    // internal because a subclass that forgot : base(position) would otherwise compile and stand at the origin.
     internal Entity()
         : this(Vector2.Zero)
     {
     }
 
     /// <summary>A root entity at <paramref name="position"/>, in world units.</summary>
+    /// <remarks>A plain one groups the entities parented to it, or is the pivot they turn about.</remarks>
     /// <param name="position">
     /// The starting position. A spawn does not interpolate from the origin.
     /// </param>
-    protected Entity(Vector2 position)
+    /// <example>
+    /// Two lanterns that move, fade and leave as one:
+    /// <code>
+    /// Entity pair = Scene.Add(new Entity(position));
+    /// new Lantern(new Vector2(-16f, 0f)).Parent = pair;
+    /// new Lantern(new Vector2(16f, 0f)).Parent = pair;
+    /// </code>
+    /// </example>
+    public Entity(Vector2 position)
     {
         _root = this;
         _stepMarks = (StepMarks)ClassTraits.Walks(GetType());
@@ -309,16 +319,16 @@ public partial class Entity
 
     /// <summary>
     /// Places the entity from a document placement or a spawn built in code. The position,
-    /// <see cref="Rotation"/>, <see cref="Name"/>, <see cref="ZIndex"/>, <see cref="ScrollFactor"/>, <see cref="ScrollOffset"/>,
-    /// <see cref="Visible"/>, <see cref="Tint"/>, <see cref="Unlit"/> and every <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass
-    /// constructor body runs, and writes in that body override them.
+    /// <see cref="Rotation"/>, <see cref="Scale"/>, <see cref="Name"/>, <see cref="ZIndex"/>, <see cref="ZIndexIsAbsolute"/>,
+    /// <see cref="ScrollFactor"/>, <see cref="ScrollOffset"/>, <see cref="Visible"/>, <see cref="Tint"/>, <see cref="Unlit"/> and every
+    /// <see cref="AuthorableAttribute"/> value except an entity reference land before the subclass constructor body
+    /// runs, and writes in that body override them.
     /// </summary>
     /// <remarks>
-    /// <see cref="EntitySpawn.Scale"/> is left to the subclass. An entity with a different anchor adjusts
-    /// the position: <c>spawn with { Position = spawn.Position + anchor }</c>.
-    /// A class holding a collider or body refuses a turned spawn when it adds that component. To turn
-    /// only what can turn, it sets <c>Rotation = 0</c> first and reads <see cref="EntitySpawn.Rotation"/>
-    /// itself.
+    /// An entity with a different anchor adjusts the position: <c>spawn with { Position = spawn.Position + anchor }</c>.
+    /// A class refuses a turned spawn when it adds a collider or body, and refuses a scaled one when it adds any but a
+    /// <see cref="Capsule.Physics.BoxCollider2D"/>. To turn or scale only what can, it sets <c>Rotation = 0</c> or
+    /// <c>Scale = Vector2.One</c> first and reads the value from the spawn.
     /// <para>
     /// An entry's parent and children in its document are linked after its constructor, and are there from
     /// <see cref="OnStart"/> on. The constructor of a nested entry reads its place as local.
@@ -330,6 +340,11 @@ public partial class Entity
     {
         Rotation = spawn.Rotation;
 
+        if (spawn.Scale is { } scale)
+        {
+            Scale = scale;
+        }
+
         if (spawn.Name is { } name)
         {
             Name = name;
@@ -338,6 +353,11 @@ public partial class Entity
         if (spawn.ZIndex is { } band)
         {
             ZIndex = band;
+        }
+
+        if (spawn.ZIndexIsAbsolute is { } absolute)
+        {
+            ZIndexIsAbsolute = absolute;
         }
 
         if (spawn.ScrollFactor is { } factor)

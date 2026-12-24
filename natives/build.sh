@@ -21,12 +21,13 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work=$root/artifacts/natives/obj/$rid
 out=$root/artifacts/natives/$package
 
-# The SDL libraries carry no C runtime on Windows. The tools link it statically, so a workstation
-# installs no redistributable.
+# Every Windows binary links its C runtime statically, so neither a player nor a workstation installs a
+# redistributable.
+static=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
 configure=()
 case $rid in
-    win-x64) configure+=(-A x64) ;;
-    win-arm64) configure+=(-A ARM64) ;;
+    win-x64) configure+=(-A x64 "${static[@]}") ;;
+    win-arm64) configure+=(-A ARM64 "${static[@]}") ;;
     linux-x64 | linux-arm64) ;;
     osx) configure+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64") ;;
     *)
@@ -56,6 +57,15 @@ build() {
 sign() {
     if [ "$rid" = osx ]; then
         codesign --force --sign - "$@"
+    fi
+}
+
+# Fails on, and lists, the Windows binaries that name a C runtime library. One a player's machine lacks
+# ends the game with no window and no message. An import's name is plain ASCII in the file.
+require_static_runtime() {
+    if LC_ALL=C grep -ailE 'vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt-' "$@" >&2; then
+        echo "The binaries above name a C runtime library. Link it statically." >&2
+        exit 1
     fi
 }
 
@@ -90,6 +100,7 @@ sdl3() {
     case $rid in
         win-*)
             cp "$stage/bin/SDL3.dll" "$native/"
+            require_static_runtime "$native"/*
             ;;
         linux-*)
             cp -L "$stage/lib/libSDL3.so.0" "$native/libSDL3.so.0"
@@ -108,19 +119,20 @@ shadertools() {
     fetch dxc "$DXC_REF" https://github.com/microsoft/DirectXShaderCompiler.git
     fetch SPIRV-Cross "$SPIRV_CROSS_REF" https://github.com/KhronosGroup/SPIRV-Cross.git
 
-    local config=Release static=() deployment=()
+    local config=Release runtime=() deployment=()
     case $rid in
-        win-*) static=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DLLVM_USE_CRT_RELEASE=MT) ;;
+        # DXC's LLVM picks its runtime by a setting of its own.
+        win-*) runtime=(-DLLVM_USE_CRT_RELEASE=MT) ;;
         # DXC's std::filesystem needs 10.15.
         osx) deployment=(-DCMAKE_OSX_DEPLOYMENT_TARGET=10.15) ;;
     esac
 
     cmake -S "$work/src/dxc" -B "$work/build/dxc" -C "$work/src/dxc/cmake/caches/PredefinedParams.cmake" \
-        "${configure[@]}" -DCMAKE_BUILD_TYPE=$config "${static[@]}" "${deployment[@]}" \
+        "${configure[@]}" -DCMAKE_BUILD_TYPE=$config "${runtime[@]}" "${deployment[@]}" \
         -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF
     build dxc --target dxc dxcompiler
 
-    cmake -S "$work/src/SPIRV-Cross" -B "$work/build/SPIRV-Cross" "${configure[@]}" -DCMAKE_BUILD_TYPE=$config "${static[@]}" "${deployment[@]}" \
+    cmake -S "$work/src/SPIRV-Cross" -B "$work/build/SPIRV-Cross" "${configure[@]}" -DCMAKE_BUILD_TYPE=$config "${deployment[@]}" \
         -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_ENABLE_TESTS=OFF
     build SPIRV-Cross --target spirv-cross spirv-cross-c-shared
 
@@ -133,6 +145,7 @@ shadertools() {
         win-*)
             cp "$work/build/dxc/Release/bin/dxc.exe" "$work/build/dxc/Release/bin/dxcompiler.dll" "$tools/bin/"
             cp "$work/build/SPIRV-Cross/Release/spirv-cross.exe" "$work/build/SPIRV-Cross/Release/spirv-cross-c-shared.dll" "$tools/bin/"
+            require_static_runtime "$tools/bin"/*
             ;;
         linux-*)
             mkdir -p "$tools/lib"

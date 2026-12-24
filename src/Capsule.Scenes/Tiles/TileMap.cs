@@ -78,7 +78,7 @@ public class TileMap : Entity
     public TileMap(EntitySpawn spawn)
         : base(spawn)
     {
-        if (spawn.Position != Vector2.Zero || spawn.Rotation != 0f || spawn.Scale != Vector2.One)
+        if (spawn.Position != Vector2.Zero || spawn.Rotation != 0f || Scale != Vector2.One)
         {
             throw new ArgumentException(
                 "A tile map is anchored at the world origin, unturned and unscaled. Drop its x, y, rotation and scale, and turn single tiles in the tile map file.",

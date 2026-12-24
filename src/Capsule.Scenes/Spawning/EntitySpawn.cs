@@ -7,10 +7,6 @@ namespace Capsule.Scenes;
 /// <remarks>
 /// A document placement arrives as a spawn, and code builds one to place the same entity through the
 /// same constructor. The <see cref="Entity(EntitySpawn)"/> constructor applies it.
-/// <para>
-/// Build one with <c>new EntitySpawn(position)</c>. <c>default(EntitySpawn)</c> skips the initializers
-/// and has a scale of zero.
-/// </para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -29,18 +25,17 @@ public readonly record struct EntitySpawn(Vector2 Position)
     /// </summary>
     public float Rotation { get; init; }
 
-    /// <summary>
-    /// The raw scale factors, defaulting to one. The entity's constructor decides what they mean: its own
-    /// <see cref="Entity.Scale"/>, a collider shape run through <see cref="Capsule.Physics.Shape2D.Scaled"/>,
-    /// or nothing.
-    /// </summary>
-    public Vector2 Scale { get; init; } = Vector2.One;
+    /// <summary>The <see cref="Entity.Scale"/>, or null to keep the entity's own. A negative factor mirrors its axis.</summary>
+    public Vector2? Scale { get; init; }
 
     /// <summary>The <see cref="Entity.Name"/>, or null to keep the entity's own.</summary>
     public string? Name { get; init; }
 
     /// <summary>The draw band, or null to keep the entity's own.</summary>
     public int? ZIndex { get; init; }
+
+    /// <summary>The <see cref="Entity.ZIndexIsAbsolute"/> setting, or null to keep the entity's own.</summary>
+    public bool? ZIndexIsAbsolute { get; init; }
 
     /// <summary>The scroll factor, or null to keep the entity's own.</summary>
     public Vector2? ScrollFactor { get; init; }

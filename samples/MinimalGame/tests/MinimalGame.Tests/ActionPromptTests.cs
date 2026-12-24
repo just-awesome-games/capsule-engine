@@ -93,7 +93,7 @@ public sealed class ActionPromptTests
 
     private static SimulationHost Host(Run run, out ActionPrompt prompt)
     {
-        Holder holder = new();
+        Entity holder = new(Vector2.Zero);
         prompt = new ActionPrompt(holder, Action);
         Scene scene = new();
         scene.Add(holder);
@@ -111,6 +111,4 @@ public sealed class ActionPromptTests
 
         return art;
     }
-
-    private sealed class Holder() : Entity(Vector2.Zero);
 }

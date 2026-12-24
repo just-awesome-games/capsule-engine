@@ -25,7 +25,7 @@ public sealed class BoundSequenceTests
     [Fact]
     public void AComponentsSequence_StopsAsItsEntityLeaves()
     {
-        Holder holder = new();
+        Entity holder = new(Vector2.Zero);
         Scripting scripting = holder.Add(new Scripting());
         SimulationHost run = SceneFixtures.Simulate(holder);
         scripting.Beats.Start(Scripted.Forever());
@@ -116,8 +116,6 @@ public sealed class BoundSequenceTests
             }
         }
     }
-
-    private sealed class Holder() : Entity(Vector2.Zero);
 
     private sealed class Scripting : Component
     {

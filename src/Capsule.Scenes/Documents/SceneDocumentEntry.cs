@@ -18,8 +18,7 @@ namespace Capsule.Scenes;
 /// </example>
 /// <param name="Type">The type key of the entity class the entry places, <c>tile-map</c> for the engine's map or <c>entity</c> for a plain entity.</param>
 /// <param name="Spawn">
-/// Where and how the entry places its entity, which reaches the entity's constructor as authored. A
-/// <c>default</c> spawn has a scale of zero, which the document refuses.
+/// Where and how the entry places its entity, which reaches the entity's constructor as authored.
 /// </param>
 /// <param name="Members">
 /// The entry's authorable member values as one JSON object, or null when it authors none. Each key sets the
@@ -51,7 +50,7 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     // entries carry a depth in place of children.
     internal int Depth { get; init; }
 
-    /// <summary>An entry placing its entity at the world origin, unturned and at scale one.</summary>
+    /// <summary>An entry placing its entity at the world origin, unturned.</summary>
     public SceneDocumentEntry(string type, JsonElement? members = null)
         : this(type, new EntitySpawn(Vector2.Zero), members)
     {

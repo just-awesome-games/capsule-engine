@@ -134,22 +134,20 @@ public sealed class Shape2DTests
         }
     }
 
-    // A polygon past four corners shares one stored outline between every copy. Moving or scaling a
-    // copy never reaches the outline the others read.
+    // A polygon past four corners shares one stored outline between every copy. Moving a copy never
+    // reaches the outline the others read.
     [Fact]
-    public void APolygonPastFourCorners_MovesAndScalesAsItsCorners_AndLeavesTheOriginalAsBuilt()
+    public void APolygonPastFourCorners_MovesAsItsCorners_AndLeavesTheOriginalAsBuilt()
     {
         Vector2[] corners = [new(0f, 0f), new(8f, -4f), new(16f, 0f), new(16f, 8f), new(8f, 12f), new(0f, 8f)];
         Shape2D hexagon = Shape2D.Polygon(corners);
 
         Shape2D moved = hexagon.Translated(new Vector2(4f, 2f)).Translated(new Vector2(1f, 1f));
-        Shape2D scaled = hexagon.Scaled(new Vector2(2f, 2f));
 
         Assert.Equal(corners.ToHashSet(), Enumerable.Range(0, 6).Select(hexagon.Point).ToHashSet());
         for (int index = 0; index < 6; index++)
         {
             Assert.Equal(hexagon.Point(index) + new Vector2(5f, 3f), moved.Point(index));
-            Assert.Equal(hexagon.Point(index) * 2f, scaled.Point(index));
         }
 
         Assert.Equal(hexagon.Bounds.Translated(new Vector2(5f, 3f)), moved.Bounds);
@@ -192,74 +190,5 @@ public sealed class Shape2DTests
     public void Contains_TakesTheInsideAndTheEdge(float x, float y, bool inside)
     {
         Assert.Equal(inside, Shape2D.Box(Vector2.Zero, Vector2.One).Contains(new Vector2(x, y)));
-    }
-
-    // About the shape's own origin. A box offset from it moves with its corners rather than
-    // growing in place.
-    [Fact]
-    public void Scaled_MultipliesEveryPointAboutTheShapesOwnOrigin()
-    {
-        Shape2D scaled = Shape2D.Box(new Vector2(2f, 4f), new Vector2(8f, 8f)).Scaled(new Vector2(2f, 0.5f));
-
-        Assert.Equal(new Vector2(4f, 2f), scaled.Bounds.Min);
-        Assert.Equal(new Vector2(20f, 6f), scaled.Bounds.Max);
-        Assert.Equal(ShapeKind2D.Box, scaled.Kind);
-    }
-
-    // A radius is one distance. A non-uniform scale would name a shape the narrowphase has no
-    // representation for.
-    [Fact]
-    public void Scaled_ScalesARoundedShapesRadiusWithItsPoints()
-    {
-        Shape2D circle = Shape2D.Circle(new Vector2(4f, 0f), 2f).Scaled(new Vector2(3f, 3f));
-        Shape2D capsule = Shape2D.Capsule(new Vector2(0f, -4f), new Vector2(0f, 4f), 1f).Scaled(new Vector2(2f, 2f));
-
-        Assert.Equal(6f, circle.Radius);
-        Assert.Equal(new Vector2(12f, 0f), circle.Point(0));
-        Assert.Equal(2f, capsule.Radius);
-        Assert.Equal(new Vector2(0f, -8f), capsule.Point(0));
-        Assert.Equal(new Vector2(0f, 8f), capsule.Point(1));
-    }
-
-    [Fact]
-    public void Scaled_RefusesANonUniformScaleOnARoundedShape()
-    {
-        ArgumentException circle = Assert.Throws<ArgumentException>(
-            () => Shape2D.Circle(Vector2.Zero, 2f).Scaled(new Vector2(2f, 1f)));
-        ArgumentException capsule = Assert.Throws<ArgumentException>(
-            () => Shape2D.Capsule(new Vector2(0f, -4f), new Vector2(0f, 4f), 1f).Scaled(new Vector2(1f, 2f)));
-        ArgumentException rounded = Assert.Throws<ArgumentException>(
-            () => Shape2D.Polygon([new Vector2(0f, -4f), new Vector2(8f, 0f), new Vector2(0f, 4f)], 1f)
-                .Scaled(new Vector2(2f, 1f)));
-
-        Assert.Contains("Circle", circle.Message, StringComparison.Ordinal);
-        Assert.Contains("Capsule", capsule.Message, StringComparison.Ordinal);
-        Assert.Contains("Polygon", rounded.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(0f, 1f)]
-    [InlineData(1f, -2f)]
-    [InlineData(float.NaN, 1f)]
-    [InlineData(1f, float.PositiveInfinity)]
-    public void Scaled_RefusesAFactorThatIsNotPositiveAndFinite(float x, float y)
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => Shape2D.Box(Vector2.Zero, new Vector2(8f, 8f)).Scaled(new Vector2(x, y)));
-    }
-
-    // Scaled far enough down, a box's corners land on each other and there is no region left.
-    [Fact]
-    public void Scaled_RefusesAShapeItWouldCollapse()
-    {
-        Assert.Throws<ArgumentException>(
-            () => Shape2D.Box(Vector2.Zero, new Vector2(8f, 8f)).Scaled(new Vector2(1e-6f, 1e-6f)));
-    }
-
-    [Fact]
-    public void Scaled_RefusesTheDefaultShape()
-    {
-        ArgumentException refused = Assert.Throws<ArgumentException>(() => default(Shape2D).Scaled(Vector2.One));
-        Assert.Contains("default Shape2D", refused.Message, StringComparison.Ordinal);
     }
 }

@@ -214,7 +214,8 @@ public sealed class CollisionGuardTests
         Shape2D none = default;
 
         Assert.Equal(0, none.PointCount);
-        Assert.Throws<ArgumentException>(() => world.Add(none, Vector2.Zero, item));
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => world.Add(none, Vector2.Zero, item));
+        Assert.Contains("default Shape2D", refused.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => world.SetShape(handle, none));
         Assert.Throws<ArgumentException>(
             () => world.ShapeCast(none, Vector2.Zero, new Vector2(10f, 0f), CollisionFilter.Everything, out _));

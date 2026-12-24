@@ -51,18 +51,26 @@
             "type": "number"
           },
           "scale": {
-            "description": "The raw authored factor as [x, y], both finite and greater than zero. Absent is identity.",
+            "description": "The scale as [x, y], both finite and neither zero. A negative factor mirrors its axis. Absent keeps the scale the entity's class sets.",
             "type": "array",
             "items": {
               "type": "number",
-              "exclusiveMinimum": 0
+              "not": {
+                "enum": [
+                  0
+                ]
+              }
             },
             "minItems": 2,
             "maxItems": 2
           },
           "zIndex": {
-            "description": "The entry's draw band. Absent keeps the band the entity's class sets.",
+            "description": "The entry's draw band, which a nested entry adds to its parent's unless zIndexIsAbsolute is true. Absent keeps the band the entity's class sets.",
             "type": "integer"
+          },
+          "zIndexIsAbsolute": {
+            "description": "Whether the draw band is the entry's whole band, with no parent's added. Absent keeps the setting the entity's class makes.",
+            "type": "boolean"
           },
           "scrollFactor": {
             "description": "How far the entry moves with the camera, as [x, y], both finite. Absent keeps the factor the entity's class sets.",

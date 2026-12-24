@@ -23,9 +23,9 @@ scene pauses. What an entity does each step is the game's.
 ## Building and adding
 
 `new` does an entity's one-time work: attaching its components, building its sprites, reading whatever
-tuning it is constructed with. A root is an instance of the game's own `Entity` subclass, and a plain
-`new Entity(parent)` is only a marker child. A scene document alone places a plain root, as a
-[group](scenes.md#nested-entries). `Scene.Add` places a root. A child joins through its parent
+tuning it is constructed with. A plain `new Entity(position)` is a group or a pivot, as the type
+[`entity`](scenes.md#nested-entries) is in a document, and `new Entity(parent)` is a marker child. Any other entity is an
+instance of the game's own `Entity` subclass. `Scene.Add` places a root. A child joins through its parent
 and is never added directly. An add or a remove requested during a step lands at the drain the step ends
 with, in the order [`architecture.md`](architecture.md#determinism-contract) states. Until then a removed
 entity still steps, collides and is found by `Scene.FindAll`. `Entity.IsRemovalPending` reads true for it
@@ -57,7 +57,7 @@ nothing left to play.
 
 A parented entity's position, rotation and scale are local. Its world transform is the parent's applied to
 them: position through the parent's scale, rotation and offset, rotation summed, scale multiplied per
-axis, no shear. Renderers under the entity are placed, turned and sized by it. Colliders follow world
+axis, no shear. A mirrored parent, scaled negatively on one axis, reverses its children's turns. Renderers under the entity are placed, turned and sized by it. Colliders follow world
 position and refuse a turn in their ancestry. A `BoxCollider2D` also follows an axis-aligned scale, and
 every other collider refuses one. A subtree shares its root's scene, draw layer, scroll factor and scroll offset, and
 enters and leaves the scene with it. A rotation in code is radians, clockwise on screen. A scene
