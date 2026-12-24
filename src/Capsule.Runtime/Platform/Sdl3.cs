@@ -63,6 +63,14 @@ internal static unsafe partial class Sdl3
 
     internal static ReadOnlySpan<byte> GamepadCapTriggerRumble => "SDL.joystick.cap.trigger_rumble\0"u8;
 
+    // The file the library ships as beside the game.
+    internal static string LibraryFile =>
+        OperatingSystem.IsWindows() ? "SDL3.dll" : OperatingSystem.IsMacOS() ? "libSDL3.dylib" : VersionedName;
+
+    // Blocks until the player dismisses the box.
+    internal static void ShowErrorBox(string title, string message) =>
+        SDL_ShowSimpleMessageBox(MessageBoxError, title, message, nint.Zero);
+
     // SDL's last error message on this thread.
     internal static string Error() => Marshal.PtrToStringUTF8((nint)SDL_GetError()) ?? string.Empty;
 

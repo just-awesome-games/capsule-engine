@@ -42,6 +42,32 @@ public sealed class HostPlatformTests
         Assert.Equal(failure.ToString(), lines[5]);
     }
 
+    // The game would otherwise end with nothing on screen, because SDL draws every other crash's box.
+    [Theory]
+    [InlineData(typeof(DllNotFoundException), true)]
+    [InlineData(typeof(BadImageFormatException), true)]
+    [InlineData(typeof(InvalidOperationException), false)]
+    [InlineData(null, false)]
+    public void TheCrashBox_IsTheSystemsAndNamesTheLibrary_OnlyWhenSdl3CannotLoad(Type? failure, bool fallsBack)
+    {
+        List<string> shown = [];
+
+        CrashLog.TryShow(
+            "My Game",
+            log: null,
+            (_, _) =>
+            {
+                if (failure is not null)
+                {
+                    throw (Exception)Activator.CreateInstance(failure)!;
+                }
+            },
+            (title, message) => shown.Add($"{title}: {message}"));
+
+        string box = $"My Game: My Game couldn't start because {Sdl3.LibraryFile} is missing or blocked.";
+        Assert.Equal(fallsBack ? [box] : [], shown);
+    }
+
     // The hash is of the executable's bytes, and an executable that cannot be read is named unknown
     // rather than failing the crash report.
     [Fact]

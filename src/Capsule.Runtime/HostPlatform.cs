@@ -56,7 +56,8 @@ public class HostPlatform
     /// The default overwrites <c>crash.log</c> in the game's per-user local folder, beside its
     /// <c>saves</c> subfolder, headed by the time, the game's and Capsule's versions, the system, and the
     /// executable's SHA-256, which matches the log to the build's symbols. A shipping build then tells the player in a message box titled with the
-    /// game's name and naming the log, because its window closes with no console. Must not throw.
+    /// game's name and naming the log, because its window closes with no console. When SDL3 itself cannot
+    /// load, Windows or macOS draws the box and it names the missing library. Must not throw.
     /// </remarks>
     protected internal virtual void ReportCrash(string gameName, string localFolderName, Exception exception)
     {
