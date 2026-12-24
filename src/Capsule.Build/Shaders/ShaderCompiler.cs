@@ -166,6 +166,19 @@ internal static partial class ShaderCompiler
         }
     }
 
+    /// <summary>Compiles the engine's own stages to every format: each of its fragments, lit and unlit, and the vertex stage.</summary>
+    /// <param name="tools">The downloaded tools, and the further formats.</param>
+    /// <param name="directory">Where intermediate files for further format tools are written and deleted.</param>
+    internal static IEnumerable<(string Stage, ShaderCompilation Compilation)> CompileEngine(ShaderTools tools, string directory)
+    {
+        foreach ((string name, string fragment) in ShaderTemplate.EngineFragments)
+        {
+            yield return (name, CompileFragment(tools, Path.Combine(directory, name, name), fragment, name + ".fx"));
+        }
+
+        yield return ("vertex", CompileVertex(tools, Path.Combine(directory, "vertex", "vertex")));
+    }
+
     /// <summary>Compiles the engine's vertex stage to every format.</summary>
     /// <param name="tools">The downloaded tools, and the further formats.</param>
     /// <param name="basePath">Where intermediate files for further format tools are written and deleted, as a full path without extension in a directory of its own.</param>

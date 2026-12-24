@@ -297,39 +297,24 @@ internal static class FrameLayout
             : MathF.Min(canvas.Width / size.X, canvas.Height / size.Y);
     }
 
-    // How a surface reaches the window at a present scale. Prescale is the whole factor the
-    // surface is first blown up by with point sampling, 1 for none, and Final the sampling of the blit
-    // into the window. A pixel-perfect surface at a fractional scale of 1 or more is prescaled to
-    // the next whole scale and filtered down from there. Every texel then keeps an even, crisp block,
-    // where a direct point blit would give texels of uneven width and a direct linear blit would blur.
-    // Below a scale of 1 there is no block to keep, and the surface is filtered straight down. Any other
-    // surface is filtered straight to the window.
-    internal static (int Prescale, TextureSampling Final) PresentPass(bool pixelPerfect, float scale)
+    // How a surface reaches the window at scale window pixels per texel. Sharp is whether the present shader
+    // draws it. A pixel-perfect surface at a fractional scale above 1 takes that shader, which keeps every
+    // texel an even, crisp block, where a direct point blit would give texels of uneven width and a direct
+    // linear blit would blur. Below a scale of 1 there is no block to keep, and the surface is filtered
+    // straight down. Any other surface is filtered straight to the window.
+    internal static (TextureSampling Sampling, bool Sharp) PresentPass(bool pixelPerfect, float scale)
     {
         if (!pixelPerfect || scale < 1f)
         {
-            return (1, TextureSampling.Linear);
+            return (TextureSampling.Linear, false);
         }
 
-        float whole = MathF.Ceiling(scale);
-
-        return whole == scale ? (1, TextureSampling.Point) : ((int)whole, TextureSampling.Linear);
+        return scale == MathF.Ceiling(scale) ? (TextureSampling.Point, false) : (TextureSampling.Linear, true);
     }
 
-    // The present pass for a surface drawn factor times larger than a layout at scale declares. The
-    // prescale shrinks by the factor and Scale is the final blit's. The blit's source extent and scale
-    // are the factor of 1's. The world lands on the same window pixels.
-    internal static (int Prescale, TextureSampling Final, float Scale) PresentPass(bool pixelPerfect, float scale, int factor)
-    {
-        (int prescale, TextureSampling final) = PresentPass(pixelPerfect, scale);
-        int remaining = Math.Max(prescale / factor, 1);
-
-        return (remaining, final, scale / (remaining * factor));
-    }
-
-    // The largest factor a surface presented at scale may be drawn larger by: the whole scale a
-    // pixel-perfect surface is presented at or prescaled to. 1 for any other surface or one shrunk to
-    // fit. A factor dividing it keeps the present whole.
+    // The largest factor a surface presented at scale may be drawn larger by: the whole scale at or above a
+    // pixel-perfect surface's. 1 for any other surface or one shrunk to fit. A surface drawn larger by a
+    // factor dividing it, and presented at scale over that factor, keeps the blocks a factor of 1 has.
     internal static int SurfaceFactorLimit(bool pixelPerfect, float scale) =>
         pixelPerfect && scale >= 1f ? (int)MathF.Ceiling(scale) : 1;
 

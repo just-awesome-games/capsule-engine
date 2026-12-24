@@ -10,7 +10,7 @@ namespace Capsule.Build.Shaders;
 /// <remarks>
 /// Ships each at its path as <c>{key}.{format}.shader</c>, one per GPU format holding its lit and unlit forms, and declares it as a
 /// <c>Shader</c>, and lists them all as <c>CapsuleShaders</c>. A misspelt shader is a compile error, and a misspelt parameter throws where the
-/// material is written. A platform module's further format also gets the engine's own sprite stages,
+/// material is written. A platform module's further format also gets the engine's own stages,
 /// which the engine commits only in its own formats.
 /// </remarks>
 internal static class ShaderStep
@@ -117,22 +117,22 @@ internal static class ShaderStep
         return new ShaderFacts([.. result.Parameters], result.ReadsScreen, [.. result.Diagnostics.Where(static diagnostic => diagnostic.Warning)]);
     }
 
-    // The engine's sprite fragment, lit and unlit, and vertex stage in each further format, which a host on
-    // that format reads in place of its embedded ones.
+    // The engine's own fragments, lit and unlit, and vertex stage in each further format, which a host on that
+    // format reads in place of its embedded ones.
     private static void CompileEngineStages(PipelinePass pass, ShaderTools tools, DerivedFiles files)
     {
         string directory = pass.Full(Path.Combine(pass.OutputDirectory, IntermediateDirectory, EngineStages));
-        ShaderCompilation sprite = ShaderCompiler.CompileFragment(tools, Path.Combine(directory, "sprite", "sprite"), ShaderTemplate.DefaultFragment, ShaderTemplate.DefaultFragmentFile);
-        ShaderCompilation vertex = ShaderCompiler.CompileVertex(tools, Path.Combine(directory, "vertex", "vertex"));
-        if (sprite.Shaders is not { } fragments || vertex.Shaders is not { } vertices)
-        {
-            pass.Fail(ShaderTemplate.TemplateFile, $"the engine's sprite shader did not compile to a further format: {sprite.Failure ?? vertex.Failure ?? string.Join("; ", sprite.Diagnostics.Concat(vertex.Diagnostics))}");
-            return;
-        }
-
         HashSet<string> further = [.. tools.Further.Select(static tool => tool.Format)];
-        Ship(files, EngineStages + "sprite", [.. fragments.Where(shader => further.Contains(shader.Format))]);
-        Ship(files, EngineStages + "vertex", [.. vertices.Where(shader => further.Contains(shader.Format))]);
+        foreach ((string stage, ShaderCompilation compilation) in ShaderCompiler.CompileEngine(tools, directory))
+        {
+            if (compilation.Shaders is not { } shaders)
+            {
+                pass.Fail(ShaderTemplate.TemplateFile, $"the engine's {stage} shader did not compile to a further format: {compilation.Failure ?? string.Join("; ", compilation.Diagnostics)}");
+                return;
+            }
+
+            Ship(files, EngineStages + stage, shaders.Where(shader => further.Contains(shader.Format)));
+        }
     }
 
     private static void Ship(DerivedFiles files, string key, IEnumerable<ShaderContainer> shaders)

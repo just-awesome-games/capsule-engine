@@ -20,6 +20,9 @@ internal sealed class ShaderStore : IDisposable
 {
     private const string EngineResources = "Capsule.Runtime.Rendering.Shaders.";
 
+    // The engine's own material a pixel-perfect surface reaches the window through at a fractional scale.
+    internal static readonly Material Present = new(new Shader("present"));
+
     private static readonly AssetFiles Files = new("Shader", "shader");
 
     private readonly GpuDevice _device;
@@ -68,6 +71,15 @@ internal sealed class ShaderStore : IDisposable
                 _loaded.Add(shader, Load(shader));
             }
         }
+    }
+
+    // Loads Present's shader, embedded as the sprite shader is, with the one pipeline the window pass draws
+    // it through. Only a run with a render surface presents one.
+    internal void LoadPresent()
+    {
+        Binding binding = Bind(ReadEngine("present", _device.ShaderFormat), "present", Present.Shader);
+        _loaded.Add(Present.Shader, binding);
+        CreatePipeline(binding, _target, lit: false);
     }
 
     // The pipeline material's shader, or Capsule's own for null, draws through into a surface of format,

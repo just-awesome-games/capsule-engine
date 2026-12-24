@@ -102,7 +102,7 @@ path, and its publish carries that format alone:
 </PropertyGroup>
 ```
 
-The build runs the tool once per stage of every shader, and of the engine's own sprite shader, as
+The build runs the tool once per stage of every shader, and of the engine's own shaders, as
 `--stage <vertex|fragment> --entry main --hlsl <file> --spirv <file> --out <file>`. The HLSL and the SPIR-V
 are the stage in SDL's binding layout. The tool writes the format's code to the output file and exits 0, and
 the build ships it as `<key>.<format>.shader`.

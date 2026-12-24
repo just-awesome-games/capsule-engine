@@ -1,0 +1,105 @@
+Capsule's fix for SDL 3.4.18's Direct3D 12 fence wait. A wait armed a Windows event for every fence, a kernel
+call, even where the GPU had already passed it, as a paced game's has by the next frame. That was a third of
+the main thread's cycles in a light frame. The wait now reads the fences first, arms events only when one is
+still to come, and reads the fences again when an event wakes it. A wait for any of several fences leaves the
+others' events armed, and one can be signaled after its fence went back to the pool. Drop it once SDL
+releases a fix.
+
+diff --git a/src/gpu/d3d12/SDL_gpu_d3d12.c b/src/gpu/d3d12/SDL_gpu_d3d12.c
+index 3e0f3e6c..95fd490d 100644
+--- a/src/gpu/d3d12/SDL_gpu_d3d12.c
++++ b/src/gpu/d3d12/SDL_gpu_d3d12.c
+@@ -8236,6 +8236,22 @@ static bool D3D12_Cancel(
+     return result;
+ }
+ 
++// Whether a wait on the fences is over. A lost device reads every fence as UINT64_MAX, which ends the wait too.
++static bool D3D12_INTERNAL_FencesPassed(
++    bool waitAll,
++    SDL_GPUFence *const *fences,
++    Uint32 numFences)
++{
++    for (Uint32 i = 0; i < numFences; i += 1) {
++        bool passed = ID3D12Fence_GetCompletedValue(((D3D12Fence *)fences[i])->handle) >= D3D12_FENCE_SIGNAL_VALUE;
++        if (passed != waitAll) {
++            return passed;
++        }
++    }
++
++    return waitAll;
++}
++
+ static bool D3D12_Wait(
+     SDL_GPURenderer *driverData)
+ {
+@@ -8255,12 +8271,16 @@ static bool D3D12_Wait(
+             fence->handle,
+             D3D12_FENCE_SIGNAL_VALUE);
+ 
+-        // ...and then block on it.
+-        if (ID3D12Fence_GetCompletedValue(fence->handle) != D3D12_FENCE_SIGNAL_VALUE) {
++        // ...and then block on it. The event can still be signaled from the fence's last use.
++        SDL_GPUFence *waited = (SDL_GPUFence *)fence;
++        while (!D3D12_INTERNAL_FencesPassed(true, &waited, 1)) {
+             res = ID3D12Fence_SetEventOnCompletion(
+                 fence->handle,
+                 D3D12_FENCE_SIGNAL_VALUE,
+                 fence->event);
++            if (FAILED(res)) {
++                SDL_UnlockMutex(renderer->submitLock);
++            }
+             CHECK_D3D12_ERROR_AND_RETURN("Setting fence event failed", false);
+ 
+             DWORD waitResult = WaitForSingleObject(fence->event, INFINITE);
+@@ -8302,27 +8322,34 @@ static bool D3D12_WaitForFences(
+ 
+     SDL_LockMutex(renderer->submitLock);
+ 
+-    for (Uint32 i = 0; i < numFences; i += 1) {
+-        fence = (D3D12Fence *)fences[i];
++    // Arming a fence's event is a kernel call even where the GPU has already passed the fence. An event an earlier wait
++    // armed and never consumed ends this wait early, so the fences say when it is over.
++    while (!D3D12_INTERNAL_FencesPassed(waitAll, fences, numFences)) {
++        for (Uint32 i = 0; i < numFences; i += 1) {
++            fence = (D3D12Fence *)fences[i];
+ 
+-        res = ID3D12Fence_SetEventOnCompletion(
+-            fence->handle,
+-            D3D12_FENCE_SIGNAL_VALUE,
+-            fence->event);
+-        CHECK_D3D12_ERROR_AND_RETURN("Setting fence event failed", false);
++            res = ID3D12Fence_SetEventOnCompletion(
++                fence->handle,
++                D3D12_FENCE_SIGNAL_VALUE,
++                fence->event);
++            if (FAILED(res)) {
++                SDL_UnlockMutex(renderer->submitLock);
++            }
++            CHECK_D3D12_ERROR_AND_RETURN("Setting fence event failed", false);
+ 
+-        events[i] = fence->event;
+-    }
++            events[i] = fence->event;
++        }
+ 
+-    DWORD waitResult = WaitForMultipleObjects(
+-        numFences,
+-        events,
+-        waitAll,
+-        INFINITE);
++        DWORD waitResult = WaitForMultipleObjects(
++            numFences,
++            events,
++            waitAll,
++            INFINITE);
+ 
+-    if (waitResult == WAIT_FAILED) {
+-        SDL_UnlockMutex(renderer->submitLock);
+-        SET_STRING_ERROR_AND_RETURN("Wait failed", false); // TODO: is there a better way to report this?
++        if (waitResult == WAIT_FAILED) {
++            SDL_UnlockMutex(renderer->submitLock);
++            SET_STRING_ERROR_AND_RETURN("Wait failed", false); // TODO: is there a better way to report this?
++        }
+     }
+ 
+     bool result = true;

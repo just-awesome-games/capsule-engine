@@ -3,11 +3,12 @@ the next joystick update rescan DirectInput's game controllers on the thread tha
 IDirectInput8_EnumDevices creates and queries each device, 100 ms and more, up to three times a plug (the
 change, then the 300 ms and 2 s timers). The joystick thread now runs that scan with a DirectInput object of
 its own, and the detect merges the scan once it lands, holding the device list as it stands until then. The
-first detect at init still scans synchronously, and the detect scans itself whenever the thread cannot. Drop
-it once SDL releases a fix (libsdl-org/SDL#15403).
+first detect at init asks for one too, which took 120 ms and more off a launch, and a DirectInput or XInput
+controller present at init raises its added event once that scan lands. The detect scans itself whenever the
+thread cannot. Drop it once SDL releases a fix (libsdl-org/SDL#15403).
 
 diff --git a/src/joystick/windows/SDL_dinputjoystick.c b/src/joystick/windows/SDL_dinputjoystick.c
-index 70115fb..514cf8f 100644
+index 70115fb0..0b1e5281 100644
 --- a/src/joystick/windows/SDL_dinputjoystick.c
 +++ b/src/joystick/windows/SDL_dinputjoystick.c
 @@ -46,6 +46,19 @@ extern HWND SDL_HelperWindow;
@@ -86,7 +87,7 @@ index 70115fb..514cf8f 100644
  }
  
  static bool QueryDevicePath(LPDIRECTINPUTDEVICE8 device, char **device_path)
-@@ -451,8 +468,70 @@ static int GetSteamVirtualGamepadSlot(Uint16 vendor_id, Uint16 product_id, const
+@@ -451,8 +468,71 @@ static int GetSteamVirtualGamepadSlot(Uint16 vendor_id, Uint16 product_id, const
      return slot;
  }
  
@@ -143,7 +144,8 @@ index 70115fb..514cf8f 100644
 +    return DIENUM_CONTINUE; // get next device, please
 +}
 +
-+static void ScanWith(LPDIRECTINPUT8 di, SDL_DINPUT_Scan *scan)
++// False when the enumeration failed, and the scan may then lack devices.
++static bool ScanWith(LPDIRECTINPUT8 di, SDL_DINPUT_Scan *scan)
 +{
 +    ScanContext context;
 +
@@ -151,7 +153,7 @@ index 70115fb..514cf8f 100644
 +    SDL_zero(context);
 +    context.dinput = di;
 +    context.scan = scan;
-+    IDirectInput8_EnumDevices(di, DI8DEVCLASS_GAMECTRL, EnumJoystickScanCallback, &context, DIEDFL_ATTACHEDONLY);
++    return SUCCEEDED(IDirectInput8_EnumDevices(di, DI8DEVCLASS_GAMECTRL, EnumJoystickScanCallback, &context, DIEDFL_ATTACHEDONLY));
 +}
 +
 +// Decides what one scanned controller is, and keeps or adds it, as the detect did for each it enumerated.
@@ -159,7 +161,7 @@ index 70115fb..514cf8f 100644
  {
  #define CHECK(expression)  \
      {                      \
-@@ -461,21 +540,15 @@ static BOOL CALLBACK EnumJoystickDetectCallback(LPCDIDEVICEINSTANCE pDeviceInsta
+@@ -461,21 +541,15 @@ static BOOL CALLBACK EnumJoystickDetectCallback(LPCDIDEVICEINSTANCE pDeviceInsta
      }
      JoyStick_DeviceData *pNewJoystick = NULL;
      JoyStick_DeviceData *pPrevJoystick = NULL;
@@ -186,7 +188,7 @@ index 70115fb..514cf8f 100644
  
      CHECK(!SDL_IsXInputDevice(vendor, product, hidPath));
      CHECK(!SDL_ShouldIgnoreJoystick(vendor, product, version, product_string));
-@@ -531,25 +604,86 @@ err:
+@@ -531,25 +605,85 @@ err:
          SDL_free(pNewJoystick);
      }
  
@@ -225,7 +227,7 @@ index 70115fb..514cf8f 100644
      }
  
 -    IDirectInput8_EnumDevices(dinput, DI8DEVCLASS_GAMECTRL, EnumJoystickDetectCallback, pContext, DIEDFL_ATTACHEDONLY);
-+    ScanWith(dinput, &scan);
++    (void)ScanWith(dinput, &scan);
 +    SDL_DINPUT_JoystickDetectScan(&scan, pContext);
 +    SDL_DINPUT_FreeScan(&scan);
 +}
@@ -247,7 +249,7 @@ index 70115fb..514cf8f 100644
 +    }
 +}
 +
-+// On the joystick thread. False when it has no DirectInput to scan with.
++// On the joystick thread. False when it has no DirectInput to scan with or the scan failed.
 +bool SDL_DINPUT_ScanJoysticks(SDL_DINPUT_Scan *scan)
 +{
 +    if (!scanner) {
@@ -255,8 +257,7 @@ index 70115fb..514cf8f 100644
 +        return false;
 +    }
 +
-+    ScanWith(scanner, scan);
-+    return true;
++    return ScanWith(scanner, scan);
 +}
 +
 +void SDL_DINPUT_FreeScan(SDL_DINPUT_Scan *scan)
@@ -320,7 +321,7 @@ index 70115fb..514cf8f 100644
  {
      return false;
 diff --git a/src/joystick/windows/SDL_dinputjoystick_c.h b/src/joystick/windows/SDL_dinputjoystick_c.h
-index 6f89f72..19f92f2 100644
+index 6f89f72b..19f92f29 100644
 --- a/src/joystick/windows/SDL_dinputjoystick_c.h
 +++ b/src/joystick/windows/SDL_dinputjoystick_c.h
 @@ -25,8 +25,21 @@
@@ -346,10 +347,10 @@ index 6f89f72..19f92f2 100644
  extern bool SDL_DINPUT_JoystickOpen(SDL_Joystick *joystick, JoyStick_DeviceData *joystickdevice);
  extern bool SDL_DINPUT_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble);
 diff --git a/src/joystick/windows/SDL_windowsjoystick.c b/src/joystick/windows/SDL_windowsjoystick.c
-index a7ed293..5b3373d 100644
+index a7ed293a..220b7afb 100644
 --- a/src/joystick/windows/SDL_windowsjoystick.c
 +++ b/src/joystick/windows/SDL_windowsjoystick.c
-@@ -63,6 +63,23 @@ static GUID GUID_DEVINTERFACE_HID = { 0x4D1E55B2L, 0xF16F, 0x11CF, { 0x88, 0xCB,
+@@ -63,6 +63,21 @@ static GUID GUID_DEVINTERFACE_HID = { 0x4D1E55B2L, 0xF16F, 0x11CF, { 0x88, 0xCB,
  
  JoyStick_DeviceData *SYS_Joystick; // array to hold joystick ID values
  
@@ -362,18 +363,16 @@ index a7ed293..5b3373d 100644
 +static bool s_scanFailed;
 +static SDL_DINPUT_Scan s_scan;
 +
-+// Set by the joystick thread once it takes requests, and cleared as it leaves.
++// Set as the joystick thread is started, which answers a request made before it runs, and cleared as it leaves.
 +static SDL_AtomicInt s_scanThreadReady;
 +
-+// The detect's own: whether it waits on a requested scan, and whether it may request one, from after the first detect,
-+// which runs synchronously so the devices present at init are known when init returns.
++// The detect's own: whether it waits on a requested scan.
 +static bool s_scanPending = false;
-+static bool s_scanAsync = false;
 +
  
  static bool WindowsDeviceChanged(void)
  {
-@@ -79,6 +96,12 @@ void WINDOWS_RAWINPUTEnabledChanged(void)
+@@ -79,6 +94,12 @@ void WINDOWS_RAWINPUTEnabledChanged(void)
      SetWindowsDeviceChanged();
  }
  
@@ -386,7 +385,7 @@ index a7ed293..5b3373d 100644
  #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
  
  typedef struct
-@@ -200,7 +223,7 @@ static bool SDL_WaitForDeviceNotification(SDL_DeviceNotificationData *data, SDL_
+@@ -200,7 +221,7 @@ static bool SDL_WaitForDeviceNotification(SDL_DeviceNotificationData *data, SDL_
      }
  
      SDL_UnlockMutex(mutex);
@@ -395,7 +394,7 @@ index a7ed293..5b3373d 100644
          lastret = GetMessage(&msg, NULL, 0, 0); // WM_QUIT causes return value of 0
          if (lastret > 0) {
              TranslateMessage(&msg);
-@@ -217,6 +240,24 @@ static bool SDL_WaitForDeviceNotification(SDL_DeviceNotificationData *data, SDL_
+@@ -217,6 +238,24 @@ static bool SDL_WaitForDeviceNotification(SDL_DeviceNotificationData *data, SDL_
  static SDL_DeviceNotificationData s_notification_data;
  #endif
  
@@ -420,14 +419,18 @@ index a7ed293..5b3373d 100644
  // Function/thread to scan the system for joysticks.
  static int SDLCALL SDL_JoystickThread(void *_data)
  {
-@@ -231,8 +272,16 @@ static int SDLCALL SDL_JoystickThread(void *_data)
+@@ -227,12 +266,20 @@ static int SDLCALL SDL_JoystickThread(void *_data)
+ 
+ #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
+     if (!SDL_CreateDeviceNotification(&s_notification_data)) {
++        SDL_SetAtomicInt(&s_scanThreadReady, 0);
+         return 0;
      }
  #endif
  
 +    SDL_DINPUT_ScannerInit();
 +
      SDL_LockMutex(s_mutexJoyStickEnum);
-+    SDL_SetAtomicInt(&s_scanThreadReady, 1);
      while (s_bJoystickThreadQuit == false) {
 +        if (DirectInputScanRequested()) {
 +            SDL_RunDirectInputScan();
@@ -437,7 +440,7 @@ index a7ed293..5b3373d 100644
  #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
          if (SDL_WaitForDeviceNotification(&s_notification_data, s_mutexJoyStickEnum) == false) {
  #else
-@@ -261,8 +310,11 @@ static int SDLCALL SDL_JoystickThread(void *_data)
+@@ -261,8 +308,11 @@ static int SDLCALL SDL_JoystickThread(void *_data)
          }
      }
  
@@ -449,7 +452,7 @@ index a7ed293..5b3373d 100644
  #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
      SDL_CleanupDeviceNotification(&s_notification_data);
  #endif
-@@ -270,6 +322,20 @@ static int SDLCALL SDL_JoystickThread(void *_data)
+@@ -270,6 +320,20 @@ static int SDLCALL SDL_JoystickThread(void *_data)
      return 1;
  }
  
@@ -457,7 +460,7 @@ index a7ed293..5b3373d 100644
 +// False when the detect must scan itself.
 +static bool SDL_RequestDirectInputScan(void)
 +{
-+    if (!s_scanAsync || !s_joystickThread || !SDL_GetAtomicInt(&s_scanThreadReady) || !SDL_DINPUT_JoystickEnabled()) {
++    if (!s_joystickThread || !SDL_GetAtomicInt(&s_scanThreadReady) || !SDL_DINPUT_JoystickEnabled()) {
 +        return false;
 +    }
 +
@@ -470,15 +473,15 @@ index a7ed293..5b3373d 100644
  // spin up the thread to detect hotplug of devices
  static bool SDL_StartJoystickThread(void)
  {
-@@ -367,6 +433,7 @@ static bool WINDOWS_JoystickInit(void)
-     SetWindowsDeviceChanged(); // force a scan of the system for joysticks this first time
+@@ -284,6 +348,7 @@ static bool SDL_StartJoystickThread(void)
+     }
  
-     WINDOWS_JoystickDetect();
-+    s_scanAsync = true;
- 
-     return true;
- }
-@@ -388,9 +455,10 @@ static int WINDOWS_JoystickGetCount(void)
+     s_bJoystickThreadQuit = false;
++    SDL_SetAtomicInt(&s_scanThreadReady, 1);
+     s_joystickThread = SDL_CreateThread(SDL_JoystickThread, "SDL_joystick", NULL);
+     if (!s_joystickThread) {
+         return false;
+@@ -388,9 +453,10 @@ static int WINDOWS_JoystickGetCount(void)
  void WINDOWS_JoystickDetect(void)
  {
      JoyStick_DeviceData *pCurList = NULL;
@@ -491,7 +494,7 @@ index a7ed293..5b3373d 100644
          return; // thread hasn't signaled, nothing to do right now.
      }
  
-@@ -398,13 +466,33 @@ void WINDOWS_JoystickDetect(void)
+@@ -398,13 +464,34 @@ void WINDOWS_JoystickDetect(void)
          SDL_LockMutex(s_mutexJoyStickEnum);
      }
  
@@ -506,12 +509,13 @@ index a7ed293..5b3373d 100644
 +
 +    // The device list changes once, from the scan that answers the latest change, and stands as it is until then.
 +    if (s_scanPending) {
-+        if (s_scanCompleted != SDL_GetAtomicInt(&s_scanRequested)) {
++        const bool answered = s_scanCompleted == SDL_GetAtomicInt(&s_scanRequested);
++        if (!answered && SDL_GetAtomicInt(&s_scanThreadReady)) {
 +            SDL_UnlockMutex(s_mutexJoyStickEnum);
 +            return;
 +        }
 +        s_scanPending = false;
-+        scanned = !s_scanFailed;
++        scanned = answered && !s_scanFailed;
 +    }
  
      pCurList = SYS_Joystick;
@@ -527,7 +531,7 @@ index a7ed293..5b3373d 100644
  
      // Look for XInput devices. Do this last, so they're first in the final list.
      SDL_XINPUT_JoystickDetect(&pCurList);
-@@ -669,6 +757,14 @@ void WINDOWS_JoystickQuit(void)
+@@ -669,6 +756,13 @@ void WINDOWS_JoystickQuit(void)
      }
  #endif
  
@@ -537,13 +541,12 @@ index a7ed293..5b3373d 100644
 +    s_scanCompleted = 0;
 +    s_scanFailed = false;
 +    s_scanPending = false;
-+    s_scanAsync = false;
 +
      SDL_DINPUT_JoystickQuit();
      SDL_XINPUT_JoystickQuit();
  
 diff --git a/src/joystick/windows/SDL_xinputjoystick.c b/src/joystick/windows/SDL_xinputjoystick.c
-index d7a132e..29709c2 100644
+index d7a132e1..29709c2d 100644
 --- a/src/joystick/windows/SDL_xinputjoystick.c
 +++ b/src/joystick/windows/SDL_xinputjoystick.c
 @@ -211,6 +211,22 @@ static void AddXInputDevice(Uint8 userid, BYTE SubType, JoyStick_DeviceData **pC
@@ -581,7 +584,7 @@ index d7a132e..29709c2 100644
  {
  }
 diff --git a/src/joystick/windows/SDL_xinputjoystick_c.h b/src/joystick/windows/SDL_xinputjoystick_c.h
-index 9ac1224..dadc8fc 100644
+index 9ac12245..dadc8fc5 100644
 --- a/src/joystick/windows/SDL_xinputjoystick_c.h
 +++ b/src/joystick/windows/SDL_xinputjoystick_c.h
 @@ -29,6 +29,7 @@ extern "C" {

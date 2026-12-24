@@ -245,7 +245,7 @@ public sealed class ShaderBuildTests
         Assert.False(ShaderCompiler.Signed([.. "DXBC"u8, .. new byte[16], 1, 0, 0, 0]));
 
     // A platform module's format compiles every stage through its tool, handed the stage as HLSL in
-    // SDL's binding layout, and ships beside the engine's formats. The engine's own sprite stages ship
+    // SDL's binding layout, and ships beside the engine's formats. The engine's own stages ship
     // in it too, since the engine commits them only in its own formats. This tool ships the HLSL.
     [Fact]
     public void AFurtherFormat_CompilesEveryStageThroughItsTool()
@@ -265,7 +265,7 @@ public sealed class ShaderBuildTests
 
         Assert.Subset(
             new HashSet<string>(workspace.Shipped),
-            new HashSet<string>(["shaders/grained.console.shader", "capsule/sprite.console.shader", "capsule/vertex.console.shader"]));
+            new HashSet<string>(["shaders/grained.console.shader", "capsule/sprite.console.shader", "capsule/present.console.shader", "capsule/vertex.console.shader"]));
         ShaderContainer grained = ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/shaders/grained.console.shader")), "grained");
         Assert.Contains("Texture2D<float4> Grain : register(t2, space2);", Encoding.UTF8.GetString(grained.Code), StringComparison.Ordinal);
         Assert.Equal(ShaderStage.Vertex, ShaderContainer.Read(File.ReadAllBytes(workspace.Full($"{ToolWorkspace.Out}/assets/capsule/vertex.console.shader")), "vertex").Stage);
@@ -355,16 +355,14 @@ public sealed class ShaderBuildTests
         Assert.Contains("Assets/Shaders/refused.fx" + failure, workspace.Fail(), StringComparison.Ordinal);
     }
 
-    // The runtime embeds the committed sprite shader, its fragment lit and unlit and its vertex stage in each of
-    // the engine's formats. A game drawing only with it needs no shader tools.
+    // The runtime embeds the committed engine shaders, their fragments lit and unlit and the vertex stage in each
+    // of the engine's formats. A game drawing only with them needs no shader tools.
     [Fact]
-    public void TheEnginesSpriteShader_IsCommittedAsTheTemplateCompilesIt()
+    public void TheEnginesShaders_AreCommittedAsTheTemplateCompilesThem()
     {
         using TempWorkspace workspace = new("capsule-shader-");
-        ShaderCompilation sprite = ShaderCompiler.CompileFragment(ToolWorkspace.ShaderTools, workspace.PathTo("sprite/capsule-sprite"), ShaderTemplate.DefaultFragment, ShaderTemplate.DefaultFragmentFile);
-        ShaderCompilation vertex = ShaderCompiler.CompileVertex(ToolWorkspace.ShaderTools, workspace.PathTo("vertex/capsule-vertex"));
         Dictionary<string, byte[]> compiled = new(StringComparer.Ordinal);
-        foreach ((string stage, ShaderCompilation compilation) in (ReadOnlySpan<(string, ShaderCompilation)>)[("sprite", sprite), ("vertex", vertex)])
+        foreach ((string stage, ShaderCompilation compilation) in ShaderCompiler.CompileEngine(ToolWorkspace.ShaderTools, workspace.PathTo("engine")))
         {
             foreach (ShaderContainer shader in Assert.IsType<ShaderContainer[]>(compilation.Shaders))
             {

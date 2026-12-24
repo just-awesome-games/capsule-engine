@@ -208,7 +208,7 @@ plays silently and logs that once. An output that fails mid-run stops the mix, a
 silently and logs that once.
 
 A publish carries the GPU formats its runtime identifier's drivers read: DXIL and SPIR-V for `win-`, SPIR-V
-for `linux-` and MSL for `osx-`. A NativeAOT publish drops the engine's own sprite shader in the other formats
+for `linux-` and MSL for `osx-`. A NativeAOT publish drops the engine's own shaders in the other formats
 too, and the controller database of the other desktop platforms. `CapsuleShaderFormats` names another set.
 
 A publish replaces its directory's `assets/` whole. The folder never carries an asset the current build does

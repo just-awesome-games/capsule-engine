@@ -64,7 +64,7 @@
     </ItemGroup>
   </Target>
 
-  <!-- The engine embeds its own sprite shader in every format and the controller database once per
+  <!-- The engine embeds its own shaders in every format and the controller database once per
        desktop platform. A native publish removes the formats it does not carry and every platform's
        database but its own. The compiler ignores a resource the assembly does not hold. -->
   <Target Name="CapsuleRemoveUnreadEngineResources"
@@ -73,6 +73,7 @@
     <ItemGroup>
       <_CapsuleUnreadEngineShader Include="$(_CapsuleEngineShaderFormats)" Exclude="$(CapsuleShaderFormats)" Condition="'$(CapsuleShaderFormats)' != ''" />
       <_CapsuleUnreadEngineResource Include="@(_CapsuleUnreadEngineShader->'Capsule.Runtime.Rendering.Shaders.sprite.%(Identity).shader')" />
+      <_CapsuleUnreadEngineResource Include="@(_CapsuleUnreadEngineShader->'Capsule.Runtime.Rendering.Shaders.present.%(Identity).shader')" />
       <_CapsuleUnreadEngineResource Include="@(_CapsuleUnreadEngineShader->'Capsule.Runtime.Rendering.Shaders.vertex.%(Identity).shader')" />
       <_CapsuleUnreadGamepadMappings Include="windows;linux;macos" Exclude="$(_CapsulePlatform)" Condition="'$(_CapsulePlatform)' != ''" />
       <_CapsuleUnreadEngineResource Include="@(_CapsuleUnreadGamepadMappings->'Capsule.Runtime.Input.gamecontrollerdb.%(Identity).txt.gz')" />

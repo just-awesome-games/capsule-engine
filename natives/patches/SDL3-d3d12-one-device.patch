@@ -1,0 +1,99 @@
+Capsule's fix for SDL 3.4.18 creating the Direct3D 12 device twice. The driver check created a device to read its
+features and released it, and the renderer then created it again, about 80 ms each. The check now holds the
+device while the renderer creates its own, which Direct3D 12 hands back as the same one, and releases it as the
+call that made it returns. A debug renderer still creates its own, since the debug layer has to be enabled
+before any device exists. Xbox has a path of its own and is unchanged. Drop it once SDL releases a fix.
+
+diff --git a/src/gpu/SDL_gpu.c b/src/gpu/SDL_gpu.c
+index c51f7f0a..36574c20 100644
+--- a/src/gpu/SDL_gpu.c
++++ b/src/gpu/SDL_gpu.c
+@@ -685,7 +685,9 @@ bool SDL_GPUSupportsShaderFormats(
+ bool SDL_GPUSupportsProperties(SDL_PropertiesID props)
+ {
+ #ifndef SDL_GPU_DISABLED
+-    return (SDL_GPUSelectBackend(props) != NULL);
++    const bool supported = (SDL_GPUSelectBackend(props) != NULL);
++    SDL_ClearProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREPARED_POINTER);
++    return supported;
+ #else
+     SDL_SetError("SDL not built with GPU support");
+     return false;
+@@ -725,6 +727,7 @@ SDL_GPUDevice *SDL_CreateGPUDeviceWithProperties(SDL_PropertiesID props)
+         preferLowPower = SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, false);
+ 
+         result = selectedBackend->CreateDevice(debug_mode, preferLowPower, props);
++        SDL_ClearProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREPARED_POINTER);
+         if (result != NULL) {
+             result->backend = selectedBackend->name;
+             result->debug_mode = debug_mode;
+diff --git a/src/gpu/SDL_sysgpu.h b/src/gpu/SDL_sysgpu.h
+index e77d4a8c..37566af1 100644
+--- a/src/gpu/SDL_sysgpu.h
++++ b/src/gpu/SDL_sysgpu.h
+@@ -1190,6 +1190,10 @@ struct SDL_GPUDevice
+     ASSIGN_DRIVER_FUNC(SupportsTextureFormat, name)         \
+     ASSIGN_DRIVER_FUNC(SupportsSampleCount, name)
+ 
++// What a backend's PrepareDriver leaves for its CreateDevice, set with a cleanup. SDL_gpu.c clears it as the call that
++// prepared the driver returns.
++#define SDL_PROP_GPU_DEVICE_CREATE_PREPARED_POINTER "SDL.internal.gpu.device.create.prepared"
++
+ typedef struct SDL_GPUBootstrap
+ {
+     const char *name;
+diff --git a/src/gpu/d3d12/SDL_gpu_d3d12.c b/src/gpu/d3d12/SDL_gpu_d3d12.c
+index 35ba0ace..4ca64972 100644
+--- a/src/gpu/d3d12/SDL_gpu_d3d12.c
++++ b/src/gpu/d3d12/SDL_gpu_d3d12.c
+@@ -8666,6 +8666,27 @@ static void D3D12_INTERNAL_InitBlitResources(
+     }
+ }
+ 
++#if !(defined(SDL_PLATFORM_XBOXONE) || defined(SDL_PLATFORM_XBOXSERIES))
++// The device PrepareDriver checked and the libraries it runs from, held through D3D12_CreateDevice. Direct3D 12 keeps
++// one device per adapter and hands it back while a reference lives.
++typedef struct D3D12PreparedDevice
++{
++    ID3D12Device *device;
++    SDL_SharedObject *d3d12Dll;
++    SDL_SharedObject *dxgiDll;
++} D3D12PreparedDevice;
++
++static void SDLCALL D3D12_INTERNAL_ReleasePreparedDevice(void *userdata, void *value)
++{
++    D3D12PreparedDevice *prepared = (D3D12PreparedDevice *)value;
++
++    ID3D12Device_Release(prepared->device);
++    SDL_UnloadObject(prepared->d3d12Dll);
++    SDL_UnloadObject(prepared->dxgiDll);
++    SDL_free(prepared);
++}
++#endif
++
+ static bool D3D12_PrepareDriver(SDL_VideoDevice *_this, SDL_PropertiesID props)
+ {
+ #if defined(SDL_PLATFORM_XBOXONE) || defined(SDL_PLATFORM_XBOXSERIES)
+@@ -8833,6 +8854,22 @@ static bool D3D12_PrepareDriver(SDL_VideoDevice *_this, SDL_PropertiesID props)
+             }
+         }
+ 
++        // The debug layer has to be enabled before any device exists, so a debug renderer starts without this one.
++        if ((supports_64UAVs || !needs_64UAVs) && (supports_dxil || has_dxbc) &&
++            !SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, true)) {
++            D3D12PreparedDevice *prepared = (D3D12PreparedDevice *)SDL_malloc(sizeof(*prepared));
++            if (prepared) {
++                IDXGIAdapter1_Release(adapter);
++                IDXGIFactory1_Release(factory);
++
++                prepared->device = device;
++                prepared->d3d12Dll = d3d12Dll;
++                prepared->dxgiDll = dxgiDll;
++                SDL_SetPointerPropertyWithCleanup(props, SDL_PROP_GPU_DEVICE_CREATE_PREPARED_POINTER, prepared, D3D12_INTERNAL_ReleasePreparedDevice, NULL);
++                return true;
++            }
++        }
++
+         ID3D12Device_Release(device);
+     }
+ 

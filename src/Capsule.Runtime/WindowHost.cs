@@ -456,8 +456,9 @@ internal sealed unsafe class WindowHost
         sampled = sampled.WithWindowFocus(active || !_focusSeen);
 
         // The first sample decides the run's initial active device: a pad found before the first step
-        // seeds Gamepad. A driven run seeds the keyboard, as a headless one does, and the driver's
-        // snapshots move it from there.
+        // seeds Gamepad. One SDL finds some steps later, as its Windows scan can, moves the device as it
+        // connects. A driven run seeds the keyboard, as a headless one does, and the driver's snapshots
+        // move it from there.
         if (!_deviceSeeded)
         {
             _deviceSeeded = true;

@@ -18,7 +18,7 @@ A NativeAOT publish on Windows needs the native toolchain [`docs/build-and-publi
 
 [`.githooks/pre-commit`](.githooks/pre-commit) gates every commit: the whitespace check, a locked restore, then the build and the tests in Release. The whitespace check reads no project and skips code under a defined `#if`. The build holds style through `.editorconfig`, except for qualification and predefined types, and the tests hold using order. CI adds the whole `dotnet format` pass, which sees all of it, and pack, then on Windows, Linux and macOS NativeAOT publishes of the sample shell from those packages, which it plays. The smoke, `tests/Capsule.AotSmoke`, asserts both directions of the `CapsuleShipping` axis. CI runs it once from an ordinary build and once published on Linux. Releases follow [`RELEASING.md`](RELEASING.md).
 
-The runtime embeds its sprite shader precompiled in every GPU format, as the files under `src/Capsule.Runtime/Rendering/Shaders/`. A test fails when the shader template, compiler or tools change them. Running the tests with `CAPSULE_UPDATE_ENGINE_SHADER=1` regenerates the files. Review them and commit them.
+The runtime embeds its own shaders precompiled in every GPU format, as the files under `src/Capsule.Runtime/Rendering/Shaders/`. A test fails when the shader template, compiler or tools change them. Running the tests with `CAPSULE_UPDATE_ENGINE_SHADER=1` regenerates the files. Review them and commit them.
 
 `Capsule.Runtime` refuses an implicit location or a native binding at compile time through its banned-API list, [`src/Capsule.Runtime/BannedSymbols.txt`](src/Capsule.Runtime/BannedSymbols.txt). Its `Platform/` folder alone is exempt, and holds the SDL3 binding and the operating-system calls the default platform makes.
 

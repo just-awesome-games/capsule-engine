@@ -63,10 +63,6 @@ internal sealed partial class FrameRenderer : IDisposable
     // size on the first frame that lights and reallocated when that size changes. Null while no frame has lit.
     private SampledTexture? _light;
 
-    // A pixel-perfect surface blown up to the whole scale above a fractional present, allocated on the
-    // first such present and reallocated when its size changes. Null until then.
-    private SampledTexture? _prescaled;
-
     // The swapchain texture Draw acquired, which the window pass and the overlay draw into, or null when
     // the window shows nothing new this frame.
     private GpuTexture? _window;
@@ -153,6 +149,7 @@ internal sealed partial class FrameRenderer : IDisposable
         if (renderResolution is { } resolution)
         {
             _target = Surface(resolution.Width, resolution.Height);
+            shaders.LoadPresent();
         }
     }
 
@@ -309,7 +306,7 @@ internal sealed partial class FrameRenderer : IDisposable
             }
 
             // A surface under integer scaling is shown in whole blocks whether or not it is pixel-perfect.
-            Present(target, view.PixelPerfect || view.IntegerScaling, layout.Present, factor);
+            Present(target, view.PixelPerfect || view.IntegerScaling, drawn.Present);
 
             if (!layout.ScreenOnSurface && _window is not null)
             {
@@ -1042,36 +1039,26 @@ internal sealed partial class FrameRenderer : IDisposable
             : throw new ArgumentException($"Unknown engine-owned texture handle '{handle.Name}'.", nameof(handle));
 
     // Letterboxed a second time, into the swapchain texture, at the surface's present placement. See
-    // FrameLayout.PresentPass for how a pixel-perfect surface reaches a fractional scale. placement is
-    // the layout's own, and factor how many times larger than it the surface was drawn.
-    private void Present(SampledTexture target, bool pixelPerfect, in ScreenPlacement placement, int factor)
+    // FrameLayout.PresentPass for how a pixel-perfect surface reaches a fractional scale.
+    private void Present(SampledTexture target, bool pixelPerfect, in ScreenPlacement placement)
     {
         if (_window is not { } window)
         {
             return;
         }
 
-        SampledTexture source = target;
-        (int prescale, TextureSampling final, float scale) = FrameLayout.PresentPass(pixelPerfect, placement.Scale, factor);
-
-        if (prescale > 1)
-        {
-            SampledTexture prescaled = Sized(ref _prescaled, target.Texture.Width * prescale, target.Texture.Height * prescale);
-            _sprites.BeginPass(prescaled.Texture, null);
-            _sprites.AddWhole(target, Vector2.Zero, Vector2.Zero, new Vector2(prescale), rotation: 0f, ColorRgba.White);
-
-            source = prescaled;
-        }
-
         _sprites.BeginPass(window, ColorRgba.Black);
 
-        if (!(scale > 0f))
+        if (!(placement.Scale > 0f))
         {
             return;
         }
 
-        _sprites.SetSampling(final);
-        _sprites.AddWhole(source, placement.Origin, Vector2.Zero, new Vector2(scale), rotation: 0f, ColorRgba.White);
+        (TextureSampling sampling, bool sharp) = FrameLayout.PresentPass(pixelPerfect, placement.Scale);
+        _sprites.SetSampling(sampling);
+        _sprites.SetMaterial(sharp ? ShaderStore.Present : null);
+        _sprites.AddWhole(target, placement.Origin, Vector2.Zero, new Vector2(placement.Scale), rotation: 0f, ColorRgba.White);
+        _sprites.SetMaterial(null);
     }
 
     // The engine's radial light: full at the centre, falling to nothing at the edge as one minus the squared distance.
@@ -1127,7 +1114,6 @@ internal sealed partial class FrameRenderer : IDisposable
         _unset.Dispose();
         _target?.Dispose();
         _light?.Dispose();
-        _prescaled?.Dispose();
         _offscreen?.Dispose();
         _screen?.Dispose();
         _sprites.Dispose();

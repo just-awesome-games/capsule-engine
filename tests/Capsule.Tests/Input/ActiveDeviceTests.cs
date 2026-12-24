@@ -71,6 +71,26 @@ public sealed class ActiveDeviceTests
         Assert.True(input.ActiveDeviceChanged);
     }
 
+    // SDL can find a pad that was plugged in all along some steps into the run. It becomes the active device
+    // there, as one found at boot does, and once the player has used the keyboard it moves nothing.
+    [Theory]
+    [InlineData(false, InputDevice.Gamepad)]
+    [InlineData(true, InputDevice.KeyboardMouse)]
+    public void APadConnecting_BecomesTheActiveDevice_UntilThePlayerHasUsedOne(bool usesKeyboard, InputDevice expected)
+    {
+        InputState input = new(new InputConfiguration());
+        DeviceSnapshot none = DeviceSnapshot.Empty.WithPad(false);
+        input.Advance(none);
+        input.Advance(usesKeyboard ? none.With(Key.Space) : none);
+        input.Advance(none);
+        Assert.Equal(InputDevice.KeyboardMouse, input.ActiveDevice);
+
+        input.Advance(DeviceSnapshot.Empty);
+
+        Assert.Equal(expected, input.ActiveDevice);
+        Assert.Equal(!usesKeyboard, input.ActiveDeviceChanged);
+    }
+
     [Fact]
     public void BothDevicesInOneStep_GiveTheGamepad()
     {

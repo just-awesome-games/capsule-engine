@@ -20,6 +20,9 @@ public sealed class InputState
     private bool _activeDeviceChanged;
     private bool _padLost;
 
+    // Whether the player has used either device yet. Until then a pad that connects becomes the active one.
+    private bool _deviceUsed;
+
     // The characters the player's keyboard layout prints, indexed by key, or null for a US layout's.
     // A null entry is a key the layout prints no character on. The array is never rewritten, a change
     // installs a new one.
@@ -45,12 +48,13 @@ public sealed class InputState
     /// False on a step the canvas moved under the pointer, as when the window is resized or the screen
     /// layer is placed anew, even where the hand moved the mouse too. The OS can report a still mouse's
     /// place in a changed window a sample late, and the step that sample reaches reads no motion either.
+    /// Nor does the step that first finds the mouse as the game's window opens.
     /// </remarks>
     public bool PointerMoved => !_current.PointerRemapped && _current.Pointer != _previous.Pointer;
 
     /// <summary>How far the player moved the pointer into this step, in canvas pixels. Zero while it rests.</summary>
     /// <remarks>
-    /// Zero on each step <see cref="PointerMoved"/> reads false for a moved canvas.
+    /// Zero on each step <see cref="PointerMoved"/> reads false for a moved canvas or a mouse first found.
     /// </remarks>
     public Vector2 PointerDelta => _current.PointerRemapped ? Vector2.Zero : _current.Pointer - _previous.Pointer;
 
@@ -100,8 +104,8 @@ public sealed class InputState
     /// down, the wheel turns or the player moves the pointer more than two canvas pixels. A button that
     /// stays held changes nothing, and the canvas moving under a still mouse is no use of it. The pad wins
     /// a step both devices act on. A run starts on <see cref="InputDevice.Gamepad"/> when it finds a pad at
-    /// boot and no input driver plays it. Every later value is derived from the snapshots alone, and a
-    /// replay reproduces it.
+    /// boot and no input driver plays it, and moves to it when a pad connects before the player has used
+    /// either device. Every later value is derived from the snapshots alone, and a replay reproduces it.
     /// </remarks>
     public InputDevice ActiveDevice => _activeDevice;
 
@@ -177,7 +181,10 @@ public sealed class InputState
         _previous = _current;
         _current = snapshot;
 
-        InputDevice device = DeviceUsed(in _current, in _previous) ?? _activeDevice;
+        InputDevice? used = DeviceUsed(in _current, in _previous);
+        _deviceUsed |= used is not null;
+        bool firstPad = !_deviceUsed && _current.HasPad && !_previous.HasPad;
+        InputDevice device = used ?? (firstPad ? InputDevice.Gamepad : _activeDevice);
         _padLost = _activeDevice == InputDevice.Gamepad && _previous.HasPad && !_current.HasPad;
         _activeDeviceChanged = device != _activeDevice;
         _activeDevice = device;

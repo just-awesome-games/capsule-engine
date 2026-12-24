@@ -9,7 +9,7 @@ namespace Capsule.Build.Shaders;
 /// The reflected one reads every texture through one sampler, which names the textures a fragment reads,
 /// and the bound one pairs each texture with a sampler of its own, as SDL's GPU API binds them, and with
 /// the region of it the texture fills, since a texture may be one member of an atlas page. The engine's
-/// own shader is the pixel stage around <see cref="DefaultFragment"/>.
+/// own shaders are the pixel stage around each of <see cref="EngineFragments"/>.
 /// </remarks>
 internal static class ShaderTemplate
 {
@@ -77,17 +77,17 @@ internal static class ShaderTemplate
     /// <summary>What a compiler error inside the pixel stage is reported against.</summary>
     internal const string TemplateFile = "pixel.hlsl";
 
-    /// <summary>What a compiler error inside the default fragment is reported against.</summary>
-    internal const string DefaultFragmentFile = "sprite.fx";
-
     // The line in the pixel stage the fragment takes.
     private const string FragmentMarker = "// <Fragment>\n";
 
     /// <summary>The engine's vertex stage, the one every sprite shader shares.</summary>
     internal static readonly string VertexStage = Read(VertexFile);
 
-    /// <summary>The fragment of the engine's own sprite shader.</summary>
-    internal static readonly string DefaultFragment = Read(DefaultFragmentFile);
+    /// <summary>
+    /// The fragments of the engine's own shaders by name, each read from <c>{name}.fx</c>: the one a sprite with no material
+    /// draws through, and the one that shows a pixel-perfect surface at a fractional scale.
+    /// </summary>
+    internal static readonly (string Name, string Fragment)[] EngineFragments = [("sprite", Read("sprite.fx")), ("present", Read("present.fx"))];
 
     // The pixel stage before and after the fragment.
     private static readonly (string Head, string Tail, int TailLine) Pixel = SplitAtFragment(Read(TemplateFile));

@@ -1,0 +1,19 @@
+Capsule's size for SDL 3.4.18's Direct3D 12 view heaps, which held 65,536 descriptors each, 8 MB over the four
+SDL opens with. Both of a command buffer's heaps are replaced when either fills, and the sampler heap holds
+2,048, Direct3D 12's limit. Capsule binds every texture with a sampler, so its sampler heap fills first and a
+view heap twice its size never does. The other views are one instance buffer per pipeline or buffer change.
+Revisit the size if the engine comes to bind storage textures or compute.
+
+diff --git a/src/gpu/d3d12/SDL_gpu_d3d12.c b/src/gpu/d3d12/SDL_gpu_d3d12.c
+index a3463808..b41185fd 100644
+--- a/src/gpu/d3d12/SDL_gpu_d3d12.c
++++ b/src/gpu/d3d12/SDL_gpu_d3d12.c
+@@ -119,7 +119,7 @@
+ #define D3D12_FENCE_UNSIGNALED_VALUE          0
+ #define D3D12_FENCE_SIGNAL_VALUE              1
+ // TODO: do these need to be tuned?
+-#define VIEW_GPU_DESCRIPTOR_COUNT             65536
++#define VIEW_GPU_DESCRIPTOR_COUNT             4096
+ #define SAMPLER_GPU_DESCRIPTOR_COUNT          2048
+ #define STAGING_HEAP_DESCRIPTOR_COUNT         1024
+ 

@@ -118,25 +118,24 @@ public sealed class ScreenPlacementTests
 
         Assert.Equal((surfaceWidth, surfaceHeight), layout.Surface);
         Assert.Equal(new ScreenPlacement(new Vector2(left, top), scale), layout.Present);
-        Assert.Equal((1, TextureSampling.Point), FrameLayout.PresentPass(pixelPerfect: true, layout.Present.Scale));
+        Assert.Equal((TextureSampling.Point, false), FrameLayout.PresentPass(pixelPerfect: true, layout.Present.Scale));
     }
 
-    // A pixel-perfect surface keeps one point blit at a whole scale and filters straight down below
-    // 1. At a fractional scale above 1 it is point-prescaled to the next whole scale and filtered down
-    // from there. Any other surface always takes one linear blit.
+    // A pixel-perfect surface is point sampled at a whole scale and filtered straight down below 1. At a
+    // fractional scale above 1 it takes the present shader. Any other surface is always filtered.
     [Theory]
-    [InlineData(true, 1f, 1, true)]
-    [InlineData(true, 0.75f, 1, false)]
-    [InlineData(true, 720f / 224f, 4, false)]
-    [InlineData(false, 720f / 224f, 1, false)]
-    [InlineData(false, 1f, 1, false)]
-    public void ThePresentPass_PrescalesAPixelPerfectSurfaceOnlyAtAFractionalScaleAboveOne(
+    [InlineData(true, 1f, true, false)]
+    [InlineData(true, 0.75f, false, false)]
+    [InlineData(true, 720f / 224f, false, true)]
+    [InlineData(false, 720f / 224f, false, false)]
+    [InlineData(false, 1f, false, false)]
+    public void ThePresentPass_SharpensAPixelPerfectSurfaceOnlyAtAFractionalScaleAboveOne(
         bool pixelPerfect,
         float scale,
-        int prescale,
-        bool pointBlit)
+        bool point,
+        bool sharp)
     {
-        Assert.Equal((prescale, pointBlit ? TextureSampling.Point : TextureSampling.Linear), FrameLayout.PresentPass(pixelPerfect, scale));
+        Assert.Equal((point ? TextureSampling.Point : TextureSampling.Linear, sharp), FrameLayout.PresentPass(pixelPerfect, scale));
     }
 
     [Fact]
@@ -260,7 +259,7 @@ public sealed class ScreenPlacementTests
 
     // A surface drawn a whole factor larger puts the world and the screen layer on the same
     // window pixels at every factor its limit allows, whether the present is whole (4 on 1024 by
-    // 896) or fractional (1080 / 224, prescaled to 5). The factor chosen for a zoom-out is the smallest
+    // 896) or fractional (1080 / 224, in blocks of 5). The factor chosen for a zoom-out is the smallest
     // allowed that reaches it, and the limit past it.
     [Theory]
     [InlineData(1024, 896, 1f, 1)]
@@ -289,15 +288,15 @@ public sealed class ScreenPlacementTests
     private static (float Left, float Top, float Right, float Bottom, Vector2 Screen) Presented(in ScreenLayout layout, int factor)
     {
         ScreenLayout drawn = FrameLayout.Enlarge(layout, factor);
-        (int prescale, TextureSampling _, float scale) = FrameLayout.PresentPass(pixelPerfect: true, layout.Present.Scale, factor);
+        float scale = layout.Present.Scale / factor;
         Letterbox world = drawn.World;
         Vector2 origin = drawn.Present.Origin;
 
         return (
-            origin.X + (world.X * prescale * scale),
-            origin.Y + (world.Y * prescale * scale),
-            origin.X + ((world.X + world.Width) * prescale * scale),
-            origin.Y + ((world.Y + world.Height) * prescale * scale),
-            origin + (drawn.OnSurface.Origin * prescale * scale));
+            origin.X + (world.X * scale),
+            origin.Y + (world.Y * scale),
+            origin.X + ((world.X + world.Width) * scale),
+            origin.Y + ((world.Y + world.Height) * scale),
+            origin + (drawn.OnSurface.Origin * scale));
     }
 }

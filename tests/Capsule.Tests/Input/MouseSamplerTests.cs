@@ -63,10 +63,11 @@ public sealed class MouseSamplerTests
         Assert.True(sampler.Resume(none, Vector2.Zero, ScreenPlacement.Identity, Vector2.Zero, [MouseButton.Left], [MouseButton.Left]).IsDown(MouseButton.Left));
     }
 
-    // A still mouse under a new placement reads a new canvas position, which the sample marks remapped.
-    // The mouse moves freely while the window is away. The return's sample is no remap.
+    // A run's first sample in focus finds a still mouse somewhere on the canvas, and a new placement reads
+    // it at a new canvas position. Both samples are marked remapped. The mouse moves freely while the window
+    // is away. The return's sample is no remap.
     [Fact]
-    public void ANewPlacement_RemapsThePointerButAFocusReturnDoesNot()
+    public void TheFirstSampleInFocusAndANewPlacement_RemapThePointerButAFocusReturnDoesNot()
     {
         MouseSampler sampler = new();
         DeviceSnapshot none = DeviceSnapshot.Empty;
@@ -74,6 +75,8 @@ public sealed class MouseSamplerTests
         ScreenPlacement fitted = new(Vector2.Zero, 2f);
         ScreenPlacement whole = new(new Vector2(40f, 10f), 3f);
 
+        sampler.Suspend(none);
+        Assert.True(sampler.Resume(none, still, fitted, Vector2.Zero, [], []).PointerRemapped);
         Assert.False(sampler.Resume(none, still, fitted, Vector2.Zero, [], []).PointerRemapped);
 
         DeviceSnapshot remapped = sampler.Resume(none, still, whole, Vector2.Zero, [], []);

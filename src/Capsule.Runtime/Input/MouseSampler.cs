@@ -11,16 +11,16 @@ namespace Capsule.Runtime.Input;
 // released or pressed again. The first active sample reports no notch and no press. A sample whose
 // screen placement differs from the previous active sample's reports the pointer remapped, and so does
 // the next active sample if its pointer moved, because the OS can report a still mouse's place in the
-// changed window a sample late. The canvas moving under a still mouse is then no motion. The first
-// active sample after focus returns is no remap, because the mouse was free to move while the window
-// was away.
+// changed window a sample late. The canvas moving under a still mouse is then no motion. A run's first
+// active sample is a remap too, because it finds the mouse where it already was. The first active sample
+// after focus returns is none, because the mouse was free to move while the window was away.
 internal sealed class MouseSampler
 {
     // Canvas pixels, as last sampled while the window was active. The canvas origin until then.
     private Vector2 _pointer;
 
-    // The placement the last active sample mapped the pointer through.
-    private ScreenPlacement _placement;
+    // The placement the last active sample mapped the pointer through. Null until the first.
+    private ScreenPlacement? _placement;
 
     // Whether the last active sample's placement changed. This sample's pointer may still be settling.
     private bool _settling;
@@ -97,7 +97,7 @@ internal sealed class MouseSampler
     {
         Vector2 pointer = placement.ToCanvas(window);
         bool replaced = _active && placement != _placement;
-        bool remapped = replaced || (_active && _settling && pointer != _pointer);
+        bool remapped = _placement is null || replaced || (_active && _settling && pointer != _pointer);
         _settling = replaced;
         _placement = placement;
         if (!_active)
