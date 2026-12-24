@@ -8,6 +8,9 @@ namespace Capsule.Build.Configuration;
 /// <summary>Reads each of the build's own authored JSON formats as exactly what its classes declare.</summary>
 internal static class StrictJson
 {
+    /// <summary>How a <see cref="JsonDocument"/> reads an authored file, whose comments it skips.</summary>
+    internal static readonly JsonDocumentOptions Authored = new() { CommentHandling = JsonCommentHandling.Skip };
+
     /// <summary>Reads the file at <paramref name="path"/> as one <typeparamref name="T"/>.</summary>
     /// <param name="members">What a refusal calls the format's members, as <c>kind or setting</c>.</param>
     /// <param name="nullFix">
@@ -29,7 +32,7 @@ internal static class StrictJson
         ReadOnlyMemory<byte> text = Unmarked(json);
         try
         {
-            using JsonDocument document = JsonDocument.Parse(text);
+            using JsonDocument document = JsonDocument.Parse(text, Authored);
             if (nullFix is not null && NullAt(document.RootElement, "$") is { } at)
             {
                 throw new FormatException($"has a null at {at}. {nullFix} {shape}");

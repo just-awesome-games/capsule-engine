@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using Capsule.Scenes;
 using Capsule.Tests.Documents;
 
@@ -47,6 +48,19 @@ public sealed class NativeSceneToolTests
         workspace.Succeed();
 
         Assert.Equal("player", Load(workspace.Full(ToolWorkspace.Out + "/assets/upper-halls/hall.scene.json.gz")).Entries[1].Type);
+    }
+
+    // Read as text, the byte would ship as a replacement character.
+    [Fact]
+    public void ADocumentThatIsNotUtf8_FailsTheBuildNamingIt()
+    {
+        using ToolWorkspace workspace = new();
+        workspace.Write("Assets/Scenes/hall.scene.json", Encoding.Latin1.GetBytes("""{"entities": [{"type": "coin", "name": "café"}]}"""));
+
+        string errors = workspace.Fail();
+
+        Assert.Contains("Assets/Scenes/hall.scene.json", errors, StringComparison.Ordinal);
+        Assert.Contains("Save the file as UTF-8", errors, StringComparison.Ordinal);
     }
 
     // Every shipped document reaches the generator with its baseScene, and its key reaches the game as a SceneKey.

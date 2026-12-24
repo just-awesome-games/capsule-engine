@@ -42,7 +42,7 @@ public sealed class AuthorableAttribute : Attribute
     /// <summary>Whether every document object of the declaring class must author the member.</summary>
     /// <remarks>
     /// A mandatory entity reference, or array of them, on an entity or a scene class uses C#'s
-    /// <see langword="required"/> instead. A class a document writes as an object inside an entry refuses
+    /// <see langword="required"/> instead, since code and the scene both set it after construction. A class a document writes as an object inside an entry refuses
     /// <see langword="required"/>, and there Required marks an entity reference too, on a nullable member.
     /// </remarks>
     public bool Required { get; set; }

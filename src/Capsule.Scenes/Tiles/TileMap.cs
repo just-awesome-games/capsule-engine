@@ -19,7 +19,8 @@ namespace Capsule.Tiles;
 /// <para>
 /// A scene document places one by the type key <c>tile-map</c>, whose <c>tiles</c> names a <c>.tilemap.json</c>. The
 /// map is built before a subclass constructor body runs. Every map placed from one file reads the same cells, and an
-/// edit copies only the blocks of 16 by 16 tiles it changes.
+/// edit copies only the blocks of 16 by 16 tiles it changes. An entry with no <c>name</c> takes its file's, as
+/// <c>terrain</c> for <c>scenes/hall/terrain.tilemap.json</c>.
 /// </para>
 /// </remarks>
 [TypeKey(Key)]
@@ -87,6 +88,12 @@ public class TileMap : Entity
         if (Tiles is not { } file)
         {
             throw new ArgumentException("A spawn built in code names no tiles. Build the map with its tile set and size, and paint it.", nameof(spawn));
+        }
+
+        if (spawn.Name is null)
+        {
+            string path = spawn.Members.String(TileFiles.Member);
+            Name = path[(path.LastIndexOf('/') + 1)..^TileMapFile.Extension.Length];
         }
 
         Anchored = true;

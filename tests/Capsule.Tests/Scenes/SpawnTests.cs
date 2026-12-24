@@ -14,7 +14,7 @@ public sealed class SpawnTests
             new SceneDocumentEntry("wyvern")));
 
         Assert.Contains("wyvern", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("chest, player", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("chest, entity, player", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

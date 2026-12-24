@@ -86,15 +86,41 @@ its class marks `[Authorable]`:
 | Object | Reserved keys | Every other key sets a member of |
 | --- | --- | --- |
 | The document | `$schema`, `baseScene`, `entities` | the composing scene: the class claiming the document, the `baseScene` it names, or `Scene`, whose own are `size`, `clearColor`, `ambient`, `unlit` and `camera` |
-| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `scrollFactor`, `scrollOffset`, `visible`, `tint`, `unlit` | the entity class its `type` names |
+| An entry | `type`, `id`, `name`, `x`, `y`, `rotation` (degrees), `scale`, `zIndex`, `scrollFactor`, `scrollOffset`, `visible`, `tint`, `unlit`, `children` | the entity class its `type` names |
 | A member's object | `type` | the object the member holds, or else a new one of the member's class or of the subclass its `type` names |
+
+The order of the entries is part of the scene. They are built and stepped from the top of the file down, and the order
+breaks ties in [draw order](rendering.md#two-layers-and-draw-order). Moving an entry can change how the scene plays.
 
 An entry's spawn keys reach the entity's constructor as an `EntitySpawn`. An `id` is needed only on an entry
 another names. It is lower-case letters and digits, starting with a letter, in words joined by single hyphens. It is
 unique in the document and no part of the entity. A `name` sets the entity's `Name`, which `Scene.FindFirst<T>(name)`
-finds it by, and an entity with none answers to its type name. `AuthorableAttribute` documents how a key is named and when a value lands. The format's JSON Schema documents
+finds it by. A tile map with none takes its file's name, as `terrain` above, and any other entity answers to its type
+name. `AuthorableAttribute` documents how a key is named and when a value lands. The format's JSON Schema documents
 every reserved field ([Editor completion](configuring-assets.md#editor-completion)). An invalid document throws
 `SceneDocumentFormatException`, naming the defect.
+
+### Nested entries
+
+An entry's `children` are entries of the same form, and can have their own. This lamp hangs 24 units below its platform
+and rides it:
+
+```json
+{ "type": "platform", "x": 432, "y": 170, "children": [
+  { "type": "lamp", "y": 24 }
+] }
+```
+
+The platform is the lamp's `Entity.Parent`, and [parenting](entities.md#parenting) means what it does in code. The lamp's
+`x`, `y` and `rotation` are from the platform's own, its `zIndex` adds to the platform's, and it leaves the scene with the
+platform. `scrollFactor` and `scrollOffset` go on the outermost entry, which everything nested in it scrolls with. A tile
+map can hold children and cannot be one.
+
+The type `entity` places an entity with no class, as a group or a pivot for the entries nested in it. Nest entries that
+move, draw or leave together. Nesting is no way to sort a long list, since each place in it is then a sum.
+
+A child is linked to its parent once its own constructor returns. Both see each other from `OnStart` on, and a class that
+needs its place in the world reads `WorldPosition` there.
 
 ### Member values
 
@@ -234,7 +260,7 @@ another. A cell is painted with the rule tile's name, and `TileType.Rules` holds
 
 ### Entries and composition
 
-Every `type` names an entity class: the engine's `tile-map`, or one in the game's logic assembly. A concrete
+Every `type` names an entity class: the engine's `tile-map` or plain `entity`, or one in the game's logic assembly. A concrete
 `Entity` with one public constructor taking an `EntitySpawn` claims the key its namespace names. Any other parameter
 is optional, for what only code passes. Code places the same entity through the same constructor with
 `new EntitySpawn(position) { Rotation = turn }`.

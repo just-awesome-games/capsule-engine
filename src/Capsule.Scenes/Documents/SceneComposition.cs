@@ -4,7 +4,8 @@ using Capsule.Tiles;
 
 namespace Capsule.Scenes;
 
-// Composes a scene document into a scene: one entity per entry in authored order, then the scene's own members.
+// Composes a scene document into a scene: one entity per entry in authored order, each under its own entry's parent,
+// then the scene's own members.
 internal static class SceneComposition
 {
     // Adds every entry's entity to scene and applies the document's members. Returns every texture and
@@ -16,33 +17,43 @@ internal static class SceneComposition
 
         // References are set once every entry is constructed. A reference may name a later entry.
         ReadOnlySpan<SceneDocumentEntry> entries = content.Document.Entries;
-        int ids = 0;
-        foreach (ref readonly SceneDocumentEntry entry in entries)
-        {
-            ids += entry.Id is null ? 0 : 1;
-        }
-
-        Dictionary<string, Entity> placed = new(ids);
         AssetCollection assets = new();
-        AuthoredMembers.Composition composition = new(content.Document, placed, assets);
+        AuthoredMembers.Composition composition = new(content.Document, assets);
+        Entity? parent = null;
+        int depth = 0;
         for (int i = 0; i < entries.Length; i++)
         {
             SceneDocumentEntry entry = entries[i];
-            AuthoredMembers authored = new(composition, entry, i);
+            AuthoredMembers authored = new(composition, entry.Authored, i);
+
+            // Up from the last entity built, to the one this entry is nested in or to null for a root.
+            for (; depth > entry.Depth; depth--)
+            {
+                parent = parent!.Parent;
+            }
+
             Entity entity;
             try
             {
                 entity = content.Entities.Create(entry.Spawn with { Type = entry.Type }, authored);
+                if (parent is null)
+                {
+                    scene.Add(entity);
+                }
+                else
+                {
+                    entity.Parent = parent;
+                }
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 throw authored.Refused(ex);
             }
 
-            scene.Add(entity);
+            (parent, depth) = (entity, entry.Depth + 1);
             if (entry.Id is { } id)
             {
-                placed.Add(id, entity);
+                composition.Placed.Add(id, entity);
             }
 
             // The size the scene authors, applied below, overrides the one its maps span.
@@ -52,20 +63,20 @@ internal static class SceneComposition
             }
         }
 
-        composition.Finish();
+        composition.Link();
 
         // The scene's own members land once every entry is built, before a subclass constructor body runs.
-        AuthoredMembers members = new(content.Document, placed, assets);
+        AuthoredMembers members = new(composition, content.Document.Authored, -1);
         try
         {
-            content.Apply?.Invoke(scene, members);
+            (content.Apply ?? (static (_, members) => members.Declares()))(scene, members);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             throw members.Refused(ex);
         }
 
-        members.Finish();
+        composition.Link();
         return assets;
     }
 }

@@ -26,7 +26,7 @@ internal static class TileStep
             set => Derivation.Of(set.Source, $"rows={set.File.Rows};{shipping}"),
             (set, files) => files.Write(
                 ShippedName(set.Source),
-                path => ShippedSceneDocument.Write(TileSetFile.Ship(File.ReadAllBytes(pass.Full(set.Source.Path)), set.File.Rows), path, level)));
+                path => ShippedSceneDocument.Write(TileSetFile.Ship(set.Source.Key, File.ReadAllBytes(pass.Full(set.Source.Path)), set.File.Rows), path, level)));
         foreach ((Source source, TileSetFile file) in sets)
         {
             if (file.Named.Any())

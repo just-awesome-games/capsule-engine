@@ -2,18 +2,20 @@
   "entities": [
     {
       "id": "anchor",
-      "type": "fixture-entity"
+      "type": "fixture-entity",
+      "children": [
+        {
+          "type": "beacon",
+          "route": "cave\u003Evault",
+          "band": 3,
+          "charge": 3,
+          "anchor": "anchor"
+        }
+      ]
     },
     {
       "type": "tile-map",
       "tiles": "scenes/fixture/terrain.tilemap.json"
-    },
-    {
-      "type": "beacon",
-      "route": "cave\u003Evault",
-      "band": 3,
-      "charge": 3,
-      "anchor": "anchor"
     }
   ]
 }

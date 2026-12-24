@@ -112,19 +112,29 @@ public sealed class AuthorableObjectTests
         Assert.Same(scene.Entities[1], Member(Member(scene.Entities[0], "Trigger")!, "Target"));
     }
 
-    [Fact]
-    public void AKeyNoNestedMemberTakes_FailsTheLoadNamingItsPath() =>
+    // A held object keeps its class. Its type key is refused as one no member takes is.
+    [Theory]
+    [InlineData("\"dely\": 2, \"tagret\": 1", "sets 'trigger.dely', 'trigger.tagret', which no authorable member takes. 'trigger's authorable members are: target, delay.")]
+    [InlineData("\"type\": \"trigger\"", "sets 'trigger.type', but 'trigger' fills the object its member holds and has no setter to take another.")]
+    public void AKeyNoNestedMemberTakes_FailsTheLoadNamingItsPath(string authored, string defect) =>
         GeneratorHarness.AssertLoadRefused(
-            () => Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp", "dely": 2}}]}"""),
-            "scene document 'scenes/room': entities[1] ('switch') ",
-            "sets 'trigger.dely', which no authorable member takes. 'trigger's authorable members are: target, delay.");
+            () => Composed($$"""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp", {{authored}} } }]}"""),
+            "scene document 'scenes/room': entities[1] ('switch' at (0, 0)) ",
+            defect);
+
+    [Fact]
+    public void AKeyOnAnEntryWhoseClassAuthorsNone_FailsTheLoad() =>
+        GeneratorHarness.AssertLoadRefused(
+            () => Composed("""{"entities": [{"type": "lamp", "glow": 2}]}"""),
+            "scene document 'scenes/room': entities[0] ('lamp' at (0, 0)) ",
+            "sets 'glow', which no authorable member takes. Its authorable members are: none.");
 
     // An abstract member's class is never constructed. An object without a type has nothing to fill.
     [Fact]
     public void AnAbstractMemberWithNoType_FailsTheLoadNamingTheTypes() =>
         GeneratorHarness.AssertLoadRefused(
             () => Composed("""{"entities": [{"id": "lamp", "type": "lamp"}, {"type": "switch", "trigger": {"target": "lamp"}, "movement": {"speed": 30}}]}"""),
-            "scene document 'scenes/room': entities[1] ('switch') ",
+            "scene document 'scenes/room': entities[1] ('switch' at (0, 0)) ",
             "sets 'movement' with no type, and the member holds no object to fill. Write one of: patrol.");
 
     // A subclass's Fill sets what its base's Fill sets by calling it. Generated code then does not grow with inherited
@@ -174,7 +184,7 @@ public sealed class AuthorableObjectTests
         object dash = Member(scene.Entities[1], "Movement")!;
 
         Assert.Contains("Fill_Game_Movement(target, members);", patrol, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"speed\"", patrol, StringComparison.Ordinal);
+        Assert.DoesNotContain("Has(\"speed\")", patrol, StringComparison.Ordinal);
         Assert.Equal(("slow", 4f), ((string)Member(Member(scene.Entities[0], "Movement")!, "Speed")!, (float)Member(Member(scene.Entities[0], "Movement")!, "Reach")!));
         Assert.Equal(9f, (float)dash.GetType().GetProperty("Speed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)!.GetValue(dash)!);
     }

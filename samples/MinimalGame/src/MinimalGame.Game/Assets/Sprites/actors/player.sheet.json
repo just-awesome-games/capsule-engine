@@ -1,174 +1,32 @@
 {
   "$schema": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/sheet.schema.json",
   "texture": "textures/actors/player.png",
-  "sockets": [
-    {
-      "name": "muzzle"
-    }
-  ],
-  "boxes": [
-    {
-      "name": "hurt"
-    }
-  ],
-  "events": [
-    {
-      "name": "footstep"
-    }
-  ],
+  "sockets": [{ "name": "muzzle" }],
+  "boxes": [{ "name": "hurt" }],
+  "events": [{ "name": "footstep" }],
   "frames": [
-    {
-      "name": "idle-0",
-      "x": 0,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          4
-        ]
-      },
-      "boxes": {
-        "hurt": {
-          "x": 1,
-          "y": 1,
-          "width": 6,
-          "height": 6
-        }
-      }
-    },
-    {
-      "name": "idle-1",
-      "x": 8,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          4
-        ]
-      }
-    },
-    {
-      "name": "walk-0",
-      "x": 16,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          4
-        ]
-      }
-    },
-    {
-      "name": "walk-1",
-      "x": 24,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          3
-        ]
-      }
-    },
-    {
-      "name": "walk-2",
-      "x": 32,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          4
-        ]
-      }
-    },
-    {
-      "name": "walk-3",
-      "x": 40,
-      "y": 0,
-      "width": 8,
-      "height": 8,
-      "pivot": [
-        4,
-        8
-      ],
-      "sockets": {
-        "muzzle": [
-          8,
-          5
-        ]
-      }
-    }
+    { "name": "idle-0", "x": 0, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 4] }, "boxes": { "hurt": { "x": 1, "y": 1, "width": 6, "height": 6 } } },
+    { "name": "idle-1", "x": 8, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 4] } },
+    { "name": "walk-0", "x": 16, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 4] } },
+    { "name": "walk-1", "x": 24, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 3] } },
+    { "name": "walk-2", "x": 32, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 4] } },
+    { "name": "walk-3", "x": 40, "y": 0, "width": 8, "height": 8, "pivot": [4, 8], "sockets": { "muzzle": [8, 5] } }
   ],
   "clips": [
     {
-      "name": "idle",
-      "loop": true,
+      "name": "idle", "loop": true,
       "frames": [
-        {
-          "frame": "idle-0",
-          "ticks": 30
-        },
-        {
-          "frame": "idle-1",
-          "ticks": 30
-        }
+        { "frame": "idle-0", "ticks": 30 },
+        { "frame": "idle-1", "ticks": 30 }
       ]
     },
     {
-      "name": "walk",
-      "loop": true,
+      "name": "walk", "loop": true,
       "frames": [
-        {
-          "frame": "walk-0",
-          "ticks": 6
-        },
-        {
-          "frame": "walk-1",
-          "ticks": 6,
-          "events": [
-            "footstep"
-          ]
-        },
-        {
-          "frame": "walk-2",
-          "ticks": 6
-        },
-        {
-          "frame": "walk-3",
-          "ticks": 6,
-          "events": [
-            "footstep"
-          ]
-        }
+        { "frame": "walk-0", "ticks": 6 },
+        { "frame": "walk-1", "ticks": 6, "events": ["footstep"] },
+        { "frame": "walk-2", "ticks": 6 },
+        { "frame": "walk-3", "ticks": 6, "events": ["footstep"] }
       ]
     }
   ]

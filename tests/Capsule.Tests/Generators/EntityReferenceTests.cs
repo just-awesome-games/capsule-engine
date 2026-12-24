@@ -81,7 +81,7 @@ public sealed class EntityReferenceTests
             {"id": "shuttle", "type": "shuttle", "x": 0, "y": 0}
             """;
 
-        GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[0] ('floor-switch') ", fix);
+        GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[0] ('floor-switch' at (0, 0)) ", fix);
     }
 
     // One spelling per kind: a mandatory reference is C#'s required, and Required = true is for every other member.

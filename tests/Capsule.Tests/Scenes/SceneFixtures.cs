@@ -292,6 +292,13 @@ internal static partial class SceneFixtures
         internal EntitySpawn Spawn { get; } = spawn;
     }
 
+    /// <summary>An entity whose constructor adds a collider, which refuses a turn and a scroll.</summary>
+    internal sealed class Solid : Entity
+    {
+        internal Solid(EntitySpawn spawn)
+            : base(spawn) => Add(new BoxCollider2D(new Vector2(8f)));
+    }
+
     /// <summary>A renderer counting its draws, each a 1x1 frame at its entity.</summary>
     internal sealed class CountingRenderer : Renderer
     {

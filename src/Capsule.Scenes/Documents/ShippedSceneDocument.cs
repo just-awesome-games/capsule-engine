@@ -53,8 +53,7 @@ internal static class ShippedSceneDocument
         }
     }
 
-    // Throws SceneDocumentFormatException when the file is not gzip. A document keeps the inflated bytes as the bytes of
-    // its members. content is seekable, as shipped content is.
+    // Throws SceneDocumentFormatException when the file is not gzip. content is seekable, as shipped content is.
     internal static byte[] Inflate(Stream content)
     {
         byte[] json;

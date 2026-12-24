@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Capsule.Assets;
 using Capsule.Build.Configuration;
@@ -203,6 +204,7 @@ internal sealed class ClipFrameJson
 // Reflection-based serialization is off solution-wide. A member the format does not declare fails the sheet.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(SheetJson))]
 internal sealed partial class SheetJsonContext : JsonSerializerContext;

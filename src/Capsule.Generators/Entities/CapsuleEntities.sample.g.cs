@@ -33,13 +33,14 @@ namespace Capsule.Generated
 
         private static void Apply_Game_FloorSwitch(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("lamp");
             global::Game.FloorSwitch entity = (global::Game.FloorSwitch)placed;
             members.Link(entity, static (owner, linked) => ((global::Game.FloorSwitch)owner).Lamp = linked.Entity<global::Game.Lamp>("lamp"));
-            members.Declares("lamp");
         }
 
         private static void Apply_Game_Lamp(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("glow", "icon", "charge");
             global::Game.Lamp entity = (global::Game.Lamp)placed;
             SetGlow(entity, members.Name("glow") switch
             {
@@ -55,43 +56,42 @@ namespace Capsule.Generated
             {
                 SetCharge(entity) = members.Int("charge");
             }
-            members.Declares("glow, icon, charge");
         }
 
         private static void Apply_Game_Portal(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("exit");
             global::Game.Portal entity = (global::Game.Portal)placed;
             if (members.Has("exit"))
             {
-                Object_Game_Exit(entity.Exit, members.Object("exit"), replaces: false);
+                Object_Game_Exit(entity.Exit, members.Object("exit", replaces: false));
             }
-            members.Declares("exit");
         }
 
         private static void Apply_Capsule_Tiles_TileMap(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("tiles", "collider");
             global::Capsule.Tiles.TileMap entity = (global::Capsule.Tiles.TileMap)placed;
-            SetTiles(entity, members.IsNull("tiles") ? null : members.TileMap("tiles", static tile => Object_Capsule_Tiles_TileType(null, tile, replaces: true)));
+            SetTiles(entity, members.IsNull("tiles") ? null : members.TileMap("tiles", static tile => Object_Capsule_Tiles_TileType(null, tile)));
             if (members.Has("collider"))
             {
                 SetCollider(entity, members.Bool("collider"));
             }
-            members.Declares("tiles, collider");
         }
 
-        private static global::Capsule.Tiles.TileFrame Object_Capsule_Tiles_TileFrame(global::Capsule.Tiles.TileFrame? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
+        private static global::Capsule.Tiles.TileFrame Object_Capsule_Tiles_TileFrame(global::Capsule.Tiles.TileFrame? held, global::Capsule.Scenes.AuthoredMembers members) => members.Type() switch
         {
             null => Fill_Capsule_Tiles_TileFrame(held ?? new global::Capsule.Tiles.TileFrame(), members),
             _ => throw members.NotAType(""),
         };
 
-        private static global::Capsule.Tiles.TileRule Object_Capsule_Tiles_TileRule(global::Capsule.Tiles.TileRule? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
+        private static global::Capsule.Tiles.TileRule Object_Capsule_Tiles_TileRule(global::Capsule.Tiles.TileRule? held, global::Capsule.Scenes.AuthoredMembers members) => members.Type() switch
         {
             null => Fill_Capsule_Tiles_TileRule(held ?? new global::Capsule.Tiles.TileRule(), members),
             _ => throw members.NotAType(""),
         };
 
-        private static global::Capsule.Tiles.TileType Object_Capsule_Tiles_TileType(global::Capsule.Tiles.TileType? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
+        private static global::Capsule.Tiles.TileType Object_Capsule_Tiles_TileType(global::Capsule.Tiles.TileType? held, global::Capsule.Scenes.AuthoredMembers members) => members.Type() switch
         {
             null => held switch
             {
@@ -103,7 +103,7 @@ namespace Capsule.Generated
             _ => throw members.NotAType("ice"),
         };
 
-        private static global::Game.Exit Object_Game_Exit(global::Game.Exit? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
+        private static global::Game.Exit Object_Game_Exit(global::Game.Exit? held, global::Capsule.Scenes.AuthoredMembers members) => members.Type() switch
         {
             null => Fill_Game_Exit(held ?? new global::Game.Exit(), members),
             _ => throw members.NotAType(""),
@@ -111,14 +111,15 @@ namespace Capsule.Generated
 
         private static global::Capsule.Tiles.TileFrame Fill_Capsule_Tiles_TileFrame(global::Capsule.Tiles.TileFrame target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("cell", "ticks");
             SetCell(target, members.Int("cell"));
             SetTicks(target, members.Int("ticks"));
-            members.Declares("cell, ticks");
             return target;
         }
 
         private static global::Capsule.Tiles.TileRule Fill_Capsule_Tiles_TileRule(global::Capsule.Tiles.TileRule target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("cell", "joined");
             SetCell(target, members.Int("cell"));
             if (members.Has("joined"))
             {
@@ -136,23 +137,23 @@ namespace Capsule.Generated
                     _ => (ulong?)null,
                 }, "none, up, right, down, left, upRight, downRight, downLeft, upLeft")));
             }
-            members.Declares("cell, joined");
             return target;
         }
 
         private static global::Capsule.Tiles.TileType Fill_Capsule_Tiles_TileType(global::Capsule.Tiles.TileType target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("cell", "frames", "rules", "terrain", "joins", "layer", "shape", "oneWay", "solidSides", "surfaceVelocity");
             if (members.Has("cell"))
             {
                 SetCell(target, members.IsNull("cell") ? null : members.Int("cell"));
             }
             if (members.Has("frames"))
             {
-                SetFrames(target, members.IsNull("frames") ? null : members.Array<global::Capsule.Tiles.TileFrame>("frames", static element => Object_Capsule_Tiles_TileFrame(null, element.Object("frames"), replaces: true)));
+                SetFrames(target, members.IsNull("frames") ? null : members.Array<global::Capsule.Tiles.TileFrame>("frames", static element => Object_Capsule_Tiles_TileFrame(null, element.Object("frames", replaces: true))));
             }
             if (members.Has("rules"))
             {
-                SetRules(target, members.IsNull("rules") ? null : members.Array<global::Capsule.Tiles.TileRule>("rules", static element => Object_Capsule_Tiles_TileRule(null, element.Object("rules"), replaces: true)));
+                SetRules(target, members.IsNull("rules") ? null : members.Array<global::Capsule.Tiles.TileRule>("rules", static element => Object_Capsule_Tiles_TileRule(null, element.Object("rules", replaces: true))));
             }
             if (members.Has("terrain"))
             {
@@ -182,25 +183,24 @@ namespace Capsule.Generated
             {
                 SetSurfaceVelocity(target, members.Vector2("surfaceVelocity"));
             }
-            members.Declares("cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity");
             return target;
         }
 
         private static global::Game.Exit Fill_Game_Exit(global::Game.Exit target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("destination");
             target.Destination = members.Scene("destination", FindScene);
-            members.Declares("destination");
             return target;
         }
 
         private static global::Game.Ice Fill_Game_Ice(global::Game.Ice target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("cell", "frames", "rules", "terrain", "joins", "layer", "shape", "oneWay", "solidSides", "surfaceVelocity", "grip");
             Fill_Capsule_Tiles_TileType(target, members);
             if (members.Has("grip"))
             {
                 SetGrip(target, members.Float("grip"));
             }
-            members.Declares("cell, frames, rules, terrain, joins, layer, shape, oneWay, solidSides, surfaceVelocity, grip");
             return target;
         }
 

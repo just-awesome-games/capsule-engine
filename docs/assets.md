@@ -25,6 +25,8 @@ An asset is a file under the logic project's `Assets/`. The build names each one
 
 One extension is one kind of asset. Variation within a kind is configuration.
 
+Every JSON file above takes `//` and `/* */` comments, which the build never ships.
+
 ## Named assets
 
 Assets are authored anywhere under `Assets/` in the logic project, organized any way the game likes.

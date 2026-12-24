@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Capsule.Assets;
@@ -23,12 +25,8 @@ namespace Capsule.Scenes;
 /// <see cref="SceneDocumentFormatException"/> naming the entry or the document, the key path and the form to write.
 /// The applier checks <see cref="Has"/> before reading an optional member and <see cref="IsNull"/> before
 /// reading a nullable one. <see cref="Array{T}"/> hands each element to the applier's read as a
-/// value of its own, whose reads take the array's key. Once the owner is composed, a key no read asked for
-/// at any level fails the same way.
-/// <para>
-/// A scene document keeps the keys of each object <see cref="Object(string)"/> visits outside an array. Every later
-/// composition of the same document reuses them instead of reading its JSON again. A repeated key reads its last value.
-/// </para>
+/// value of its own, whose reads take the array's key. The applier first names every key its class takes to
+/// <see cref="Declares"/>, which fails the same way on any other.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public readonly struct AuthoredMembers
@@ -41,66 +39,70 @@ public readonly struct AuthoredMembers
     // What every owner of one composition shares, or null for a spawn built in code.
     private readonly Composition? _owner;
 
-    private readonly AuthoredObject? _members;
+    // The object holding the members beside its reserved keys, undefined when none are authored, or one element of an
+    // authored array.
+    private readonly JsonElement _value;
+
+    // The element's index, or -1 for the members themselves.
+    private readonly int _index;
 
     // The key path from the owner to these values, as "exit." or "items[2].", and empty at the top.
     private readonly string _path;
 
-    // One element of an authored array and its index, or an index of -1 for the members themselves.
-    private readonly ReadOnlyMemory<byte> _element;
-    private readonly int _index;
-
     // The owner's index among the document's entries, or -1 for the document itself.
     private readonly int _entry;
 
-    // Where the composition notes what every read at this level asked for, or -1 when the members carry no key. A
-    // spawn built in code has no composition and reads no level.
-    private readonly int _level;
+    // Whether the member holding this object takes another in its place, which the object's type key names.
+    private readonly bool _replaces;
 
-    // An entry's members within composition, whose Finish reads them once every entry is constructed.
-    internal AuthoredMembers(Composition composition, SceneDocumentEntry entry, int index)
-        : this(composition, index, entry.Authored, string.Empty)
-    {
-    }
+    // Whether the applier of the class composed has named its keys. A base class's applier then names fewer.
+    private readonly bool _declared;
 
-    // The scene document's own members, read once every entry is constructed.
-    internal AuthoredMembers(SceneDocument scene, Dictionary<string, Entity> placed, AssetCollection assets)
-        : this(new Composition(scene, placed, assets), -1, scene.Authored, string.Empty)
+    // The members authored holds for the document's entry at index entry, or for the document itself at -1.
+    internal AuthoredMembers(Composition owner, JsonElement authored, int entry)
+        : this(owner, authored, string.Empty, entry, replaces: false)
     {
     }
 
     // The members of one tile a tile set file lists, at path within it.
-    internal AuthoredMembers(Composition file, AuthoredObject members, string path)
-        : this(file, -1, members, path)
+    internal AuthoredMembers(Composition file, JsonElement tile, string path)
+        : this(file, tile, path, -1, replaces: true)
     {
     }
 
-    private AuthoredMembers(Composition owner, int entry, AuthoredObject? members, string path)
+    private AuthoredMembers(Composition owner, JsonElement authored, string path, int entry, bool replaces)
     {
         _owner = owner;
-        _members = members;
-        _path = path;
+        _value = authored;
         _index = -1;
+        _path = path;
         _entry = entry;
-        _level = members is { Keys.Length: > 0 } ? owner.AddLevel(entry, members, path) : -1;
+        _replaces = replaces;
     }
 
     // One element of an authored array, read by the array's key.
-    private AuthoredMembers(AuthoredMembers array, ReadOnlyMemory<byte> element, int index)
+    private AuthoredMembers(AuthoredMembers array, JsonElement element, int index)
     {
         this = array;
-        _element = element;
+        _value = element;
         _index = index;
+    }
+
+    // These members with their keys named.
+    private AuthoredMembers(AuthoredMembers members)
+    {
+        this = members;
+        _declared = true;
     }
 
     /// <summary>Whether the members author <paramref name="key"/>, as a JSON null included.</summary>
     public bool Has(string key) => Find(key, out _);
 
     /// <summary>Whether the members author <paramref name="key"/> as a JSON null.</summary>
-    public bool IsNull(string key) => Find(key, out ReadOnlyMemory<byte> value) && AuthoredValue.Kind(value.Span) == JsonValueKind.Null;
+    public bool IsNull(string key) => Find(key, out JsonElement value) && value.ValueKind == JsonValueKind.Null;
 
     /// <summary>Reads a <see langword="bool"/>, written <c>true</c> or <c>false</c>.</summary>
-    public bool Bool(string key) => AuthoredValue.Kind(Authored(key).Span) switch
+    public bool Bool(string key) => Authored(key).ValueKind switch
     {
         JsonValueKind.True => true,
         JsonValueKind.False => false,
@@ -109,24 +111,24 @@ public readonly struct AuthoredMembers
 
     /// <summary>Reads an <see langword="int"/>, written as a whole number in range.</summary>
     public int Int(string key) =>
-        AuthoredValue.TryInt(Authored(key).Span, out int read)
+        Authored(key) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int read)
             ? read
             : throw Mismatch(key, "int", "a whole number from -2147483648 to 2147483647");
 
     /// <summary>Reads a <see langword="float"/>, written as a finite number.</summary>
     public float Float(string key) =>
-        AuthoredValue.TryFloat(Authored(key).Span, out float read) ? read : throw Mismatch(key, "float", "a finite number");
+        TryFloat(Authored(key), out float read) ? read : throw Mismatch(key, "float", "a finite number");
 
     /// <summary>Reads a <see langword="string"/>.</summary>
     public string String(string key) =>
-        AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, "string", "a string in quotes");
+        Quoted(Authored(key)) ?? throw Mismatch(key, "string", "a string in quotes");
 
     /// <summary>Reads a <see cref="System.Numerics.Vector2"/>, written <c>[x, y]</c> with both finite.</summary>
     public Vector2 Vector2(string key)
     {
         Span<float> read = stackalloc float[2];
 
-        return AuthoredValue.TryFloats(Authored(key), read)
+        return TryFloats(Authored(key), read)
             ? new Vector2(read[0], read[1])
             : throw Mismatch(key, "Vector2", "[x, y] with both numbers finite");
     }
@@ -139,7 +141,7 @@ public readonly struct AuthoredMembers
     {
         Span<float> read = stackalloc float[4];
 
-        return AuthoredValue.TryFloats(Authored(key), read)
+        return TryFloats(Authored(key), read)
             && read[2] >= read[0]
             && read[3] >= read[1]
             ? Capsule.Rendering.Rect.FromEdges(read[0], read[1], read[2], read[3])
@@ -152,7 +154,7 @@ public readonly struct AuthoredMembers
     /// </summary>
     public Path2D Path(string key)
     {
-        if (AuthoredValue.Kind(Authored(key).Span) != JsonValueKind.Array)
+        if (Authored(key).ValueKind != JsonValueKind.Array)
         {
             throw Mismatch(key, "Path2D", "its points, [[x, y], [x, y]]");
         }
@@ -169,13 +171,13 @@ public readonly struct AuthoredMembers
 
     /// <summary>Reads a <see cref="ColorRgba"/>, written <c>"#rrggbb"</c> or <c>"#rrggbbaa"</c>.</summary>
     public ColorRgba Color(string key) =>
-        AuthoredValue.TryColor(Authored(key).Span, out ColorRgba read)
+        ColorRgba.TryReadHex(Quoted(Authored(key)), out ColorRgba read)
             ? read
             : throw Mismatch(key, "ColorRgba", "\"#rrggbb\" or \"#rrggbbaa\"");
 
     /// <summary>Reads the enum member or definition the members name, which the applier then matches.</summary>
     public string Name(string key) =>
-        AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, "a name", "a name in quotes");
+        Quoted(Authored(key)) ?? throw Mismatch(key, "a name", "a name in quotes");
 
     /// <summary>The failure for a name that matches none of <paramref name="names"/>.</summary>
     /// <param name="key">The member's key.</param>
@@ -193,8 +195,8 @@ public readonly struct AuthoredMembers
     public ulong Flags(string key, Func<string, ulong?> member, string names)
     {
         ArgumentNullException.ThrowIfNull(member);
-        ReadOnlyMemory<byte> value = Authored(key);
-        if (AuthoredValue.String(value.Span) is not { } text)
+        JsonElement value = Authored(key);
+        if (Quoted(value) is not { } text)
         {
             throw Mismatch(key, "flags", "member names in quotes, joined by commas");
         }
@@ -280,17 +282,18 @@ public readonly struct AuthoredMembers
     public T[] Array<T>(string key, Func<AuthoredMembers, T> element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        ReadOnlyMemory<byte> value = Authored(key);
-        if (AuthoredValue.Kind(value.Span) != JsonValueKind.Array)
+        JsonElement value = Authored(key);
+        if (value.ValueKind != JsonValueKind.Array)
         {
             throw Mismatch(key, typeof(T).Name + "[]", "an array, [a, b, c]");
         }
 
-        T[] read = new T[AuthoredValue.Count(value)];
-        AuthoredValue.Elements elements = new(value);
-        for (int i = 0; elements.Next(out ReadOnlyMemory<byte> item); i++)
+        T[] read = new T[value.GetArrayLength()];
+        int index = 0;
+        foreach (JsonElement item in value.EnumerateArray())
         {
-            read[i] = element(new AuthoredMembers(this, item, i));
+            read[index] = element(new AuthoredMembers(this, item, index));
+            index++;
         }
 
         return read;
@@ -305,7 +308,7 @@ public readonly struct AuthoredMembers
     public TileMapFile TileMap(string key, Func<AuthoredMembers, TileType> tile)
     {
         ArgumentNullException.ThrowIfNull(tile);
-        string path = AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, "a tile map", "a tile map's path, as \"scenes/hall/floor.tilemap.json\"");
+        string path = Quoted(Authored(key)) ?? throw Mismatch(key, "a tile map", "a tile map's path, as \"scenes/hall/floor.tilemap.json\"");
         TileMapFile file = _owner!.TileFiles.Map(path) ?? throw new SceneDocumentFormatException(
             $"{Sets(key)} to the string \"{path}\", which names no tile map the document came with. Write the path of a {TileMapFile.Extension} under Assets/, and hand its text to SceneDocument.Parse where no build ships it.");
         file.Compose(tile, _owner.Assets);
@@ -320,15 +323,15 @@ public readonly struct AuthoredMembers
     public T Read<T, TConverter>(string key)
         where TConverter : JsonConverter<T>, new()
     {
-        ReadOnlyMemory<byte> value = Authored(key);
-        if (AuthoredValue.Kind(value.Span) == JsonValueKind.Null)
+        JsonElement value = Authored(key);
+        if (value.ValueKind == JsonValueKind.Null)
         {
             throw Mismatch(key, typeof(T).Name, "the form " + typeof(TConverter).Name + " reads");
         }
 
         try
         {
-            Utf8JsonReader reader = new(value.Span);
+            Utf8JsonReader reader = new(JsonMarshal.GetRawUtf8Value(value), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
             reader.Read();
 
             return new TConverter().Read(ref reader, typeof(T), ConverterOptions)!;
@@ -351,9 +354,9 @@ public readonly struct AuthoredMembers
     public T Entity<T>(string key)
         where T : class
     {
-        string id = AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, typeof(T).Name, "an entity's id in quotes");
+        string id = Quoted(Authored(key)) ?? throw Mismatch(key, typeof(T).Name, "an entity's id in quotes");
 
-        if (_owner?.Placed is not { } placed || !placed.TryGetValue(id, out Entity? target))
+        if (!_owner!.Placed.TryGetValue(id, out Entity? target))
         {
             throw new SceneDocumentFormatException(
                 $"{Sets(key)} to \"{id}\", which names no entity in the document. Write the id of an entity entry.");
@@ -363,40 +366,38 @@ public readonly struct AuthoredMembers
             $"{Sets(key)} to entity \"{id}\", a {target.GetType().Name}, but the member takes {typeof(T).Name}. Write the id of an entity that is a {typeof(T).Name}.");
     }
 
-    /// <summary>
-    /// Reads an object, written <c>{ "member": value }</c>, as the values its class's authorable members read in turn.
-    /// Its own <c>type</c> key names the class to construct.
-    /// </summary>
-    public AuthoredMembers Object(string key)
+    /// <summary>Reads an object, written <c>{ "member": value }</c>, as the values its class's authorable members read in turn.</summary>
+    /// <param name="key">The member's key.</param>
+    /// <param name="replaces">Whether the member takes a new object, whose class the object's own <c>type</c> key may then name.</param>
+    public AuthoredMembers Object(string key, bool replaces)
     {
-        ReadOnlyMemory<byte> value = Authored(key);
-        if (AuthoredValue.Kind(value.Span) != JsonValueKind.Object)
+        JsonElement value = Authored(key);
+        if (value.ValueKind != JsonValueKind.Object)
         {
             throw Mismatch(key, "an object", "{ \"member\": value }");
         }
 
-        if (_index >= 0)
-        {
-            return new AuthoredMembers(_owner!, _entry, AuthoredObject.Parse(value, _owner!.Keys), string.Create(CultureInfo.InvariantCulture, $"{_path}{key}[{_index}]."));
-        }
+        string path = _index < 0 ? $"{_path}{key}." : string.Create(CultureInfo.InvariantCulture, $"{_path}{key}[{_index}].");
 
-        if (_members!.Kept(key) is not AuthoredObject nested)
-        {
-            nested = (AuthoredObject)_members.Keep(key, AuthoredObject.Parse(value, _owner!.Keys));
-        }
-
-        return new AuthoredMembers(_owner!, _entry, nested, $"{_path}{key}.");
+        return new AuthoredMembers(_owner!, value, path, _entry, replaces);
     }
 
     /// <summary>The key of the class an object's <c>type</c> names, or null when it names none.</summary>
+    /// <exception cref="SceneDocumentFormatException">The object names a class, and the member holding it takes no other object.</exception>
     public string? Type()
     {
-        if (!Find(TypeKey, out ReadOnlyMemory<byte> value))
+        if (!Find(TypeKey, out JsonElement value))
         {
             return null;
         }
 
-        return AuthoredValue.String(value.Span) ?? throw new SceneDocumentFormatException($"{OwnerName} sets '{_path}{TypeKey}' to {Found(value)}. Write the key of a class in quotes.");
+        if (!_replaces)
+        {
+            throw new SceneDocumentFormatException(
+                $"{OwnerName} sets '{_path}{TypeKey}', but '{_path.TrimEnd('.')}' fills the object its member holds and has no setter to take another. Drop the type, or give the member a setter.");
+        }
+
+        return Quoted(value) ?? throw new SceneDocumentFormatException($"{OwnerName} sets '{_path}{TypeKey}' to {Found(value)}. Write the key of a class in quotes.");
     }
 
     /// <summary>The failure for an object whose <c>type</c> names no class the member takes, or that needs a type and names none.</summary>
@@ -425,25 +426,34 @@ public readonly struct AuthoredMembers
     }
 
     /// <summary>
-    /// Names every key the authorable members of the class reading these values take, which the failure for a key
-    /// no read asked for lists.
+    /// Refuses every key that is none of <paramref name="keys"/>, the ones the class's authorable members take, and
+    /// returns the members to read. The appliers of its base classes, handed those, name fewer keys and refuse none.
     /// </summary>
-    /// <param name="keys">The keys, comma-joined in declaration order.</param>
-    public void Declares(string keys)
+    /// <param name="keys">The keys in declaration order.</param>
+    /// <exception cref="SceneDocumentFormatException">The members author another key.</exception>
+    public AuthoredMembers Declares(params ReadOnlySpan<string> keys)
     {
-        if (_level >= 0 && _index < 0)
+        if (_declared || _value.ValueKind != JsonValueKind.Object)
         {
-            _owner!.LevelAt(_level).Declared = keys;
+            return this;
         }
+
+        ReadOnlySpan<string> reserved = _path.Length > 0 ? [TypeKey] : _entry < 0 ? SceneDocumentKeys.Document.Keys : SceneDocumentKeys.Entry.Keys;
+        List<string>? unknown = null;
+        foreach (JsonProperty member in _value.EnumerateObject())
+        {
+            if (!SceneDocumentJson.IsNamed(member, keys) && !SceneDocumentJson.IsNamed(member, reserved))
+            {
+                (unknown ??= []).Add($"'{_path}{member.Name}'");
+            }
+        }
+
+        return unknown is null ? new AuthoredMembers(this) : throw new SceneDocumentFormatException(
+            $"{OwnerName} sets {string.Join(", ", unknown)}, which no authorable member takes. "
+            + $"{(_path.Length == 0 ? "Its" : $"'{_path.TrimEnd('.')}'s")} authorable members are: {(keys.IsEmpty ? "none" : string.Join(", ", keys))}. Correct the key, or mark the member [Authorable].");
     }
 
-    // Finishes the composition these members belong to.
-    internal void Finish() => _owner?.Finish();
-
     private string OwnerName => _owner?.Name(_entry) ?? "the spawn";
-
-    // Where a missing key of the owner's own values goes.
-    private string? Holder => _owner is null ? null : _entry < 0 ? "the document" : "the entry";
 
     // The refusal by an entity's constructor or a scene's setter of what the owner authors, as the failure naming the owner.
     internal SceneDocumentFormatException Refused(Exception defect) =>
@@ -453,32 +463,28 @@ public readonly struct AuthoredMembers
     private string Sets(string key) =>
         _index < 0 ? $"{OwnerName} sets '{_path}{key}'" : string.Create(CultureInfo.InvariantCulture, $"{OwnerName} sets '{_path}{key}' element {_index}");
 
-    private bool Find(string key, out ReadOnlyMemory<byte> value)
+    // Out of line, since a game's appliers call it once or more for every member of every class.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool Find(string key, out JsonElement value)
     {
-        int index = _members?.IndexOf(key) ?? -1;
-        if (_level >= 0 && index >= 0)
-        {
-            _owner!.LevelAt(_level).Mark(index);
-        }
+        value = default;
 
-        value = index >= 0 ? _members!.ValueAt(index) : default;
-
-        return index >= 0;
+        return _value.ValueKind == JsonValueKind.Object && _value.TryGetProperty(key, out value);
     }
 
     // The applier reads an optional member only after Has. An absent key here is a required member.
-    private ReadOnlyMemory<byte> Authored(string key) =>
-        _index >= 0 ? _element
-        : Find(key, out ReadOnlyMemory<byte> value)
+    private JsonElement Authored(string key) =>
+        _index >= 0 ? _value
+        : Find(key, out JsonElement value)
             ? value
             : throw new SceneDocumentFormatException(
-                $"{OwnerName} omits '{_path}{key}', which its class requires. Add \"{key}\" to {(_path.Length == 0 ? Holder : $"'{_path.TrimEnd('.')}'")}.");
+                $"{OwnerName} omits '{_path}{key}', which its class requires. Add \"{key}\" to {(_path.Length > 0 ? $"'{_path.TrimEnd('.')}'" : _entry < 0 ? "the document" : "the entry")}.");
 
     private SceneDocumentFormatException Mismatch(string key, string expected, string form)
     {
-        ReadOnlyMemory<byte> value = Authored(key);
+        JsonElement value = Authored(key);
 
-        return new(AuthoredValue.Kind(value.Span) == JsonValueKind.Null && _index < 0
+        return new(value.ValueKind == JsonValueKind.Null && _index < 0
             ? $"{Sets(key)} to null, which only a nullable member accepts. The member takes {expected}. Write {form}, or make the member nullable."
             : $"{Sets(key)} to {Found(value)}, but the member takes {expected}. Write {form}.");
     }
@@ -489,7 +495,7 @@ public readonly struct AuthoredMembers
         where T : struct
     {
         ArgumentNullException.ThrowIfNull(find);
-        string authored = AuthoredValue.String(Authored(key).Span) ?? throw Mismatch(key, typeof(T).Name, form);
+        string authored = Quoted(Authored(key)) ?? throw Mismatch(key, typeof(T).Name, form);
         string? keyed = normalize(authored);
         T asset = keyed is not null && find(keyed) is { } found
             ? found
@@ -502,84 +508,51 @@ public readonly struct AuthoredMembers
         return asset;
     }
 
-    // What the document wrote, short enough for one line of a message.
-    private static string Found(ReadOnlyMemory<byte> value) => AuthoredValue.Kind(value.Span) switch
+    // The text of a string value, or null for any other value.
+    private static string? Quoted(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    // A number that reads as a finite float.
+    private static bool TryFloat(JsonElement value, out float read)
     {
-        JsonValueKind.String => $"the string \"{AuthoredValue.String(value.Span)}\"",
-        JsonValueKind.Number => $"the number {AuthoredValue.Text(value.Span)}",
-        JsonValueKind.True or JsonValueKind.False => AuthoredValue.Text(value.Span),
+        read = float.NaN;
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out read) && float.IsFinite(read);
+    }
+
+    // An array of exactly read.Length finite numbers.
+    private static bool TryFloats(JsonElement value, Span<float> read)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() != read.Length)
+        {
+            return false;
+        }
+
+        int count = 0;
+        foreach (JsonElement element in value.EnumerateArray())
+        {
+            if (!TryFloat(element, out read[count++]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // What the document wrote, short enough for one line of a message.
+    private static string Found(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => $"the string \"{value.GetString()}\"",
+        JsonValueKind.Number => $"the number {value.GetRawText()}",
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
         JsonValueKind.Array => "an array",
         JsonValueKind.Object => "an object",
         _ => "null",
     };
 
-    // A deferred reference: the object whose member Set assigns, and the values it reads the reference from.
-    private readonly record struct Deferred(object Target, Action<object, AuthoredMembers> Set, AuthoredMembers From);
-
-    // One level of an owner's values that authors keys: which of its keys a read asked for, and the authorable members
-    // its class declares, which the generated applier names. A key the level authors is marked by its place among the
-    // level's keys, and a repeated read of it costs no search. The composition keeps the level to refuse a key no read
-    // asked for.
-    internal struct Level(int entry, AuthoredObject members, string path)
-    {
-        internal readonly int Entry = entry;
-
-        // Bit i marks the level's key i as read: the first 64 here, the rest in _beyond.
-        private readonly ulong[]? _beyond = members.Keys.Length > 64 ? new ulong[(members.Keys.Length - 1) >> 6] : null;
-        private ulong _read;
-
-        // Every key the class's authorable members take, comma-joined, or null when its applier named none.
-        internal string? Declared;
-
-        // Throws when a key the level authors was never asked for, naming every key the class declares.
-        internal readonly void RefuseUnread(Composition owner)
-        {
-            string[] keys = members.Keys;
-
-            // A valid document reads every key, which this checks without allocating.
-            int read = 0;
-            while (read < keys.Length && IsRead(read))
-            {
-                read++;
-            }
-
-            if (read == keys.Length)
-            {
-                return;
-            }
-
-            List<string> unread = [];
-            bool typed = false;
-            for (int index = read; index < keys.Length; index++)
-            {
-                if (!IsRead(index))
-                {
-                    unread.Add($"'{path}{keys[index]}'");
-                    typed |= keys[index] == TypeKey;
-                }
-            }
-
-            // A nested object takes a type only through a member it can be assigned to.
-            if (typed && path.Length > 0)
-            {
-                throw new SceneDocumentFormatException(
-                    $"{owner.Name(Entry)} sets '{path}{TypeKey}', but '{path.TrimEnd('.')}' fills the object its member holds and has no setter to take another. Drop the type, or give the member a setter.");
-            }
-
-            throw new SceneDocumentFormatException(
-                $"{owner.Name(Entry)} sets {string.Join(", ", unread)}, which no authorable member takes. "
-                + $"{(path.Length == 0 ? "Its" : $"'{path.TrimEnd('.')}'s")} authorable members are: {Declared ?? "none"}. Correct the key, or mark the member [Authorable].");
-        }
-
-        // Marks the key at index read. A shift takes its count modulo 64, which is the key's bit within its word.
-        internal void Mark(int index) => (index < 64 ? ref _read : ref _beyond![(index >> 6) - 1]) |= 1UL << index;
-
-        private readonly bool IsRead(int index) => ((index < 64 ? _read : _beyond![(index >> 6) - 1]) & (1UL << index)) != 0;
-    }
-
     // What every owner of one composition shares: how a message names an owner, what references resolve against, the
-    // preload, the document's tile files, and every level and deferred reference read so far. Finish reads the
-    // levels and references once every owner is constructed.
+    // preload, the document's tile files, and every reference deferred until every owner is constructed.
     internal sealed class Composition
     {
         // The document whose entries own the values, or null for a tile set file's own.
@@ -588,24 +561,19 @@ public readonly struct AuthoredMembers
         // The path of the tile set file, or null for a document.
         private readonly string? _file;
 
-        // A large document's levels grow in chunks, with no copy and no large-object array.
-        private readonly Table<Level> _levels = new();
-        private readonly Table<Deferred> _links = new();
-
-        // The names of the objects read off the owners' values, which the many elements of one array share.
-        internal AuthoredObject.KeyTable Keys => field ??= new();
+        // Each deferred reference: the object whose member set assigns, and the values it reads the reference from.
+        private readonly List<(object Target, Action<object, AuthoredMembers> Set, AuthoredMembers From)> _links = [];
 
         internal TileFiles TileFiles { get; }
 
-        internal Dictionary<string, Entity> Placed { get; }
+        internal Dictionary<string, Entity> Placed { get; } = [];
 
         internal AssetCollection Assets { get; }
 
-        // The document's entries, or its own members. References resolve against placed.
-        internal Composition(SceneDocument document, Dictionary<string, Entity> placed, AssetCollection assets)
+        // The document's entries and its own members.
+        internal Composition(SceneDocument document, AssetCollection assets)
         {
             _document = document;
-            Placed = placed;
             Assets = assets;
             TileFiles = document.TileFiles;
         }
@@ -614,76 +582,25 @@ public readonly struct AuthoredMembers
         internal Composition(string path, AssetCollection assets)
         {
             _file = path;
-            Placed = [];
             Assets = assets;
             TileFiles = TileFiles.None;
         }
 
         // How a message names the owner of entry's values, where an entry of -1 is the document or file itself.
         internal string Name(int entry) =>
-            _document is null || entry < 0 ? _file ?? "the scene document" : string.Create(CultureInfo.InvariantCulture, $"entities[{entry}] ('{_document.Entries[entry].Type}')");
+            _document is null || entry < 0 ? _file ?? "the scene document" : _document.Describe(entry);
 
-        internal int AddLevel(int entry, AuthoredObject members, string path) => _levels.Add(new Level(entry, members, path));
+        internal void Defer(object target, Action<object, AuthoredMembers> set, AuthoredMembers from) => _links.Add((target, set, from));
 
-        internal ref Level LevelAt(int level) => ref _levels[level];
-
-        internal void Defer(object target, Action<object, AuthoredMembers> set, AuthoredMembers from) => _links.Add(new Deferred(target, set, from));
-
-        // Sets every deferred reference, then throws when any level carries a key no read asked for, one owner at a
-        // time in document order.
-        internal void Finish()
+        // Sets every reference deferred so far, in document order.
+        internal void Link()
         {
-            int link = 0;
-            int level = 0;
-            while (link < _links.Count || level < _levels.Count)
+            foreach ((object target, Action<object, AuthoredMembers> set, AuthoredMembers from) in _links)
             {
-                int entry = Math.Min(
-                    link < _links.Count ? _links[link].From._entry : int.MaxValue,
-                    level < _levels.Count ? _levels[level].Entry : int.MaxValue);
-                for (; link < _links.Count && _links[link].From._entry == entry; link++)
-                {
-                    Deferred next = _links[link];
-                    next.Set(next.Target, next.From);
-                }
-
-                for (; level < _levels.Count && _levels[level].Entry == entry; level++)
-                {
-                    _levels[level].RefuseUnread(this);
-                }
-            }
-        }
-    }
-
-    private sealed class Table<T>
-    {
-        private const int BlockBits = 8;
-        private const int Block = 1 << BlockBits;
-
-        // Every block holds Block items but the first, which doubles from a few up to Block.
-        private readonly List<T[]> _blocks = [];
-
-        internal int Count { get; private set; }
-
-        internal ref T this[int index] => ref _blocks[index >> BlockBits][index & (Block - 1)];
-
-        // Appends item and returns its index.
-        internal int Add(in T item)
-        {
-            int block = Count >> BlockBits;
-            if (block == _blocks.Count)
-            {
-                _blocks.Add(new T[block == 0 ? 4 : Block]);
-            }
-            else if (block == 0 && Count == _blocks[0].Length)
-            {
-                T[] first = _blocks[0];
-                System.Array.Resize(ref first, Count * 2);
-                _blocks[0] = first;
+                set(target, from);
             }
 
-            this[Count] = item;
-
-            return Count++;
+            _links.Clear();
         }
     }
 }

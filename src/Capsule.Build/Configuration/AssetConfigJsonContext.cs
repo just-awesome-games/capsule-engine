@@ -12,6 +12,7 @@ namespace Capsule.Build.Configuration;
 // declare fails the file.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(FolderConfigJson))]
 [JsonSerializable(typeof(TextureConfigJson))]

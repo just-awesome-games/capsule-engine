@@ -97,35 +97,19 @@ public sealed class SceneDocumentRoundTripTests
     public void MembersTheFormatDoesNotRead_RoundTripAsAuthored(string json) =>
         Assert.Equal(json, SceneDocument.Parse(json).ToJson());
 
-    // An importer's members write as compact JSON whatever their spacing, each string escaped as the writer escapes
-    // its own, and a repeated key in its first place with its last value. The entry keeps them past the element's
-    // document.
+    // An importer's members write as compact JSON whatever their spacing and comments, each string escaped as the writer
+    // escapes its own. The entry keeps them past the element's document.
     [Fact]
     public void AnImportersMembers_WriteCompactAndEscaped()
     {
         SceneDocument document;
-        using (JsonDocument members = JsonDocument.Parse("""{ "tiles": [1, 0, 2], "label": "é<\u0041", "path": [ [0, 0], [48, -1.5] ], "tiles": [3,0,4], "empty": { } }"""))
+        using (JsonDocument members = JsonDocument.Parse("""{ "label": "é<\u0041", "path": [ [0, 0], /* down */ [48, -1.5], ], "tiles": [3,0,4], "empty": { }, }""", new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }))
         {
             document = new SceneDocument([new SceneDocumentEntry("lift", members.RootElement)]);
         }
 
         Assert.Equal(
-            """{"entities":[{"type":"lift","tiles":[3,0,4],"label":"\u00E9\u003CA","path":[[0,0],[48,-1.5]],"empty":{}}]}""",
+            """{"entities":[{"type":"lift","label":"\u00E9\u003CA","path":[[0,0],[48,-1.5]],"tiles":[3,0,4],"empty":{}}]}""",
             document.ToJson());
-    }
-
-    // A key written twice keeps its first place and its last value, for the document, its entry list and each
-    // entry alike. The public members, the applier's read and the written document all see it once.
-    [Fact]
-    public void ARepeatedKey_ReadsAndWritesItsLastValueOnce()
-    {
-        SceneDocument document = SceneDocument.Parse(
-            """{"size":1,"entities":[{"type":"gem","value":5},{"type":"gem"}],"music":"a","entities":[{"type":"coin","value":1,"value":2}],"size":3}""");
-        SceneDocumentEntry coin = Assert.Single(document.Entries.ToArray());
-
-        Assert.Equal(3, document.Members?.GetProperty("size").GetInt32());
-        Assert.Equal(2, new AuthoredMembers(new AuthoredMembers.Composition(document, [], new AssetCollection()), coin, 0).Int("value"));
-        Assert.Equal("""{"value":2}""", coin.Members?.GetRawText());
-        Assert.Equal("""{"size":3,"music":"a","entities":[{"type":"coin","value":2}]}""", document.ToJson());
     }
 }

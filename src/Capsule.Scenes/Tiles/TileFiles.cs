@@ -10,7 +10,7 @@ namespace Capsule.Tiles;
 internal sealed class TileFiles
 {
     // The member of a tile map's entry that names its file.
-    private const string Member = "tiles";
+    internal const string Member = "tiles";
 
     private readonly Dictionary<string, TileMapFile> _maps = new(StringComparer.Ordinal);
 
@@ -65,10 +65,10 @@ internal sealed class TileFiles
         Dictionary<string, TileSetFile> sets = new(StringComparer.Ordinal);
         foreach (ref readonly SceneDocumentEntry entry in entries)
         {
-            if (entry.Authored is not { } members
-                || !members.TryGetValue(Member, out ReadOnlyMemory<byte> value)
-                || AuthoredValue.String(value.Span) is not { } path
-                || KeyOf(path, TileMapFile.Extension) is not { } key
+            if (entry.Authored.ValueKind != JsonValueKind.Object
+                || !entry.Authored.TryGetProperty(Member, out JsonElement path)
+                || path.ValueKind != JsonValueKind.String
+                || KeyOf(path.GetString()!, TileMapFile.Extension) is not { } key
                 || read._maps.ContainsKey(key))
             {
                 continue;

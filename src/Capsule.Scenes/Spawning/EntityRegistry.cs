@@ -21,6 +21,9 @@ public delegate void EntityApplier(Entity entity, AuthoredMembers members);
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class EntityRegistry
 {
+    // The type key of a plain entity, a group or a pivot with no class of its own.
+    private const string PlainKey = "entity";
+
     private readonly Dictionary<string, EntityRegistration> _entities;
 
     // The tile map of the assembly owning the document, whose asset lookup and tile types its maps read.
@@ -32,7 +35,10 @@ public sealed class EntityRegistry
     {
         ArgumentNullException.ThrowIfNull(entities);
 
-        _entities = new Dictionary<string, EntityRegistration>(StringComparer.Ordinal);
+        _entities = new Dictionary<string, EntityRegistration>(StringComparer.Ordinal)
+        {
+            [PlainKey] = new(PlainKey, static spawn => new Entity(spawn) { Scale = spawn.Scale }),
+        };
         foreach (EntityRegistration entity in entities)
         {
             (string type, EntitySpawner spawner) = (entity.Type, entity.Spawner);
@@ -49,7 +55,7 @@ public sealed class EntityRegistry
             // Every logic assembly registers the engine's tile map. The first serves a document no assembly owns.
             if (!_entities.TryAdd(type, entity) && !string.Equals(type, TileMap.Key, StringComparison.Ordinal))
             {
-                throw new ArgumentException($"The type key '{type}' appears more than once. Register it once.", nameof(entities));
+                throw new ArgumentException($"The type key '{type}' is claimed more than once. Give each class its own key. '{PlainKey}' is the engine's.", nameof(entities));
             }
         }
     }
@@ -98,6 +104,10 @@ public sealed class EntityRegistry
         if (registered.Apply is { } apply)
         {
             spawn = spawn with { Members = members, Apply = apply };
+        }
+        else
+        {
+            members.Declares();
         }
 
         return registered.Spawner(spawn)

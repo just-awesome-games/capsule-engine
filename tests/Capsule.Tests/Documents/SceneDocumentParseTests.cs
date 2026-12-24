@@ -53,22 +53,33 @@ public sealed class SceneDocumentParseTests
         SceneDocument document = SceneDocument.Parse($$"""{"entities": [{"type": "coin", "\u0078": 8, "sp\u0065ed": 1, "{{longName}}": 2}]}""");
 
         Assert.Equal(8f, document.Entries[0].Spawn.Position.X);
-        Assert.Equal(["speed", longName], document.Entries[0].Authored!.Keys);
+        Assert.Equal(["speed", longName], document.Entries[0].Members!.Value.EnumerateObject().Select(static member => member.Name));
     }
 
-    // A member name that is not UTF-8, on an entry or on the document, is refused naming where it sits, never read as
-    // a replacement character.
+    // Whichever value won, the other would be lost without a word.
     [Theory]
-    [InlineData("""{"entities": [{"type": "coin"}, {"type": "coin", "x": 0, "y": 0, "sp?ed": 1}]}""", "entities[1]")]
-    [InlineData("""{"entities": [], "sp?ed": 1}""", "the document")]
-    public void Parse_RefusesAMemberNameThatIsNotUtf8(string json, string holder)
+    [InlineData("""{"size": [1, 1], "size": [2, 2], "entities": []}""", "size")]
+    [InlineData("""{"entities": [{"type": "coin"}], "entities": []}""", "entities")]
+    [InlineData("""{"entities": [{"type": "coin", "x": 1, "x": 2}]}""", "x")]
+    [InlineData("""{"entities": [{"type": "coin", "value": 1, "value": 2}]}""", "value")]
+    [InlineData("""{"entities": [{"type": "coin", "gate": {"open": true, "open": false}}]}""", "open")]
+    public void Parse_RefusesARepeatedKey_AtAnyDepth(string json, string key)
     {
-        byte[] utf8 = Encoding.UTF8.GetBytes(json);
-        utf8[Array.IndexOf(utf8, (byte)'?')] = 0xFF;
+        SceneDocumentFormatException error = Assert.Throws<SceneDocumentFormatException>(() => SceneDocument.Parse(json));
+
+        Assert.Contains($"'{key}'", error.Message, StringComparison.Ordinal);
+    }
+
+    // An editor saved in another encoding writes a byte that begins no UTF-8 character.
+    [Fact]
+    public void Parse_RefusesAFileThatIsNotUtf8()
+    {
+        byte[] utf8 = Encoding.UTF8.GetBytes("""{"entities": [{"type": "coin", "sp?ed": 1}]}""");
+        utf8[Array.IndexOf(utf8, (byte)'?')] = 0xE9;
 
         SceneDocumentFormatException error = Assert.Throws<SceneDocumentFormatException>(() => SceneDocumentJson.Read(utf8));
-        Assert.Equal($"malformed scene document JSON: {holder} has a member name that is not UTF-8. Save the file as UTF-8.", error.Message);
-        Assert.IsType<InvalidOperationException>(error.InnerException);
+
+        Assert.Contains("Save the file as UTF-8", error.Message, StringComparison.Ordinal);
     }
 
     // The schema states the form as a pattern, and the document reads it by hand. An id is never a bare number.
@@ -136,45 +147,20 @@ public sealed class SceneDocumentParseTests
     {
         JsonElement members = JsonDocument.Parse("""{ "x": 4 }""").RootElement;
 
-        ArgumentException error = Assert.Throws<ArgumentException>(
-            () => new SceneDocument([new SceneDocumentEntry("coin", members)]));
+        ArgumentException error = Assert.Throws<ArgumentException>("members", () => new SceneDocumentEntry("coin", members));
 
-        Assert.Contains("member 'x', which the format reserves", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'x', which the format reserves for the entry", error.Message, StringComparison.Ordinal);
     }
 
-    // An importer's members are held to what the reader takes where the document places them, because the writer
-    // copies them as they are. A document the importer read may allow comments, trailing commas and any depth. An
-    // entry holding such members still hands them back, and the document refuses it naming the entry.
     [Theory]
-    [InlineData("[1,/* one */2]", 0, false)]
-    [InlineData("[1,2,]", 0, false)]
-    [InlineData("", 62, false)]
-    [InlineData("", 64, true)]
-    public void Constructor_RejectsMembersTheReaderRefuses(string value, int nesting, bool scene)
+    [InlineData("[1]")]
+    [InlineData("null")]
+    [InlineData("""{"gate": {"open": true, "open": false}}""")]
+    public void MembersTheReaderRefuses_AreRefusedAsTheyAreHandedIn(string json)
     {
-        JsonElement members = Lenient($$"""{"deep":{{value}}{{Nested(nesting)}}}""");
-        SceneDocumentEntry coin = new("coin", members);
+        JsonElement members = JsonDocument.Parse(json).RootElement;
 
-        ArgumentException error = Assert.Throws<ArgumentException>(
-            () => scene ? new SceneDocument([], members) : new SceneDocument([coin]));
-
-        Assert.Equal(members.GetRawText(), coin.Members?.GetRawText());
-        Assert.Contains(scene ? "the scene's members are not JSON" : "entities[0] ('coin' at (0, 0)) has members that are not JSON", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("members", () => new SceneDocumentEntry("coin", members));
+        Assert.Throws<ArgumentException>("members", () => new SceneDocument([], members));
     }
-
-    // The deepest value the reader takes in the document's own members and in an entry's writes and reads back.
-    [Fact]
-    public void Constructor_TakesMembersAtTheDeepestLevelTheReaderTakes()
-    {
-        SceneDocument document = new(
-            [new SceneDocumentEntry("coin", Lenient($$"""{"deep":{{Nested(61)}}}"""))],
-            Lenient($$"""{"deep":{{Nested(63)}}}"""));
-
-        Assert.Equal(document.ToJson(), SceneDocument.Parse(document.ToJson()).ToJson());
-    }
-
-    private static JsonElement Lenient(string json) =>
-        JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 128 }).RootElement;
-
-    private static string Nested(int depth) => new string('[', depth) + new string(']', depth);
 }

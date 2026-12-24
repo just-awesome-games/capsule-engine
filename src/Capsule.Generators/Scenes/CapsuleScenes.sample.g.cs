@@ -47,10 +47,11 @@ namespace Capsule.Generated
 
         private static void Apply_Capsule_Scenes_Scene(global::Capsule.Scenes.Scene composed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("camera", "size", "clearColor", "ambient", "unlit");
             global::Capsule.Scenes.Scene scene = (global::Capsule.Scenes.Scene)composed;
             if (members.Has("camera"))
             {
-                SetCamera(scene, Object_Capsule_Scenes_Camera(scene.Camera, members.Object("camera"), replaces: true));
+                SetCamera(scene, Object_Capsule_Scenes_Camera(scene.Camera, members.Object("camera", replaces: true)));
             }
             if (members.Has("size"))
             {
@@ -68,21 +69,20 @@ namespace Capsule.Generated
             {
                 SetUnlit(scene, members.Bool("unlit"));
             }
-            members.Declares("camera, size, clearColor, ambient, unlit");
         }
 
         private static void Apply_Game_PlayableScene(global::Capsule.Scenes.Scene composed, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("camera", "size", "clearColor", "ambient", "unlit", "floor");
             Apply_Capsule_Scenes_Scene(composed, members);
             global::Game.PlayableScene scene = (global::Game.PlayableScene)composed;
             if (members.Has("floor"))
             {
                 SetFloor(scene, members.Int("floor"));
             }
-            members.Declares("camera, size, clearColor, ambient, unlit, floor");
         }
 
-        private static global::Capsule.Scenes.Camera Object_Capsule_Scenes_Camera(global::Capsule.Scenes.Camera? held, global::Capsule.Scenes.AuthoredMembers members, bool replaces) => (replaces ? members.Type() : null) switch
+        private static global::Capsule.Scenes.Camera Object_Capsule_Scenes_Camera(global::Capsule.Scenes.Camera? held, global::Capsule.Scenes.AuthoredMembers members) => members.Type() switch
         {
             null => held switch
             {
@@ -96,18 +96,18 @@ namespace Capsule.Generated
 
         private static global::Capsule.Scenes.Camera Fill_Capsule_Scenes_Camera(global::Capsule.Scenes.Camera target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("scrollCenter");
             if (members.Has("scrollCenter"))
             {
                 target.ScrollCenter = members.IsNull("scrollCenter") ? null : members.Vector2("scrollCenter");
             }
-            members.Declares("scrollCenter");
             return target;
         }
 
         private static global::Game.GameCamera Fill_Game_GameCamera(global::Game.GameCamera target, global::Capsule.Scenes.AuthoredMembers members)
         {
+            members = members.Declares("scrollCenter");
             Fill_Capsule_Scenes_Camera(target, members);
-            members.Declares("scrollCenter");
             return target;
         }
 

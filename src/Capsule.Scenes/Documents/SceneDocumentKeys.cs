@@ -20,16 +20,16 @@ public static class SceneDocumentKeys
         /// <summary>The key of the abstract <see cref="Scene"/> subclass the composed scene derives from.</summary>
         public const string BaseScene = "baseScene";
 
-        /// <summary>Every entry the scene places, in composition order.</summary>
+        /// <summary>The scene's root entries, in composition order.</summary>
         public const string Entities = "entities";
 
-        // Every key the document object reserves. The reader skips these when it collects members.
+        // Every key the document object reserves.
         internal static string[] Keys { get; } = [Schema, BaseScene, Entities];
 
         internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
     }
 
-    /// <summary>The keys of one entry in the document's <c>entities</c> list.</summary>
+    /// <summary>The keys of one entry, in the document's <c>entities</c> list or another entry's <c>children</c>.</summary>
     public static class Entry
     {
         /// <summary>The type key of the entity class the entry places.</summary>
@@ -41,10 +41,10 @@ public static class SceneDocumentKeys
         /// <summary>The entity's <see cref="Entity.Name"/>.</summary>
         public const string Name = "name";
 
-        /// <summary>The placed x coordinate.</summary>
+        /// <summary>The placed x coordinate, from the parent's for a nested entry.</summary>
         public const string X = "x";
 
-        /// <summary>The placed y coordinate.</summary>
+        /// <summary>The placed y coordinate, from the parent's for a nested entry.</summary>
         public const string Y = "y";
 
         /// <summary>The turn in degrees, clockwise on screen.</summary>
@@ -71,8 +71,11 @@ public static class SceneDocumentKeys
         /// <summary>Whether everything the entity draws keeps its own colour in a lit frame, written <c>true</c> or <c>false</c>.</summary>
         public const string Unlit = "unlit";
 
+        /// <summary>The entries placed under this one, each of the same form.</summary>
+        public const string Children = "children";
+
         // Every key an entry reserves.
-        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Visible, Tint, Unlit];
+        internal static string[] Keys { get; } = [Type, Id, Name, X, Y, Rotation, Scale, ZIndex, ScrollFactor, ScrollOffset, Visible, Tint, Unlit, Children];
 
         internal static bool Contains(string key) => Keys.AsSpan().Contains(key);
     }

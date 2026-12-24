@@ -105,8 +105,8 @@ internal static class EntityRenderer
 
                     private static void {{ApplierName(model.QualifiedName)}}(global::Capsule.Scenes.Entity placed, global::Capsule.Scenes.AuthoredMembers members)
                     {
-            {{inherited}}{{StatementIndent}}{{model.QualifiedName}} entity = ({{model.QualifiedName}})placed;
-            {{PropertyReadRenderer.Assignments(set, "entity", model.QualifiedName, StatementIndent)}}{{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}        }
+            {{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}{{inherited}}{{StatementIndent}}{{model.QualifiedName}} entity = ({{model.QualifiedName}})placed;
+            {{PropertyReadRenderer.Assignments(set, "entity", model.QualifiedName, StatementIndent)}}        }
 
             """;
     }

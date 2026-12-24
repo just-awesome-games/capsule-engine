@@ -19,7 +19,8 @@ namespace Capsule.Scenes;
 /// </code>
 /// </example>
 /// <param name="Position">
-/// The raw placed coordinate, which the entity's constructor translates to its own anchor.
+/// The raw placed coordinate, which the entity's constructor translates to its own anchor. It is from the parent's
+/// for an entity placed under one.
 /// </param>
 public readonly record struct EntitySpawn(Vector2 Position)
 {

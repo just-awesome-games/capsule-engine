@@ -42,9 +42,8 @@ public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
 
     private static readonly Lazy<SceneRegistry> Registry = new(static () => GeneratorHarness.Registry(GeneratorHarness.Compile(Game)));
 
-    // An entry authoring the same keys as the one before it shares its array of them, and the entries' reads note
-    // what they asked for in tables their composition shares. What is left is its id, its values, its entity and child list,
-    // its placement, and one slot each for its keys and its reference until the composition finishes.
+    // An entry costs its id, its share of the document's bytes and their index, its entity and child list, its placement,
+    // and one slot for its reference until every entry is built.
     [Fact]
     public void LoadingADocumentOfAuthoredEntries_AllocatesUnderABudgetAnEntry()
     {
@@ -56,10 +55,10 @@ public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
 
         string document = $$"""{"entities": [{{entries.ToString().TrimEnd(',')}}]}""";
 
-        Report("a document of authored entries", document, Entries, budget: Entries * 1_420);
+        Report("a document of authored entries", document, Entries, budget: Entries * 1_750);
     }
 
-    // A set's tiles that author the same keys in a row share one array of them, and its maps read it once.
+    // A tile costs its share of the file's bytes and their index, and its tile type. The set's maps read it once.
     [Fact]
     public void LoadingATileSet_AllocatesUnderABudgetATile()
     {
@@ -69,7 +68,7 @@ public sealed class FirstComposeAllocationTests(ITestOutputHelper output)
             "a set of tiles",
             """{"entities": [{"type": "tile-map", "tiles": "floor.tilemap.json"}]}""",
             TileTypes,
-            budget: TileTypes * 1_550,
+            budget: TileTypes * 1_350,
             TileFixtures.Files("{\"tileSize\": 16, \"tiles\": {" + tiles + "}}", ("floor", TileFixtures.Map(1, 1, static (_, _) => "t1"))));
     }
 

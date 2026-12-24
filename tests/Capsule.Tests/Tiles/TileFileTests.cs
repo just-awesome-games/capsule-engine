@@ -33,7 +33,7 @@ public sealed class TileFileTests
         SceneDocument written = SceneDocument.Parse("""{"entities": [{"type": "tile-map", "tiles": "floor.tilemap.json"}]}""", files);
         SceneDocument packed = new(written, TileFiles.Load(written.Entries, file => file == "floor.tilemap.json"
             ? written.TileFiles.Map(file)!.Ship()
-            : TileSetFile.Ship(Encoding.UTF8.GetBytes(files[file]), rows: 2)));
+            : TileSetFile.Ship("ground", Encoding.UTF8.GetBytes(files[file]), rows: 2)));
 
         foreach (SceneDocument document in new[] { written, packed })
         {

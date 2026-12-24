@@ -30,11 +30,9 @@ internal static class PropertyReadRenderer
         return statements.ToString();
     }
 
-    // Names every key the class takes. It comes last, and a subclass's list replaces the one its base's method named.
+    // Refuses a key the class does not take. It comes first, ahead of the call to a base's method.
     internal static string Declares(IEnumerable<PropertyModel> authored, string indent) =>
-        string.Join(", ", authored.Select(static property => property.Key)) is { Length: > 0 } keys
-            ? $"{indent}members.Declares({CodeText.Literal(keys)});\n"
-            : string.Empty;
+        $"{indent}members = members.Declares({string.Join(", ", authored.Select(static property => CodeText.Literal(property.Key)))});\n";
 
     /// <summary>
     /// The ancestor whose own method sets the most of <paramref name="authored"/>'s leading members, the nearest of
@@ -65,7 +63,7 @@ internal static class PropertyReadRenderer
     {
         if (property.Held)
         {
-            return $"{ObjectRenderer.Builder(property.Type)}({Current(property, target)}, members.Object({CodeText.Literal(property.Key)}), replaces: false);";
+            return $"{ObjectRenderer.Builder(property.Type)}({Current(property, target)}, members.Object({CodeText.Literal(property.Key)}, replaces: false));";
         }
 
         return property.Kind == PropertyKind.Reference
@@ -80,7 +78,7 @@ internal static class PropertyReadRenderer
     {
         string key = CodeText.Literal(property.Key);
         string read = property.TileMap
-            ? $"{from}.TileMap({key}, static tile => {ObjectRenderer.Builder(property.Type)}(null, tile, replaces: true))"
+            ? $"{from}.TileMap({key}, static tile => {ObjectRenderer.Builder(property.Type)}(null, tile))"
             : property.Array
             ? $"{from}.Array<{property.Type}>({key}, static element => {Element(property, "element", key, "null", indent)})"
             : Element(property, from, key, property.Kind == PropertyKind.Object ? Current(property, target) : string.Empty, indent);
@@ -118,7 +116,7 @@ internal static class PropertyReadRenderer
         PropertyKind.Flags => FlagSwitch(property, from, key, indent),
         PropertyKind.Asset => AssetRead(property, from, key),
         PropertyKind.Reference => $"{from}.Entity<{property.Type}>({key})",
-        PropertyKind.Object => $"{ObjectRenderer.Builder(property.Type)}({held}, {from}.Object({key}), replaces: true)",
+        PropertyKind.Object => $"{ObjectRenderer.Builder(property.Type)}({held}, {from}.Object({key}, replaces: true))",
         _ => $"{from}.Read<{property.Type}, {property.Converter}>({key})",
     };
 

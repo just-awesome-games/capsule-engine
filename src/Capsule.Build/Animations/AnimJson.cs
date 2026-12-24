@@ -311,6 +311,7 @@ internal sealed class KeyEaseConverter : JsonConverter<KeyEase>
 // Reflection-based serialization is off solution-wide. A member the format does not declare fails the library.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(AnimJson))]
 internal sealed partial class AnimJsonContext : JsonSerializerContext;

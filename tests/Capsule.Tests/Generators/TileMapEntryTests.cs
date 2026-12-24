@@ -64,6 +64,20 @@ public sealed class TileMapEntryTests
         Assert.Equal([new TextureHandle("textures/frost", ".png")], scene.CollectAssetPreloads(entryPayload: null).Textures);
     }
 
+    // The name is the one the entry writes, not the file's key, which would part the digit from its letters.
+    [Theory]
+    [InlineData("\"tiles\": \"Scenes/Rink/Ice2.tilemap.json\"", "Ice2")]
+    [InlineData("\"name\": \"rink\", \"tiles\": \"scenes/rink/ice-2.tilemap.json\"", "rink")]
+    public void AMapNothingNames_TakesItsFilesName(string authored, string name)
+    {
+        SceneDocument document = SceneDocument.Parse(
+            $$"""{"entities": [{"type": "tile-map", {{authored}} }]}""",
+            TileFixtures.Files("""{"tileSize": 16}""", ("scenes/rink/ice-2", TileFixtures.Map(1, 1, static (_, _) => "."))));
+        Scene scene = Registry.Value.Create(new SceneKey("scenes/rink"), document);
+
+        Assert.Same(MapOf(scene), scene.FindFirst<TileMap>(name));
+    }
+
     // Every map composed from one document shares its cells until it edits one. The edit stays in its own scene,
     // and a scene composed from the document afterwards draws and collides as authored. A pond drops its file.
     [Theory]

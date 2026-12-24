@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -21,7 +20,6 @@ internal static class Program
 
     private const long DrivenSteps = IdleSteps + 1;
 
-    private const string NativeScenePath = "assets/scenes/fixture.scene.json.gz";
 
     // The document's one entity and its one tile, plus a glyph per character of the label: a font
     // that generated nothing, or a page that did not ship, draws fewer than this.
@@ -206,11 +204,11 @@ internal static class Program
 
         // The fixture's beacon constructor read a private field and a generic base's member, both set through
         // generated [UnsafeAccessor] setters, and a value read through its [JsonConverter], off its entry. Its
-        // OnStart read the entity reference the scene set once every entry was constructed.
+        // OnStart read the entity reference the scene set once every entry was constructed, and the parent it is nested in.
         if (Beacon.Read != Beacon.Expected || !Beacon.Anchored)
         {
             Console.Error.WriteLine(
-                $"AOT smoke failed (7): the fixture's beacon read its route, generic-base band and private charge as '{Beacon.Read}', not '{Beacon.Expected}', and its anchor reference was set: {Beacon.Anchored}.");
+                $"AOT smoke failed (7): the fixture's beacon read its route, generic-base band and private charge as '{Beacon.Read}', not '{Beacon.Expected}', and its anchor reference was set to its parent: {Beacon.Anchored}.");
 
             return 7;
         }
@@ -316,20 +314,15 @@ internal static class Program
 
     // Assets/Textures/TileSets/Cave_Wall.png is spelled one way and keyed another. The tile set names it under the
     // authored spelling, and the run that draws the document's tile resolves the key.
-    private static bool ContentShipped()
-    {
-        using StreamReader inflated = new(new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, NativeScenePath)), CompressionMode.Decompress));
-        SceneDocument fixture = SceneDocument.Parse(inflated.ReadToEnd());
+    private static bool ContentShipped() =>
+        Shipped("scenes/fixture.scene.json.gz")
+        && Shipped(CapsuleAssets.Textures.PixelTexture)
+        && Shipped("fonts/menu.png")
 
-        return fixture.Entries.Length > 0
-            && Shipped(CapsuleAssets.Textures.PixelTexture)
-            && Shipped("fonts/menu.png")
-
-            // Compiled into the game and not beside the executable.
-            && !Shipped("fonts/menu.fnt")
-            && Shipped(CapsuleAssets.Textures.TileSets.CaveWallTexture)
-            && CapsuleAssets.Textures.TileSets.CaveWallTexture.Name == "textures/tile-sets/cave-wall";
-    }
+        // Compiled into the game and not beside the executable.
+        && !Shipped("fonts/menu.fnt")
+        && Shipped(CapsuleAssets.Textures.TileSets.CaveWallTexture)
+        && CapsuleAssets.Textures.TileSets.CaveWallTexture.Name == "textures/tile-sets/cave-wall";
 
     private static bool Shipped(TextureHandle texture) => Shipped(texture.Name + texture.Extension);
 

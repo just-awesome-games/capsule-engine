@@ -215,11 +215,11 @@ public sealed class AuthorableArrayTests
     {
         string entries = $$$"""
             {"id": "near", "type": "lift", "x": 0, "y": 0},
-            {"type": "gate", "x": 0, "y": 0, {{{properties}}}},
+            {"type": "gate", "x": 48, "y": -8.5, {{{properties}}}},
             {"id": "shuttle", "type": "shuttle", "x": 0, "y": 0}
             """;
 
-        GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[1] ('gate') ", fix);
+        GeneratorHarness.AssertLoadRefused(() => Composed(entries), "scene document 'scenes/room': entities[1] ('gate' at (48, -8.5)) ", fix);
     }
 
     // Composes the room through the generated registry.

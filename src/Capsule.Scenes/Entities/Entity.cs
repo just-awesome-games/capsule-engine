@@ -319,9 +319,13 @@ public partial class Entity
     /// A class holding a collider or body refuses a turned spawn when it adds that component. To turn
     /// only what can turn, it sets <c>Rotation = 0</c> first and reads <see cref="EntitySpawn.Rotation"/>
     /// itself.
+    /// <para>
+    /// An entry's parent and children in its document are linked after its constructor, and are there from
+    /// <see cref="OnStart"/> on. The constructor of a nested entry reads its place as local.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The scroll factor is not one, or the scroll offset not zero, on an entity that refuses one.</exception>
-    protected Entity(EntitySpawn spawn)
+    protected internal Entity(EntitySpawn spawn)
         : this(spawn.Position)
     {
         Rotation = spawn.Rotation;

@@ -1,123 +1,28 @@
 {
   "$schema": "https://raw.githubusercontent.com/just-awesome-games/capsule-engine/main/schemas/scene.schema.json",
   "baseScene": "playable-scene",
-  "camera": {
-    "type": "game-camera"
-  },
+  "camera": { "type": "game-camera" },
   "ambient": "#b4b7cf",
   "track": "audio/music/room.ogg",
   "entities": [
-    {
-      "type": "hills",
-      "y": 112,
-      "scrollFactor": [0.5, 1]
-    },
-    {
-      "type": "tile-map",
-      "id": "backdrop",
-      "name": "backdrop",
-      "tiles": "scenes/room/backdrop.tilemap.json",
-      "zIndex": -5,
-      "scrollFactor": [0.75, 1],
-      "tint": "#ffffffa0"
-    },
-    {
-      "type": "tile-map",
-      "name": "terrain",
-      "tiles": "scenes/room/terrain.tilemap.json",
-      "collider": true
-    },
-    {
-      "type": "player",
-      "x": 32,
-      "y": 168,
-      "tuning": "default"
-    },
-    {
-      "type": "hazard",
-      "x": 80,
-      "y": 152
-    },
-    {
-      "type": "waterfall",
-      "x": 272,
-      "y": 96,
-      "size": [16, 80],
-      "gravity": 1800
-    },
-    {
-      "type": "lamp",
-      "x": 528,
-      "y": 96
-    },
-    {
-      "type": "lamp",
-      "x": 16,
-      "y": 128,
-      "rotation": 90
-    },
-    {
-      "type": "lift",
-      "x": 432,
-      "y": 170
-    },
-    {
-      "type": "circling-platform",
-      "x": 160,
-      "y": 88
-    },
-    {
-      "type": "shuttle",
-      "x": 184,
-      "y": 168,
-      "path": [
-        [0, 0],
-        [48, 0]
-      ]
-    },
-    {
-      "id": "lift",
-      "type": "lift",
-      "x": 496,
-      "y": 170,
-      "rise": 40,
-      "running": false
-    },
-    {
-      "type": "hint-zone",
-      "x": 16,
-      "y": 96,
-      "size": [96, 80],
-      "text": "hints.jump",
-      "prompt": "jump"
-    },
-    {
-      "type": "floor-switch",
-      "x": 268,
-      "y": 172,
-      "lift": "lift"
-    },
-    {
-      "type": "door",
-      "x": 608,
-      "y": 144,
-      "leads": "rooms.hall",
-      "exit": {
-        "destination": "scenes/halls/hall"
-      }
-    },
-    {
-      "type": "entrance",
-      "x": 584,
-      "y": 168,
-      "from": "scenes/halls/hall"
-    },
-    {
-      "type": "camera-zone",
-      "x": 320,
-      "size": [320, 192],
-      "backdrop": "backdrop",
-      "backdropShift": [0, 16]
-    }
+    { "type": "hills", "y": 112, "scrollFactor": [0.5, 1] },
+    { "id": "backdrop", "type": "tile-map", "tiles": "scenes/room/backdrop.tilemap.json", "zIndex": -5, "scrollFactor": [0.75, 1], "tint": "#ffffffa0" },
+    { "type": "tile-map", "tiles": "scenes/room/terrain.tilemap.json", "collider": true },
+    { "type": "player", "x": 32, "y": 168, "tuning": "default" },
+    { "type": "hazard", "x": 80, "y": 152 },
+    { "type": "waterfall", "x": 272, "y": 96, "size": [16, 80], "gravity": 1800 },
+    { "type": "lamp", "x": 528, "y": 96 },
+    { "type": "lamp", "x": 16, "y": 128, "rotation": 90 },
+    { "type": "lift", "x": 432, "y": 170, "children": [
+      { "type": "lamp", "x": 16 }
+    ] },
+    { "type": "circling-platform", "x": 160, "y": 88 },
+    { "type": "shuttle", "x": 184, "y": 168, "path": [[0, 0], [48, 0]] },
+    { "id": "lift", "type": "lift", "x": 496, "y": 170, "rise": 40, "running": false },
+    { "type": "hint-zone", "x": 16, "y": 96, "size": [96, 80], "text": "hints.jump", "prompt": "jump" },
+    { "type": "floor-switch", "x": 268, "y": 172, "lift": "lift" },
+    { "type": "door", "x": 608, "y": 144, "leads": "rooms.hall", "exit": { "destination": "scenes/halls/hall" } },
+    { "type": "entrance", "x": 584, "y": 168, "from": "scenes/halls/hall" },
+    { "type": "camera-zone", "x": 320, "size": [320, 192], "backdrop": "backdrop", "backdropShift": [0, 16] }
   ]
 }

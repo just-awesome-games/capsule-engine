@@ -138,8 +138,7 @@ internal static class ObjectRenderer
     }
 
     // Picks the instance a member's object fills: the subclass its type key names, or with no type the instance the
-    // member holds, as its own class, or a new one of the member's class. A member with no setter replaces nothing.
-    // Its type key stays unread, and the document refuses it.
+    // member holds, as its own class, or a new one of the member's class.
     private static string Build(KeyedObject entry, Dictionary<string, KeyedObject> byName)
     {
         ObjectModel model = entry.Model;
@@ -173,7 +172,7 @@ internal static class ObjectRenderer
 
         return $$"""
 
-                    private static {{name}} {{Builder(name)}}({{name}}? held, {{Members}} members, bool replaces) => (replaces ? members.Type() : null) switch
+                    private static {{name}} {{Builder(name)}}({{name}}? held, {{Members}} members) => members.Type() switch
                     {
             {{arms}}            _ => throw members.NotAType({{types}}),
                     };
@@ -196,7 +195,7 @@ internal static class ObjectRenderer
 
                     private static {{model.QualifiedName}} {{Fill(model.QualifiedName)}}({{model.QualifiedName}} target, {{Members}} members)
                     {
-            {{inherited}}{{PropertyReadRenderer.Assignments(own, "target", model.QualifiedName, StatementIndent)}}{{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}            return target;
+            {{PropertyReadRenderer.Declares(model.Authored, StatementIndent)}}{{inherited}}{{PropertyReadRenderer.Assignments(own, "target", model.QualifiedName, StatementIndent)}}            return target;
                     }
 
             """;

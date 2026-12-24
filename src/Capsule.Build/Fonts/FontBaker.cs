@@ -42,7 +42,7 @@ internal sealed class FontBaker(int[] tableCodepoints) : IAssetImporter
         {
             try
             {
-                using JsonDocument document = JsonDocument.Parse(StrictJson.Unmarked(File.ReadAllBytes(path)));
+                using JsonDocument document = JsonDocument.Parse(StrictJson.Unmarked(File.ReadAllBytes(path)), StrictJson.Authored);
                 if (document.RootElement.ValueKind == JsonValueKind.Object)
                 {
                     foreach (JsonProperty property in document.RootElement.EnumerateObject())

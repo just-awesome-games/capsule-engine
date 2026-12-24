@@ -33,7 +33,7 @@ public sealed class AuthorableTextKeyTests
     public void AKeyPathTheGameDoesNotShip_FailsTheLoad() =>
         GeneratorHarness.AssertLoadRefused(
             () => Composed("hints.fly"),
-            "scene document 'scenes/room': entities[0] ('sign') ",
+            "scene document 'scenes/room': entities[0] ('sign' at (0, 0)) ",
             "sets 'caption' to the string \"hints.fly\", but no TextKey keys as \"hints.fly\".");
 
     // The registry generated against the build's CapsuleStrings.

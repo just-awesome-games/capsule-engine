@@ -15,7 +15,7 @@
       "type": "string"
     },
     "entities": {
-      "description": "Every entry the scene places, in document order. Write an empty list for a scene with nothing in it.",
+      "description": "The entries the scene places, in document order. Write an empty list for a scene with nothing in it.",
       "type": "array",
       "items": {
         "type": "object",
@@ -26,7 +26,7 @@
             "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
           },
           "name": {
-            "description": "The entity's name, which a scene finds it by. It is not blank and does not end in a number in parentheses, which the scene gives. Absent keeps the name the entity's class sets, or its type name.",
+            "description": "The entity's name, which a scene finds it by. It is not blank and does not end in a number in parentheses, which the scene gives. Absent keeps the name the entity's class sets, a tile map's being its file's, or its type name.",
             "type": "string",
             "minLength": 1
           },
@@ -36,12 +36,12 @@
             "minLength": 1
           },
           "x": {
-            "description": "The entry's x position. Absent is 0.",
+            "description": "The entry's x position, from its parent's where it is nested. Absent is 0.",
             "default": 0,
             "type": "number"
           },
           "y": {
-            "description": "The entry's y position. Absent is 0.",
+            "description": "The entry's y position, from its parent's where it is nested. Absent is 0.",
             "default": 0,
             "type": "number"
           },
@@ -94,6 +94,16 @@
           "unlit": {
             "description": "Whether everything the entry draws keeps its own colour in a lit frame, which the scene's ambient and its lights do not multiply. Absent keeps the setting the entity's class makes.",
             "type": "boolean"
+          },
+          "children": {
+            "description": "The entries nested in this one, in document order. Each moves, draws and leaves the scene with it. Absent is none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/entities/items",
+              "required": [
+                "type"
+              ]
+            }
           }
         },
         "required": [

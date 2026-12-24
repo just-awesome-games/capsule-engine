@@ -74,7 +74,7 @@ public sealed class SceneCompositionTests
     public void ATurnedSpawn_OnAClassAddingACollider_FailsNamingBothFixes()
     {
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
-            () => new Solid(new EntitySpawn(Vector2.Zero) { Rotation = 1f }));
+            () => new SceneFixtures.Solid(new EntitySpawn(Vector2.Zero) { Rotation = 1f }));
 
         Assert.Contains("Clear that rotation, whether placed or set in code", error.Message, StringComparison.Ordinal);
         Assert.Contains(
@@ -148,7 +148,7 @@ public sealed class SceneCompositionTests
     public void ASpawnsFactor_IsRefusedByTheColliderTheBodyAttaches()
     {
         Assert.Throws<InvalidOperationException>(
-            () => new Solid(new EntitySpawn(Vector2.Zero) { ScrollFactor = new Vector2(0.5f, 1f) }));
+            () => new SceneFixtures.Solid(new EntitySpawn(Vector2.Zero) { ScrollFactor = new Vector2(0.5f, 1f) }));
     }
 
     [Fact]
@@ -202,11 +202,5 @@ public sealed class SceneCompositionTests
     {
         public ScreenFixed(EntitySpawn spawn)
             : base(spawn) => ScrollFactor = Vector2.Zero;
-    }
-
-    private sealed class Solid : Entity
-    {
-        public Solid(EntitySpawn spawn)
-            : base(spawn) => Add(new BoxCollider2D(new Vector2(8f, 8f)));
     }
 }

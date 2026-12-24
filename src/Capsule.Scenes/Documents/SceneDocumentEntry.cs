@@ -10,8 +10,13 @@ namespace Capsule.Scenes;
 /// JsonElement members = JsonSerializer.SerializeToElement(new { destination = "scenes/hall" });
 /// SceneDocumentEntry door = new("door", new EntitySpawn(new Vector2(96f, 0f)) { ZIndex = 3 }, members) { Id = "north-door" };
 /// </code>
+/// A lamp that rides a lift, 16 units right of it:
+/// <code>
+/// SceneDocumentEntry lamp = new("lamp", new EntitySpawn(new Vector2(16f, 0f)));
+/// SceneDocumentEntry lift = new("lift", new EntitySpawn(new Vector2(432f, 170f))) { Children = [lamp] };
+/// </code>
 /// </example>
-/// <param name="Type">The type key of the entity class the entry places, <c>tile-map</c> for the engine's map.</param>
+/// <param name="Type">The type key of the entity class the entry places, <c>tile-map</c> for the engine's map or <c>entity</c> for a plain entity.</param>
 /// <param name="Spawn">
 /// Where and how the entry places its entity, which reaches the entity's constructor as authored. A
 /// <c>default</c> spawn has a scale of zero, which the document refuses.
@@ -25,21 +30,9 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     // The form of an id, as the schema states it. IsId reads the same form.
     internal const string IdPattern = "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
 
-    // The levels an entry's members may nest, themselves included. The entry is the document's third level.
-    private const int Depth = SceneDocumentJson.MaxDepth - 2;
-
-    // The members as one object, or as handed in with the refusal the document gives them.
-    private readonly (AuthoredObject? Authored, JsonElement? Refused, string? Refusal) _members = Take(Members);
-
-    // The members as one object, or null when the entry authors none or the document refuses them.
-    internal AuthoredObject? Authored
-    {
-        get => _members.Authored;
-        init => _members = (value, null, null);
-    }
-
-    // What the document says when it refuses the members, or null when it takes them.
-    internal string? Refusal => _members.Refusal;
+    // The object that authors the entry's members, which holds its reserved keys too where it was parsed, or an undefined
+    // element for none.
+    internal JsonElement Authored { get; init; } = SceneDocumentJson.Taken(Members, SceneDocumentKeys.Entry.Keys, "entry");
 
     /// <summary>The id an entity reference names this entry by, or null when nothing references it.</summary>
     /// <remarks>
@@ -47,6 +40,16 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     /// hyphens, as <c>north-door</c>.
     /// </remarks>
     public string? Id { get; init; }
+
+    /// <summary>
+    /// The entries whose entities take this one's as their <see cref="Entity.Parent"/>, in order, or null for none.
+    /// Their spawns are in its space.
+    /// </summary>
+    public IReadOnlyList<SceneDocumentEntry>? Children { get; init; }
+
+    // How many entries this one is nested in. A document lists each entry right ahead of the ones under it, and its
+    // entries carry a depth in place of children.
+    internal int Depth { get; init; }
 
     /// <summary>An entry placing its entity at the world origin, unturned and at scale one.</summary>
     public SceneDocumentEntry(string type, JsonElement? members = null)
@@ -58,8 +61,8 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
     /// <remarks>Each read builds a new object, which holds every key once.</remarks>
     public JsonElement? Members
     {
-        get => Authored?.ToElement() ?? _members.Refused;
-        init => _members = Take(value);
+        get => SceneDocumentJson.MembersOf(Authored, SceneDocumentKeys.Entry.Keys);
+        init => Authored = SceneDocumentJson.Taken(value, SceneDocumentKeys.Entry.Keys, "entry");
     }
 
     // Whether id is lower-case ASCII words and digits joined by single hyphens, from a letter on.
@@ -80,17 +83,5 @@ public readonly record struct SceneDocumentEntry(string Type, EntitySpawn Spawn,
         }
 
         return true;
-    }
-
-    private static (AuthoredObject?, JsonElement?, string?) Take(JsonElement? members)
-    {
-        if (members is not { } handed)
-        {
-            return (null, null, null);
-        }
-
-        (AuthoredObject? authored, string? refusal) = AuthoredObject.From(handed, Depth);
-
-        return (authored, refusal is null ? null : handed, refusal);
     }
 }

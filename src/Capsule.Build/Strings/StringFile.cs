@@ -22,7 +22,7 @@ internal static class StringFile
         List<StringEntry> entries = [];
         try
         {
-            Utf8JsonReader reader = new(json.Span);
+            Utf8JsonReader reader = new(json.Span, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             {
                 throw new FormatException("is not a JSON object. A string table maps each key to a text in quotes, an object of more keys, or an array of texts.");

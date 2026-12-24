@@ -58,7 +58,9 @@ internal sealed class TileMapJson
 // A repeated key is refused, at any depth.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(TileSetJson))]
 internal sealed partial class TileSetJsonContext : JsonSerializerContext;
@@ -66,6 +68,7 @@ internal sealed partial class TileSetJsonContext : JsonSerializerContext;
 // Apart from the set's, which a game always reads. A map's JSON stays out of a game that reads only shipped files.
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(TileMapJson))]

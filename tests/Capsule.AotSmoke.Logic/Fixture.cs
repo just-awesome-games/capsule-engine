@@ -94,7 +94,7 @@ public sealed class Beacon : Signal<string>
     // What the last constructed beacon read, for the shell to check after the run.
     public static string? Read { get; private set; }
 
-    // Whether the last started beacon held the entity its entry names, for the shell to check after the run.
+    // Whether the last started beacon held the entity its entry names and is nested in, for the shell to check after the run.
     public static bool Anchored { get; private set; }
 
     [Authorable(Required = true)]
@@ -107,7 +107,7 @@ public sealed class Beacon : Signal<string>
         : base(spawn) =>
         Read = FormattableString.Invariant($"{Route.From}>{Route.To} {Band} {_charge * 4}");
 
-    protected override void OnStart() => Anchored = Anchor is not null;
+    protected override void OnStart() => Anchored = Anchor is not null && Anchor == Parent;
 }
 
 public abstract class Signal<T> : Entity

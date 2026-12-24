@@ -26,8 +26,7 @@ internal static class SceneStep
             source => Derivation.Of(source, $"gzip={level}"),
             (source, files) =>
             {
-                // Reading it as text drops any byte order mark an editor added.
-                SceneDocument document = SceneDocument.Parse(File.ReadAllText(pass.Full(source.Path)));
+                SceneDocument document = SceneDocumentJson.Read(File.ReadAllBytes(pass.Full(source.Path)));
                 files.Write(source.Key + ShippedSceneDocument.Extension, path => ShippedSceneDocument.Write(document, path, level));
 
                 return SceneMembers.Attribute(document, source.Key);

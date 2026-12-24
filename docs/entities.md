@@ -24,7 +24,8 @@ scene pauses. What an entity does each step is the game's.
 
 `new` does an entity's one-time work: attaching its components, building its sprites, reading whatever
 tuning it is constructed with. A root is an instance of the game's own `Entity` subclass, and a plain
-`new Entity(parent)` is only a marker child. `Scene.Add` places a root. A child joins through its parent
+`new Entity(parent)` is only a marker child. A scene document alone places a plain root, as a
+[group](scenes.md#nested-entries). `Scene.Add` places a root. A child joins through its parent
 and is never added directly. An add or a remove requested during a step lands at the drain the step ends
 with, in the order [`architecture.md`](architecture.md#determinism-contract) states. Until then a removed
 entity still steps, collides and is found by `Scene.FindAll`. `Entity.IsRemovalPending` reads true for it

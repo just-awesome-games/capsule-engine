@@ -6,6 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Capsule.Assets;
 using Capsule.Build.Animations;
@@ -99,7 +100,7 @@ internal static class FormatSchemas
         }
 
         // A format whose objects take a class's members as undeclared keys leaves the root open to them.
-        if (!parser.Properties.Any(static property => property.IsExtensionData))
+        if (parser.UnmappedMemberHandling != JsonUnmappedMemberHandling.Skip)
         {
             root["additionalProperties"] = false;
         }

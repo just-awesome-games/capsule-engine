@@ -18,7 +18,7 @@ internal sealed class TileSetFile
     private readonly Dictionary<string, (int Index, bool Picks)> _named = new(StringComparer.Ordinal);
 
     // Every listed tile in order, a cell of a range apart. Null once the set is built.
-    private List<(string Name, string Key, AuthoredObject Members)>? _listed = [];
+    private List<(string Name, string Key, JsonElement Members)>? _listed = [];
 
     // The highest cell the set names or draws, or -1 for none, and how many rules its tiles pick between.
     private readonly int _highest;
@@ -92,14 +92,14 @@ internal sealed class TileSetFile
     internal static TileSetFile ParseShipped(string key, ReadOnlySpan<byte> shipped) =>
         Parse(key, shipped[sizeof(int)..], BinaryPrimitives.ReadInt32LittleEndian(shipped));
 
-    // What the build ships of an authored file whose texture has rows rows: those, then the file.
-    internal static byte[] Ship(ReadOnlySpan<byte> json, int rows)
+    // What the build ships of an authored file whose texture has rows rows: those, then the file as compact JSON.
+    internal static byte[] Ship(string key, ReadOnlySpan<byte> json, int rows)
     {
-        byte[] shipped = new byte[sizeof(int) + json.Length];
+        TileSetJson set = TileFiles.Deserialize(key + Extension, json, TileSetJsonContext.Default.TileSetJson);
+        byte[] shipped = new byte[sizeof(int)];
         BinaryPrimitives.WriteInt32LittleEndian(shipped, rows);
-        json.CopyTo(shipped.AsSpan(sizeof(int)));
 
-        return shipped;
+        return [.. shipped, .. JsonSerializer.SerializeToUtf8Bytes(set, TileSetJsonContext.Default.TileSetJson)];
     }
 
     // Takes the rows the set's texture has, which every cell it names or draws must lie on.
@@ -154,14 +154,13 @@ internal sealed class TileSetFile
 
             AuthoredMembers.Composition composition = new(Path, _assets);
             List<TileType> tiles = new(_listed!.Count);
-            foreach ((string name, string key, AuthoredObject members) in _listed)
+            foreach ((string name, string key, JsonElement members) in _listed)
             {
                 TileType tile = read(new AuthoredMembers(composition, members, $"tiles.{key}."));
                 tile.Named(name);
                 tiles.Add(tile);
             }
 
-            composition.Finish();
             try
             {
                 _set = new TileSet(TileSize, tiles, Texture, Columns, Rows) { Key = Key };
@@ -191,15 +190,13 @@ internal sealed class TileSetFile
 
         int highest = -1;
         int looks = 0;
-        AuthoredObject.KeyTable keys = new();
         Dictionary<int, string> claimed = [];
         foreach (JsonProperty tile in listed.EnumerateObject())
         {
             (string name, JsonElement data) = (tile.Name, tile.Value);
-            (AuthoredObject? members, string? refusal) = AuthoredObject.From(data, SceneDocumentJson.MaxDepth, keys);
-            if (members is null)
+            if (data.ValueKind != JsonValueKind.Object)
             {
-                throw Malformed($"has a tile \"{name}\" whose data is {refusal}");
+                throw Malformed($"has a tile \"{name}\" whose data is not an object. Write it as {{ \"layer\": \"solid\" }}.");
             }
 
             highest = Math.Max(highest, HighestDrawn(data));
@@ -213,7 +210,7 @@ internal sealed class TileSetFile
                 bool picks = data.TryGetProperty("rules", out JsonElement rules) && rules.ValueKind == JsonValueKind.Array;
                 looks += picks ? rules.GetArrayLength() : 0;
                 _named.Add(name, (_named.Count, picks));
-                _listed!.Add((name, name, members));
+                _listed!.Add((name, name, data));
                 continue;
             }
 
@@ -227,7 +224,7 @@ internal sealed class TileSetFile
                         throw Malformed($"gives cell {cell} data under \"{claimed[cell]}\" and under \"{name}\". Keep one.");
                     }
 
-                    _listed!.Add((cell.ToString(CultureInfo.InvariantCulture), name, members));
+                    _listed!.Add((cell.ToString(CultureInfo.InvariantCulture), name, data));
                 }
             }
         }
