@@ -91,7 +91,8 @@ The port supplies its platform's licensed SDL3, linked statically under the libr
 beside the game.
 
 When the target's GPU reads a shader format of its own, the shell names the format and its compiler's absolute
-path, and its publish carries that format alone:
+path, and its publish carries that format alone. The `HostPlatform` subclass returns the same name from
+`ShaderFormat`, and the host then loads every shader in that format:
 
 ```xml
 <ItemGroup>

@@ -53,7 +53,7 @@ internal sealed class RunCapture : IDisposable
         ShaderStore? shaders = null;
         try
         {
-            gpu = new GpuDevice(builder.GpuDriver);
+            gpu = new GpuDevice(builder.GpuDriver, builder.Platform.ShaderFormat);
             TextureSamplers samplers = new(gpu);
             textures = new TextureStore(gpu, samplers, builder.Platform);
             shaders = new ShaderStore(gpu, builder.Platform, gpu.SwapchainFormat);

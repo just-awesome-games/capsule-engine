@@ -1,4 +1,5 @@
 using Capsule.Runtime.Gpu;
+using Capsule.Runtime.Platform;
 
 namespace Capsule.Tests.Runtime;
 
@@ -31,5 +32,26 @@ public sealed class GpuDeviceTests
         Assert.Contains("direct3d12, vulkan", message, StringComparison.Ordinal);
         Assert.Contains("leave the flag out", message, StringComparison.Ordinal);
         Assert.DoesNotContain("Update the graphics driver", message, StringComparison.Ordinal);
+    }
+
+    // A platform's own format names the files whichever SDL format its code is created in. With none named, a
+    // private format the device also reads is never chosen, since nothing shipped in it.
+    [Theory]
+    [InlineData(Sdl3.GpuShaderFormatPrivate | Sdl3.GpuShaderFormatSpirv, "console", Sdl3.GpuShaderFormatPrivate, "console")]
+    [InlineData(Sdl3.GpuShaderFormatDxil, "console", Sdl3.GpuShaderFormatDxil, "console")]
+    [InlineData(Sdl3.GpuShaderFormatPrivate | Sdl3.GpuShaderFormatSpirv, null, Sdl3.GpuShaderFormatSpirv, "spirv")]
+    [InlineData(Sdl3.GpuShaderFormatDxil, null, Sdl3.GpuShaderFormatDxil, "dxil")]
+    [InlineData(Sdl3.GpuShaderFormatMsl, null, Sdl3.GpuShaderFormatMsl, "msl")]
+    public void ADevice_ReadsThePlatformsFormatOverTheEngines(uint formats, string? platformFormat, uint format, string name) =>
+        Assert.Equal((format, name), GpuDevice.ReadFormat(formats, platformFormat));
+
+    // SDL refuses a private driver that no shader is offered to. A desktop game offers it none.
+    [Fact]
+    public void OnlyAPlatformWithItsOwnFormat_OffersSdlAPrivateOne()
+    {
+        const uint Engine = Sdl3.GpuShaderFormatSpirv | Sdl3.GpuShaderFormatDxil | Sdl3.GpuShaderFormatMsl;
+
+        Assert.Equal(Engine, GpuDevice.OfferedFormats(null));
+        Assert.Equal(Engine | Sdl3.GpuShaderFormatPrivate, GpuDevice.OfferedFormats("console"));
     }
 }

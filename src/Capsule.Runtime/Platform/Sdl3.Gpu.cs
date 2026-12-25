@@ -8,7 +8,8 @@ namespace Capsule.Runtime.Platform;
 // names is its Capsule.Runtime.Gpu enum, which holds SDL's values.
 internal static unsafe partial class Sdl3
 {
-    // SDL_GPUShaderFormat.
+    // SDL_GPUShaderFormat. Private is a console's own.
+    internal const uint GpuShaderFormatPrivate = 1u << 0;
     internal const uint GpuShaderFormatSpirv = 1u << 1;
     internal const uint GpuShaderFormatDxil = 1u << 3;
     internal const uint GpuShaderFormatMsl = 1u << 4;

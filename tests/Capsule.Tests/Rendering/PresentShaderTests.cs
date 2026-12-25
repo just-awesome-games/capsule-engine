@@ -80,6 +80,31 @@ public sealed class PresentShaderTests(LightingFrameTests.Gpu gpu) : IClassFixtu
         Assert.All(reference.Zip(actual), static pair => Assert.InRange(pair.Second, pair.First - 2, pair.First + 2));
     }
 
+    // The engine embeds its stages only in its own formats. A platform with another loads each from the shipped
+    // files, which here hold the device's own code under the platform's name for it.
+    [Fact]
+    public void APlatformsOwnFormat_LoadsTheEnginesStagesFromItsContent()
+    {
+        string embedded = gpu.OrSkip().ShaderFormat;
+        using TempWorkspace workspace = new("capsule-format-");
+        ContentPlatform platform = new(workspace.Root, "console");
+        using GpuDevice device = new(driver: null, platform.ShaderFormat);
+
+        FileNotFoundException missing = Assert.Throws<FileNotFoundException>(() => new ShaderStore(device, platform, device.SwapchainFormat));
+        Assert.Equal("assets/capsule/vertex.console.shader", missing.FileName);
+
+        foreach (string stage in (string[])["vertex", "sprite", "present"])
+        {
+            using Stream code = typeof(ShaderStore).Assembly.GetManifestResourceStream($"Capsule.Runtime.Rendering.Shaders.{stage}.{embedded}.shader")!;
+            using FileStream shipped = File.Create(workspace.PathTo($"assets/capsule/{stage}.console.shader"));
+            code.CopyTo(shipped);
+        }
+
+        using ShaderStore shaders = new(device, platform, device.SwapchainFormat);
+        shaders.LoadPresent();
+        Assert.NotNull(shaders.Pipeline(ShaderStore.Present, device.SwapchainFormat, lit: false));
+    }
+
     private static SampledTexture Target(GpuDevice device, int width, int height) =>
         new(device.CreateTexture(new GpuTextureInfo(device.SwapchainFormat, GpuTextureUsage.Sampler | GpuTextureUsage.ColorTarget, width, height)));
 

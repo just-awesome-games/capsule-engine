@@ -20,9 +20,6 @@ internal static class ShaderStep
     // Where each compile writes its intermediate files, a directory per shader, deleted once it has compiled.
     private const string IntermediateDirectory = "shaders";
 
-    // Where the engine's stages ship for a further format, beside the game's shaders.
-    private const string EngineStages = "capsule/";
-
     internal static void Run(PipelinePass pass)
     {
         Source[] shaders = [.. pass.Of(AssetType.Shaders)];
@@ -64,7 +61,7 @@ internal static class ShaderStep
         {
             pass.Each(
                 Step,
-                [EngineStages],
+                [ShaderContainer.EngineStages],
                 stages => new Derivation(stages, [], versions, typeof(ShaderStep).Assembly),
                 (stages, files) => CompileEngineStages(pass, tools, files));
         }
@@ -121,7 +118,7 @@ internal static class ShaderStep
     // format reads in place of its embedded ones.
     private static void CompileEngineStages(PipelinePass pass, ShaderTools tools, DerivedFiles files)
     {
-        string directory = pass.Full(Path.Combine(pass.OutputDirectory, IntermediateDirectory, EngineStages));
+        string directory = pass.Full(Path.Combine(pass.OutputDirectory, IntermediateDirectory, ShaderContainer.EngineStages));
         HashSet<string> further = [.. tools.Further.Select(static tool => tool.Format)];
         foreach ((string stage, ShaderCompilation compilation) in ShaderCompiler.CompileEngine(tools, directory))
         {
@@ -131,7 +128,7 @@ internal static class ShaderStep
                 return;
             }
 
-            Ship(files, EngineStages + stage, shaders.Where(shader => further.Contains(shader.Format)));
+            Ship(files, ShaderContainer.EngineStages + stage, shaders.Where(shader => further.Contains(shader.Format)));
         }
     }
 

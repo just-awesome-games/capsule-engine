@@ -283,7 +283,7 @@ public sealed class LightingFrameTests(LightingFrameTests.Gpu gpu) : IClassFixtu
 
             try
             {
-                _device = new GpuDevice(driver: null);
+                _device = new GpuDevice(driver: null, shaderFormat: null);
             }
             catch (InvalidOperationException)
             {

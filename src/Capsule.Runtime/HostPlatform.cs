@@ -93,6 +93,15 @@ public class HostPlatform
     protected internal virtual AudioOutput? OpenAudioOutput(int leadFrames) => SdlAudioOutput.TryOpen(leadFrames);
 
     /// <summary>
+    /// The format the shell's <c>CapsuleShaderFormat</c> names, for a platform whose shaders its own tool
+    /// compiles. The default is null, which loads the engine's formats.
+    /// </summary>
+    /// <remarks>
+    /// The host then loads every shader from this format's files, the engine's own included, and no other.
+    /// </remarks>
+    protected internal virtual string? ShaderFormat => null;
+
+    /// <summary>
     /// The player's preferred languages as BCP 47 tags, most preferred first. The default is the
     /// operating system's, as SDL3 reports them.
     /// </summary>

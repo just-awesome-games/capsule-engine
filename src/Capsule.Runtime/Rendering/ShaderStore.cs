@@ -52,9 +52,9 @@ internal sealed class ShaderStore : IDisposable
         _device = device;
         _platform = platform;
         _target = target;
-        _vertex = CreateShader(ReadEngine("vertex", device.ShaderFormat), "vertex", GpuShaderStage.Vertex);
+        _vertex = CreateShader(ReadEngine("vertex"), "vertex", GpuShaderStage.Vertex);
 
-        ShaderContainer sprite = ReadEngine("sprite", device.ShaderFormat);
+        ShaderContainer sprite = ReadEngine("sprite");
         _sprite = Bind(sprite, "sprite", null);
         CreatePipeline(_sprite, target, lit: true);
         CreatePipeline(_sprite, target, lit: false);
@@ -73,11 +73,11 @@ internal sealed class ShaderStore : IDisposable
         }
     }
 
-    // Loads Present's shader, embedded as the sprite shader is, with the one pipeline the window pass draws
+    // Loads Present's shader, read as the sprite shader is, with the one pipeline the window pass draws
     // it through. Only a run with a render surface presents one.
     internal void LoadPresent()
     {
-        Binding binding = Bind(ReadEngine("present", _device.ShaderFormat), "present", Present.Shader);
+        Binding binding = Bind(ReadEngine("present"), "present", Present.Shader);
         _loaded.Add(Present.Shader, binding);
         CreatePipeline(binding, _target, lit: false);
     }
@@ -217,14 +217,28 @@ internal sealed class ShaderStore : IDisposable
         _ => 4,
     };
 
-    // One of the engine's own stages, embedded in every format the engine compiles.
-    private static ShaderContainer ReadEngine(string stage, string format)
+    // One of the engine's own stages: embedded in every format the engine compiles, and shipped beside the
+    // game's shaders in a platform's own.
+    private ShaderContainer ReadEngine(string stage)
     {
+        if (_platform.ShaderFormat is not null)
+        {
+            return ReadShipped(ShaderContainer.EngineStages + stage);
+        }
+
+        string format = _device.ShaderFormat;
         string resource = EngineResources + stage + ShaderContainer.Suffix(format);
         using Stream stream = typeof(ShaderStore).Assembly.GetManifestResourceStream(resource)
-            ?? throw new InvalidOperationException($"The engine's {stage} shader is not embedded in the {format} format this GPU reads. A native publish keeps only the formats its runtime identifier reads. Publish for the platform the game runs on.");
+            ?? throw new InvalidOperationException($"The engine's {stage} shader is not embedded in the {format} format this GPU reads. A native publish keeps only the formats its runtime identifier reads. Publish for the platform the game runs on, or name a port's own format in HostPlatform.ShaderFormat.");
 
         return Read(stream, stage);
+    }
+
+    private ShaderContainer ReadShipped(string name)
+    {
+        using Stream file = Files.Open(_platform, name + "." + _device.ShaderFormat, ShaderContainer.Extension);
+
+        return Read(file, name);
     }
 
     private static ShaderContainer Read(Stream stream, string name)
@@ -251,12 +265,7 @@ internal sealed class ShaderStore : IDisposable
 
     private Binding Load(Shader shader)
     {
-        ShaderContainer container;
-        using (Stream file = Files.Open(_platform, shader.Name + "." + _device.ShaderFormat, ShaderContainer.Extension))
-        {
-            container = Read(file, shader.Name);
-        }
-
+        ShaderContainer container = ReadShipped(shader.Name);
         Binding binding = Bind(container, shader.Name, shader);
         CreatePipeline(binding, _target, lit: true);
         if (!binding.OneForm)

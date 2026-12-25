@@ -305,7 +305,7 @@ internal sealed unsafe class WindowHost
         Display display = _scenes.Run.Display;
         OpenWindow(display);
         WindowsSessionEnd.Watch(_window, EndSession);
-        _gpu = new GpuDevice(_window, _builder.GpuDriver, _builder.FramesInFlight);
+        _gpu = new GpuDevice(_window, _builder.GpuDriver, _builder.FramesInFlight, _builder.Platform.ShaderFormat);
         if (Development.IsSupported)
         {
             Log.Info($"GPU: {_gpu.Description}");

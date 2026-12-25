@@ -55,7 +55,7 @@ internal sealed unsafe class GpuDevice : IDisposable
     // targets included. Read on any thread.
     private long _textureBytes;
 
-    // The shader format whose files this device creates shaders from: spirv, dxil or msl.
+    // The shader format whose files this device creates shaders from: the platform's own, or spirv, dxil or msl.
     internal string ShaderFormat { get; }
 
     internal long TextureBytes => Interlocked.Read(ref _textureBytes);
@@ -69,30 +69,27 @@ internal sealed unsafe class GpuDevice : IDisposable
     internal GpuTextureFormat SwapchainFormat { get; }
 
     // Creates SDL's GPU device through the named driver, or the one SDL chooses when driver is null, and
-    // claims the window for it in SDR composition under VSYNC.
-    internal GpuDevice(nint window, string? driver, int framesInFlight)
-        : this(Claim(Create(driver), window, framesInFlight), window)
+    // claims the window for it in SDR composition under VSYNC. shaderFormat is HostPlatform.ShaderFormat.
+    internal GpuDevice(nint window, string? driver, int framesInFlight, string? shaderFormat)
+        : this(Claim(Create(driver, shaderFormat), window, framesInFlight), window, shaderFormat)
     {
     }
 
     // Creates SDL's GPU device as the windowed constructor does, with no window to present to. Its frames
     // draw offscreen and acquire no swapchain texture, and its surfaces take the one colour format every
     // driver must render to. The video subsystem must be initialised first.
-    internal GpuDevice(string? driver)
-        : this((Create(driver), GpuTextureFormat.R8G8B8A8Unorm), window: 0)
+    internal GpuDevice(string? driver, string? shaderFormat)
+        : this((Create(driver, shaderFormat), GpuTextureFormat.R8G8B8A8Unorm), window: 0, shaderFormat)
     {
     }
 
-    private GpuDevice((nint Device, GpuTextureFormat Format) created, nint window)
+    private GpuDevice((nint Device, GpuTextureFormat Format) created, nint window, string? shaderFormat)
     {
         (_device, SwapchainFormat) = created;
         _window = window;
         _swapchain = new GpuTexture(null, 0, SwapchainFormat, 0, 0);
 
-        uint formats = Sdl3.SDL_GetGPUShaderFormats(_device);
-        (_shaderFormat, ShaderFormat) = (formats & Sdl3.GpuShaderFormatDxil) != 0 ? (Sdl3.GpuShaderFormatDxil, "dxil")
-            : (formats & Sdl3.GpuShaderFormatMsl) != 0 ? (Sdl3.GpuShaderFormatMsl, "msl")
-            : (Sdl3.GpuShaderFormatSpirv, "spirv");
+        (_shaderFormat, ShaderFormat) = ReadFormat(Sdl3.SDL_GetGPUShaderFormats(_device), shaderFormat);
         Description = Describe(_device);
         _stagingSize = StagingSettle.SteadyBytes;
         _staging = CreateTransferBuffer(Sdl3.GpuTransferUpload, _stagingSize);
@@ -578,13 +575,31 @@ internal sealed unsafe class GpuDevice : IDisposable
         return names.Length == 0 ? "no GPU driver" : string.Join(", ", names);
     }
 
+    // The SDL format shaders are created in on a device that reads formats, and the name their files carry. A
+    // platform's own format is SDL's private one where the device reads that, and otherwise code its compiler
+    // wrote in one of the engine's, as a console on Direct3D 12 takes DXIL.
+    internal static (uint Format, string Name) ReadFormat(uint formats, string? platformFormat)
+    {
+        (uint Format, string Name) engine = (formats & Sdl3.GpuShaderFormatDxil) != 0 ? (Sdl3.GpuShaderFormatDxil, "dxil")
+            : (formats & Sdl3.GpuShaderFormatMsl) != 0 ? (Sdl3.GpuShaderFormatMsl, "msl")
+            : (Sdl3.GpuShaderFormatSpirv, "spirv");
+
+        return platformFormat is null ? engine
+            : ((formats & Sdl3.GpuShaderFormatPrivate) != 0 ? Sdl3.GpuShaderFormatPrivate : engine.Format, platformFormat);
+    }
+
+    // The SDL formats a game's shaders are offered in. Only a platform with a format of its own ships a console's.
+    internal static uint OfferedFormats(string? platformFormat) =>
+        Sdl3.GpuShaderFormatSpirv | Sdl3.GpuShaderFormatDxil | Sdl3.GpuShaderFormatMsl
+            | (platformFormat is null ? 0 : Sdl3.GpuShaderFormatPrivate);
+
     // SDL's GPU device through the named driver, or the one SDL chooses when driver is null.
-    private static nint Create(string? driver)
+    private static nint Create(string? driver, string? shaderFormat)
     {
         nint device;
         fixed (byte* name = driver is null ? null : Encoding.UTF8.GetBytes(driver + '\0'))
         {
-            device = Sdl3.SDL_CreateGPUDevice(Sdl3.GpuShaderFormatSpirv | Sdl3.GpuShaderFormatDxil | Sdl3.GpuShaderFormatMsl, debugMode: false, name);
+            device = Sdl3.SDL_CreateGPUDevice(OfferedFormats(shaderFormat), debugMode: false, name);
         }
 
         return device != 0

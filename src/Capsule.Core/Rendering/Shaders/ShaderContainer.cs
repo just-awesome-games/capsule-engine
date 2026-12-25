@@ -40,6 +40,9 @@ internal sealed record ShaderContainer(
     // The extension every container ships under, after its format.
     internal const string Extension = ".shader";
 
+    // The folder of asset names the engine's own stages ship under in a platform's further format.
+    internal const string EngineStages = "capsule/";
+
     private static ReadOnlySpan<byte> Magic => "CSHD"u8;
 
     // The file name suffix of a container in format, as .spirv.shader.
