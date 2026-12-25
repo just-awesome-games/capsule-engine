@@ -7,6 +7,19 @@ namespace Capsule.Tests.Physics;
 
 internal static class CollisionFixtures
 {
+    /// <summary>Handles the crushes of a body, or the shoves that move it clear.</summary>
+    internal static void OnPush(KinematicBody2D body, bool crushes, Action<ColliderContact2D> handler)
+    {
+        if (crushes)
+        {
+            body.Crushed += handler;
+        }
+        else
+        {
+            body.Shoved += handler;
+        }
+    }
+
     internal const int TileSize = 16;
 
     internal const string Solid = "solid";

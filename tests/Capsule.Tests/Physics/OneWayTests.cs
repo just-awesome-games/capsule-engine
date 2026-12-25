@@ -89,23 +89,35 @@ public sealed class OneWayTests
     }
 
     // A one-way pusher meets a body only as a body landing on it would. Sinking onto a body below, it
-    // passes through instead of shoving it down.
+    // passes through instead of shoving it down. Rising under one above, it shoves it up.
     [Fact]
-    public void AOneWayColliderSinkingOntoABody_PassesThroughItWithoutAShove()
+    public void AOneWayCollider_PassesThroughABodyItSinksOnto_AndShovesOneItRisesUnder()
     {
-        Scene scene = new();
+        Scene scene = new Scene().Started();
         Slab slab = new(new Vector2(0f, 32f), CollisionFixtures.Solid, new Vector2(64f, 8f), oneWay: true);
         SceneFixtures.Body body = new(new Vector2(24f, 44f), blocksOn: "solid");
         body.Mover.MovedBy = new("solid");
-        bool crushed = false;
-        body.Mover.Crushed += _ => crushed = true;
+        SceneFixtures.Body above = new(new Vector2(24f, 20f), blocksOn: "solid");
+        above.Mover.MovedBy = new("solid");
+        int pushes = 0;
+        body.Mover.Crushed += _ => pushes++;
+        body.Mover.Shoved += _ => pushes++;
+        List<ColliderContact2D> shoves = [];
+        above.Mover.Shoved += shoves.Add;
         scene.Add(slab);
         scene.Add(body);
+        scene.Add(above);
 
         slab.Position += new Vector2(0f, 10f);
 
         Assert.Equal(new Vector2(24f, 44f), body.Position);
-        Assert.False(crushed);
+        Assert.Equal(0, pushes);
+        Assert.Empty(shoves);
+
+        slab.Position = new Vector2(0f, 24f);
+
+        Assert.Equal(16f, above.Position.Y, CollisionFixtures.Tolerance);
+        Assert.Equal(new Vector2(0f, -1f), Assert.Single(shoves).Normal);
     }
 
     // A one-way slope's edge runs from (16, 32) up to (32, 16). A box beside its low end and reaching

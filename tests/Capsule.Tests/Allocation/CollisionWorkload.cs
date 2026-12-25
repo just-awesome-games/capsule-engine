@@ -174,6 +174,8 @@ internal static class CollisionWorkload
 
         internal int Crushes { get; private set; }
 
+        internal int Shoves { get; private set; }
+
         internal Hauled(Vector2 position, float walk, BodyMode mode = BodyMode.Floating)
             : base(position)
         {
@@ -184,6 +186,7 @@ internal static class CollisionWorkload
             _mover.BlockedBy = new(Solid, Platform);
             _mover.MovedBy = new(Platform);
             _mover.Crushed += _ => Crushes++;
+            _mover.Shoved += _ => Shoves++;
             Add(_mover);
         }
 

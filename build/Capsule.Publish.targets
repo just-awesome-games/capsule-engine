@@ -101,6 +101,14 @@
            Text="The NativeAOT publish kept the engine shader formats and controller databases it never reads: the compiler no longer runs WriteIlcRspFileForCompilation. Hook the target that now writes its response file." />
   </Target>
 
+  <!-- Games ship under NativeAOT. A shipping publish that never set PublishAot fails, and one that set it
+       to false meant to publish without it. -->
+  <Target Name="CapsuleRequirePublishAotChoice"
+          Condition="'$(CapsuleGameShell)' == 'true' and '$(CapsuleShipping)' == 'true' and '$(PublishAot)' == ''"
+          BeforeTargets="PrepareForPublish">
+    <Error Text="Capsule: this publish leaves PublishAot unset. Pass -p:PublishAot=true to publish with NativeAOT, which is recommended, or -p:PublishAot=false to publish without it." />
+  </Target>
+
   <!-- The publish directory's assets/ is the asset build's alone and is replaced whole. The SDK deletes
        only what its record of the last publish names, and that record lives in obj/. A record lost
        with obj/ leaves an earlier publish's assets for an installer to ship. -->

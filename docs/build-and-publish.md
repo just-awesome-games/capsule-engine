@@ -200,6 +200,9 @@ Games ship under NativeAOT. No project file sets `PublishAot`. Pass it with a ru
 dotnet publish src/MyGame.Shell --configuration Release --runtime win-x64 --self-contained true -p:PublishAot=true
 ```
 
+A shipping publish that leaves `PublishAot` unset fails. `-p:PublishAot=false` publishes without NativeAOT on
+purpose.
+
 The publish directory carries SDL3 beside the executable (`SDL3.dll` on Windows), for the window, input,
 the GPU and sound output. The host mixes sound itself and plays the mix on the system's default output,
 which follows the default as the player changes it. A device pulled with none to replace it leaves the mix
@@ -239,6 +242,22 @@ A publish holds no `.pdb`. Its symbols go to `CapsuleSymbolsDirectory`, and a Na
 4. Copy it into its symbols directory and run
    `llvm-symbolizer --relative-address --obj=<symbols>/MyGame.exe 0x296cd`. The MSVC Build Tools ship
    `llvm-symbolizer` under `VC/Tools/MSVC/<version>/bin/Hostx64/x64`.
+
+### What a publish reveals
+
+A player can read every file a publish holds. How much of the game's source that gives them depends on how it
+was published:
+
+| Part | What it gives a reader |
+| --- | --- |
+| `assets/` | Every shipped asset, in ordinary files. Capsule encrypts none, because the key would ship with the game. |
+| A NativeAOT executable | Machine code and no IL. A disassembler and enough time recover what a method does, and Capsule's public source helps name the engine calls. Comments and most method, field and property names are gone. String literals and many class and routine names remain. |
+| A managed publish | The game's assemblies as IL. A decompiler turns them back into code close to the source, names included. |
+| The symbols directory | The game's method names, and the source locations the symbols record. Archive it and never distribute it. |
+
+Keep passwords and service keys out of the code and the assets, under either publish. Work that players
+should not find yet belongs in a [development-only directory](#development-only-directories), which no
+shipping publish carries.
 
 ## Build properties
 

@@ -1198,7 +1198,7 @@ public sealed partial class CollisionWorld2D
             && Vector2.Dot(translation, normal) < -Along * translation.Length()
             && (!pusher.OneWay || Narrowphase2D.OneWayBlocks(body, moving, -normal, pusher.SolidSides));
 
-    // Moves a shape as Move does, also passing through `pusher`. A shove sweeps the body it moves this
+    // Moves a shape as Move does, also passing through `pusher`. A carry and a shove sweep the body they move this
     // way, because a pusher that outran the body already lies across the body's path.
     internal MoveResult2D MovePast(
         in Shape2D shape,

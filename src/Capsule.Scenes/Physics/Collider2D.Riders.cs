@@ -45,7 +45,7 @@ public abstract partial class Collider2D
 
         bool moves = _riders.Count > 0 || _scene!.Physics.LayersMovedBy(_layerIndex) != 0;
 
-        // A move made from inside this collider's own carry, by a Crushed handler, only follows the
+        // A move made from inside this collider's own carry, by a push's handler, only follows the
         // entity. Carrying again would reuse the buffer the outer carry is reading.
         if (!moves || _pushing)
         {
@@ -102,7 +102,7 @@ public abstract partial class Collider2D
                 continue;
             }
 
-            rider.Carry(motion);
+            rider.Carry(this, motion);
         }
     }
 

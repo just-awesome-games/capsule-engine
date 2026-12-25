@@ -153,7 +153,9 @@ public sealed class RidingTests
         Slab pusher = new(new Vector2(60f, 20f), Platform, new Vector2(8f, 16f));
         Rider body = new(new Vector2(50f, 24f), Platform);
         List<ColliderContact2D> crushes = [];
+        List<ColliderContact2D> shoves = [];
         body.Mover.Crushed += crushes.Add;
+        body.Mover.Shoved += shoves.Add;
         scene.Add(pusher);
         scene.Add(body);
 
@@ -163,6 +165,10 @@ public sealed class RidingTests
 
         Assert.Equal(32f, body.Position.X, CollisionFixtures.Tolerance);
         Assert.Empty(crushes);
+        ColliderContact2D shoved = Assert.Single(shoves);
+        Assert.Same(pusher.Collider, shoved.OtherCollider);
+        Assert.Equal(new Vector2(-1f, 0f), shoved.Normal);
+        Assert.Equal(0f, shoved.Depth);
 
         // Flush against the wall at 16, the body has nowhere to go, and the pusher ends 2 units into it.
         body.Mover.Move(new Vector2(-20f, 0f));
@@ -186,6 +192,7 @@ public sealed class RidingTests
         Assert.Equal(new Vector2(-1f, 0f), crushes[1].Normal);
         Assert.Equal(flush + 8f - 4f, crushes[1].Depth, CollisionFixtures.Tolerance);
         Assert.Equal(flush, body.Position.X, CollisionFixtures.Tolerance);
+        Assert.Single(shoves);
     }
 
     // A pusher driving into two crates in a row shoves them in handle order. The nearer crate went in
@@ -270,24 +277,27 @@ public sealed class RidingTests
         Assert.Equal(30f, spawned.Position.X);
     }
 
-    // The press comes down on a crate, crushing a body on the way. The handler takes the crate or the press
+    // The press comes down on a crate, crushing or shoving a body on the way. The handler takes the crate or the press
     // out of the world, or tests a move of the press, and the press's own move still ends as it swept.
     [Theory]
-    [InlineData("crate")]
-    [InlineData("press")]
-    [InlineData("test")]
-    public void ACrushHandler_ThatDisablesAColliderOrTestsAMove_LeavesThePushersMoveWhole(string handler)
+    [InlineData("crate", true)]
+    [InlineData("press", true)]
+    [InlineData("test", true)]
+    [InlineData("crate", false)]
+    [InlineData("press", false)]
+    [InlineData("test", false)]
+    public void APushHandler_ThatDisablesAColliderOrTestsAMove_LeavesThePushersMoveWhole(string handler, bool crushes)
     {
-        Scene scene = SceneFixtures.Terrain("........", "........", "########").Started();
+        Scene scene = SceneFixtures.Terrain("........", "........", crushes ? "########" : "........").Started();
         Slab crate = new(new Vector2(40f, 28f), Crate, new Vector2(18f, 8f));
         Rider press = new(new Vector2(16f, 4f), new Vector2(40f, 8f), Crate) { Collider = { Layer = Platform } };
         press.Mover.BlockedBy = new(CollisionFixtures.Solid);
-        Rider pinned = new(new Vector2(20f, 24f), Platform);
-        pinned.Mover.BlockedBy = new(CollisionFixtures.Solid);
-        int crushes = 0;
-        pinned.Mover.Crushed += _ =>
+        Rider pushed = new(new Vector2(20f, 24f), Platform);
+        pushed.Mover.BlockedBy = new(CollisionFixtures.Solid);
+        int pushes = 0;
+        CollisionFixtures.OnPush(pushed.Mover, crushes, _ =>
         {
-            crushes++;
+            pushes++;
             switch (handler)
             {
                 case "crate":
@@ -298,17 +308,17 @@ public sealed class RidingTests
                     break;
                 default:
                     Assert.False(press.Mover.TestMove(new Vector2(40f, 0f), out _));
-                    Assert.True(press.Mover.TestMove(new Vector2(0f, 40f), new Vector2(60f, 0f), out _));
+                    Assert.Equal(crushes, press.Mover.TestMove(new Vector2(0f, 40f), new Vector2(60f, 0f), out _));
                     break;
             }
-        };
+        });
         scene.Add(crate);
         scene.Add(press);
-        scene.Add(pinned);
+        scene.Add(pushed);
 
         press.Mover.Move(new Vector2(0f, 40f));
 
-        Assert.Equal(1, crushes);
+        Assert.Equal(1, pushes);
         Assert.Equal(20f, press.Position.Y, CollisionFixtures.Tolerance);
         Assert.True(press.Mover.IsOnFloor);
         Assert.Same(crate, Assert.Single(press.Mover.MoveContacts.ToArray()).OtherEntity);

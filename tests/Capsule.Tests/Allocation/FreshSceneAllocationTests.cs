@@ -33,6 +33,7 @@ public sealed class FreshSceneAllocationTests(ITestOutputHelper output)
         StepMeasurement.Report(output, "a lift's first shoves", bytes);
         Assert.True(crate.Position.X > 1040f, $"the crate stayed at {crate.Position.X}");
         Assert.True(crate.Position.X > lift.Position.X);
+        Assert.True(crate.Shoves > 0, "no shove was raised");
     }
 
     // A lift joins a running scene under a falling body, which lands on it and rides. Every collider holds room for its

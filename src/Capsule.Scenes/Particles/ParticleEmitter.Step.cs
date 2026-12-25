@@ -148,6 +148,7 @@ public sealed partial class ParticleEmitter
 
         Array.Copy(_particles, run, _particles, live, _alive - run);
         _alive = live + _alive - run;
+        _endingOrdered = false;
 
         for (int death = 0; death < died; death++)
         {
@@ -367,22 +368,25 @@ public sealed partial class ParticleEmitter
     }
 
     // A spawn into a full pool replaces the particle nearest the end of its life, the greatest
-    // Age / Lifetime. It is the least visible loss, and a spawn is never silently swallowed.
+    // Age / Lifetime, and the first of equals. It is the least visible loss, and a spawn is never silently
+    // swallowed. Once every particle is new, the first makes way.
     private int NearestEnd()
     {
-        int nearestEnd = 0;
-        float greatestFraction = -1f;
-        for (int index = 0; index < _particles.Length; index++)
+        if (!_endingOrdered)
         {
-            float fraction = (float)_particles[index].Age / _particles[index].Lifetime;
-            if (fraction > greatestFraction)
+            _endingOrdered = true;
+            _ending.Clear();
+            for (int index = 0; index < _particles.Length; index++)
             {
-                greatestFraction = fraction;
-                nearestEnd = index;
+                ref Particle particle = ref _particles[index];
+                if (particle.Age > 0)
+                {
+                    _ending.Enqueue(index, (-(float)particle.Age / particle.Lifetime, index));
+                }
             }
         }
 
-        return nearestEnd;
+        return _ending.TryDequeue(out int nearest, out _) ? nearest : 0;
     }
 
     private Vector2 Flip => new(FlipX ? -1f : 1f, FlipY ? -1f : 1f);

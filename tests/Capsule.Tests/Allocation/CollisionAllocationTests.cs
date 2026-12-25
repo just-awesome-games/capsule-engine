@@ -223,6 +223,7 @@ public sealed class CollisionAllocationTests(ITestOutputHelper output)
         // The rider kept its seat through every measured step. The carry ran on each of them.
         Assert.Equal(seat, rider.Position.X - lift.Position.X, 0.01f);
         Assert.True(crate.Position.X > lift.Position.X);
+        Assert.True(crate.Shoves > 0, "no shove was raised");
     }
 
     // A belt of floor tiles carries a grounded body left into a solid tile on every step, and the wall

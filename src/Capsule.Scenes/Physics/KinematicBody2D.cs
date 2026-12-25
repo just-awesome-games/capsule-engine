@@ -192,9 +192,21 @@ public sealed partial class KinematicBody2D : Component
     /// The contact describes the pusher's surface, and <c>Normal * Depth</c> leads out of it. The crush
     /// never stops the pusher, which has already moved, and the body stays where the shove left it. The event
     /// is raised on every move that pins the body. A handler may move this body or any other, and may disable
-    /// or remove any collider, the pusher's included.
+    /// or remove any collider, the pusher's included. A move that shoves the body clear raises
+    /// <see cref="Shoved"/> instead.
     /// </remarks>
     public event Action<ColliderContact2D>? Crushed;
+
+    /// <summary>
+    /// Raised when a collider on a <see cref="MovedBy"/> layer moves into this body and shoves it clear.
+    /// </summary>
+    /// <remarks>
+    /// The contact describes the pusher's surface. Its <c>Depth</c> is zero, because the body ends clear of it. The
+    /// pusher and the body have both already moved. The event is raised on every move that shoves the body, and
+    /// never on one that raises <see cref="Crushed"/>. Carrying a rider raises neither, unless something stops the
+    /// carry short and the rider is crushed. A handler may do what a <see cref="Crushed"/> handler may.
+    /// </remarks>
+    public event Action<ColliderContact2D>? Shoved;
 
     /// <summary>
     /// Whether the last move was stopped by a floor, a blocking contact whose normal is within
@@ -426,8 +438,8 @@ public sealed partial class KinematicBody2D : Component
     /// <see cref="Move(Vector2)"/> stopped on, and is carried exactly whether that floor steps before
     /// or after it. An <see cref="Entity.Teleport"/> of the collider neither carries nor shoves, and ends the
     /// ride. A wall or ceiling stops a carry or a shove. A collider moving into several bodies
-    /// shoves them one at a time, in the slot order of their colliders. A body that a
-    /// <see cref="Crushed"/> handler adds to the path during the move is not shoved by it.
+    /// shoves them one at a time, in the slot order of their colliders. A body that a <see cref="Crushed"/> or
+    /// <see cref="Shoved"/> handler adds to the path during the move is not shoved by it.
     /// <para>
     /// A floor with a <see cref="Collider2D.SurfaceVelocity"/> or <see cref="TileType.SurfaceVelocity"/>
     /// carries the body by that velocity on every step, whether or not the body moves itself. The carry runs
@@ -579,7 +591,7 @@ public sealed partial class KinematicBody2D : Component
             FloorNormal = centerNormal;
         }
 
-        // The entity moves last. A collider moving with it may crush a body, and the handler may remove a
+        // The entity moves last. A collider moving with it may push a body, and the handler may remove a
         // collider this move met or move this body again.
         Displace(entity, result.Translation);
 

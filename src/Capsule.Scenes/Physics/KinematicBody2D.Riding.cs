@@ -11,7 +11,7 @@ public sealed partial class KinematicBody2D
     // Sweeps a riding body along its floor's motion with its own blocking filter. A body writing its
     // own position is never moved again. A rider is in a scene with its collider registered, because
     // every path that breaks either ends the ride first.
-    internal void Carry(Vector2 motion)
+    internal void Carry(Collider2D floor, Vector2 motion)
     {
         _carriedWhole = false;
         if (_moving)
@@ -23,13 +23,16 @@ public sealed partial class KinematicBody2D
 
         CollisionWorld2D world = _collider.World!;
         Entity entity = Entity!;
-        MoveResult2D result = world.Move(
-            world.ShapeOf(_collider.Handle),
-            Swept(entity),
-            motion,
-            Filter,
-            default,
-            _collider.Handle);
+        Shape2D shape = world.ShapeOf(_collider.Handle);
+        Vector2 from = Swept(entity);
+
+        // The floor has already moved and may lie across the path of a body that moves with it. Only a body the rest of
+        // the world stops can meet it, as it slides along what stopped it.
+        MoveResult2D result = world.MovePast(shape, from, motion, Filter, _collider.Handle, floor.Handle);
+        if (result.Blocked)
+        {
+            result = world.Move(shape, from, motion, Filter, default, _collider.Handle);
+        }
 
         Displace(entity, result.Translation);
         _carriedWhole = result.Translation == motion;
@@ -83,7 +86,7 @@ public sealed partial class KinematicBody2D
         MoveResult2D result = Travel(world, entity, motion, Filter, false, out _);
         Displace(entity, result.Translation);
 
-        // A crush this carry raised may have taken the body's collider out of the world, which ended its ride.
+        // A push this carry raised may have taken the body's collider out of the world, which ended its ride.
         if (_collider.Unregisters == unregisters)
         {
             Refind(world, entity);
@@ -155,7 +158,8 @@ public sealed partial class KinematicBody2D
 
     // Shoves the body by what is left of the pusher's move after meeting it, or leaves a rider where
     // its carry put it. A shove that falls short by more than the mover's slop raises Crushed with the
-    // pusher's surface where the two met, and the shortfall along its normal as the depth.
+    // pusher's surface where the two met, and the shortfall along its normal as the depth. One that moves the
+    // body clear raises Shoved, and one that moves it nowhere, short by no more than the slop, raises neither.
     // A collider moved to another entity still names this body, which then has nothing to shove.
     internal void Shove(Collider2D pusher, Vector2 remainder, Vector2 normal, Vector2 point)
     {
@@ -177,19 +181,26 @@ public sealed partial class KinematicBody2D
                 pusher.Handle);
 
             applied = result.Translation;
-            Displace(entity, applied);
         }
 
         float shortfall = Vector2.Dot(remainder - applied, normal);
-        if (shortfall > CollisionTolerance.LinearSlop && pusher.World is { } world)
+        bool crushed = shortfall > CollisionTolerance.LinearSlop;
+        if (!crushed && applied == Vector2.Zero)
         {
-            Contact2D contact = new(
-                CollisionTarget.ForCollider(pusher.Handle, world.LayerOf(pusher.Handle)),
-                point,
-                normal,
-                shortfall);
-            Crushed?.Invoke(ColliderContact2D.Of(world, contact));
+            return;
         }
+
+        // Described before the body moves. Its own colliders may push others then, whose handlers may take the pusher
+        // out of the world.
+        CollisionWorld2D world = pusher.World!;
+        ColliderContact2D contact = ColliderContact2D.Of(world, new Contact2D(
+            CollisionTarget.ForCollider(pusher.Handle, world.LayerOf(pusher.Handle)),
+            point,
+            normal,
+            crushed ? shortfall : 0f));
+
+        Displace(entity, applied);
+        (crushed ? Crushed : Shoved)?.Invoke(contact);
     }
 
     // How far the pose this body sweeps stands from its registered collider. A pusher meets that pose.

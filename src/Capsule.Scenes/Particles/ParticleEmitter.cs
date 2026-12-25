@@ -116,6 +116,11 @@ public sealed partial class ParticleEmitter : Renderer
     // compact: one that comes back into this emitter through another's death at spawn then lands after the survivors.
     private Vector2[]? _deaths;
 
+    // The slots of a full pool's aged particles, nearest the end of life first. The first spawn to replace one since
+    // they last aged orders them all, and each after it takes the next without a scan.
+    private readonly PriorityQueue<int, (float NegatedAge, int Slot)> _ending;
+    private bool _endingOrdered;
+
     // The box over every live particle's previous and current position, inflated only when Bounds is
     // read. Each step rebuilds it and every spawn extends it.
     private bool _hasBounds;
@@ -436,6 +441,7 @@ public sealed partial class ParticleEmitter : Renderer
         Capacity = capacity;
         _particles = new Particle[capacity];
         _pending = new PendingEmit[capacity];
+        _ending = new(capacity);
     }
 
     /// <summary>How many particles are alive now.</summary>
@@ -543,6 +549,7 @@ public sealed partial class ParticleEmitter : Renderer
     public void Clear()
     {
         _alive = 0;
+        _endingOrdered = false;
         _boundsScale = 0f;
         _pendingCalls = 0;
         _rateAccumulator = 0f;

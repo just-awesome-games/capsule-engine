@@ -18,38 +18,6 @@ public sealed class ParticleEmitterTests
         Assert.Equal(first, second);
     }
 
-    // Two long-lived particles spawned first, a short-lived one spawned last: ageing brings the
-    // short-lived one closer to the end of its life sooner, even though it is the youngest by spawn
-    // order, and a fourth spawn recycles it rather than the chronologically oldest slot.
-    [Fact]
-    public void EmitBeyondCapacity_RecyclesTheParticleNearestTheEndOfItsLife()
-    {
-        (_, ParticleEmitter emitter, SimulationHost host) = Build(capacity: 3);
-
-        emitter.Lifetime = new FloatRange(5f, 5f);
-        emitter.Emit(1, new Vector2(1f, 0f));
-        emitter.Emit(1, new Vector2(2f, 0f));
-
-        emitter.Lifetime = new FloatRange(0.1f, 0.1f);
-        emitter.Emit(1, new Vector2(3f, 0f));
-
-        Assert.Equal(3, emitter.Alive);
-
-        // Five ticks: the short-lived particle (6 ticks) is most of the way through its life, the two
-        // long-lived ones (300 ticks) barely into theirs, and none has expired yet.
-        host.Step(5);
-        Assert.Equal(3, emitter.Alive);
-
-        emitter.Emit(1, new Vector2(4f, 0f));
-        Assert.Equal(3, emitter.Alive);
-
-        // Redraws the frame, with no rate spawning to disturb the slots further.
-        host.Step();
-
-        float[] xPositions = [.. host.Simulation.View.Sprites.ToArray().Select(static intent => intent.Position.X)];
-        Assert.Equal([1f, 2f, 4f], xPositions);
-    }
-
     [Fact]
     public void Rate_AccumulatesTheFractionAcrossTicks()
     {

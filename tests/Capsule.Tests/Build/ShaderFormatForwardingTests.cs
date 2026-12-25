@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace Capsule.Tests.Build;
@@ -6,8 +5,6 @@ namespace Capsule.Tests.Build;
 // A shell hands its platform module's shader formats to the projects it references.
 public sealed class ShaderFormatForwardingTests
 {
-    private static readonly TimeSpan EvaluateLimit = TimeSpan.FromMinutes(1);
-
     // Every reference outside the engine's modules takes the formats, a game's own project named like an engine module
     // among them. The engine's modules, known by their path in the clone, take none.
     [Fact]
@@ -41,27 +38,9 @@ public sealed class ShaderFormatForwardingTests
     // Runs the forwarding target on `project`, and returns whether each reference, by file name, took the formats.
     private static Dictionary<string, bool> References(string project)
     {
-        ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (string argument in (string[])["msbuild", project, "-t:CapsuleForwardShaderFormats", "-getItem:ProjectReference", "-nologo", "-nodeReuse:false"])
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using Process evaluate = Process.Start(start)!;
-        Task<string> output = evaluate.StandardOutput.ReadToEndAsync();
-        Task<string> errors = evaluate.StandardError.ReadToEndAsync();
-        if (!evaluate.WaitForExit(EvaluateLimit))
-        {
-            evaluate.Kill(entireProcessTree: true);
-            Assert.Fail($"dotnet msbuild ran past {EvaluateLimit.TotalMinutes} minute.");
-        }
-
-        Assert.True(evaluate.ExitCode == 0, $"dotnet msbuild failed.{Environment.NewLine}{output.Result}{errors.Result}");
-        using JsonDocument items = JsonDocument.Parse(output.Result);
+        (bool succeeded, string output, string errors) = MsbuildRun.Of(project, "CapsuleForwardShaderFormats", "-getItem:ProjectReference");
+        Assert.True(succeeded, output + errors);
+        using JsonDocument items = JsonDocument.Parse(output);
 
         return items.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().ToDictionary(
             static item => item.GetProperty("Filename").GetString() + item.GetProperty("Extension").GetString(),
