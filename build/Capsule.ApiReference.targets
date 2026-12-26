@@ -1,8 +1,8 @@
 <Project>
 
-  <!-- Capsule's API reference, staged at CapsuleApiReferenceDirectory before each project compiles:
-       the XML documentation of every Capsule assembly the project references, and the JSON Schema
-       of every authored format. A source build stages them from the engine clone, and a package
+  <!-- Capsule's API reference, staged at artifacts/capsule-api/ in the consumer's repository before each
+       project compiles: the XML documentation of every Capsule assembly the project references, and the
+       JSON Schema of every authored format. A source build stages them from the engine clone, and a package
        build from the restored packages. Both modes read them at one path. Universal: any project
        written against Capsule's API reads the same reference. -->
 
@@ -10,14 +10,13 @@
           DependsOnTargets="ResolveReferences"
           BeforeTargets="CoreCompile">
 
-    <!-- A relative directory resolves against the consumer's repository root. That is the directory
-         of its Directory.Build.targets, else of its Directory.Build.props. -->
+    <!-- The consumer's repository root is the directory of its Directory.Build.targets, else of its
+         Directory.Build.props. -->
     <PropertyGroup>
       <_CapsuleRepositoryFile>$(DirectoryBuildTargetsPath)</_CapsuleRepositoryFile>
       <_CapsuleRepositoryFile Condition="'$(_CapsuleRepositoryFile)' == ''">$(DirectoryBuildPropsPath)</_CapsuleRepositoryFile>
       <_CapsuleRepositoryFile Condition="'$(_CapsuleRepositoryFile)' == ''">$(MSBuildProjectFullPath)</_CapsuleRepositoryFile>
-      <CapsuleApiReferenceDirectory Condition="'$(CapsuleApiReferenceDirectory)' == ''">artifacts/capsule-api</CapsuleApiReferenceDirectory>
-      <CapsuleApiReferenceDirectory>$([MSBuild]::NormalizePath('$([System.IO.Path]::GetDirectoryName("$(_CapsuleRepositoryFile)"))', '$(CapsuleApiReferenceDirectory)'))</CapsuleApiReferenceDirectory>
+      <_CapsuleApiReferenceDirectory>$([MSBuild]::NormalizePath('$([System.IO.Path]::GetDirectoryName("$(_CapsuleRepositoryFile)"))', 'artifacts', 'capsule-api'))</_CapsuleApiReferenceDirectory>
     </PropertyGroup>
 
     <!-- Parallel role projects share the destination and each stages only its own subset. The stale
@@ -58,22 +57,22 @@
 
     <!-- A renamed or dropped module or schema would otherwise stay here forever. -->
     <ItemGroup Condition="'$(_CapsuleStagesApiReference)' == 'true'">
-      <_CapsuleStaleApiReferenceFile Include="$(CapsuleApiReferenceDirectory)/Capsule.*.xml"
-                                     Exclude="@(_CapsuleModule->'$(CapsuleApiReferenceDirectory)/%(Filename).xml')" />
-      <_CapsuleStaleApiReferenceFile Include="$(CapsuleApiReferenceDirectory)/schemas/*.json"
-                                     Exclude="@(_CapsuleSchemaFile->'$(CapsuleApiReferenceDirectory)/schemas/%(Filename)%(Extension)')" />
+      <_CapsuleStaleApiReferenceFile Include="$(_CapsuleApiReferenceDirectory)/Capsule.*.xml"
+                                     Exclude="@(_CapsuleModule->'$(_CapsuleApiReferenceDirectory)/%(Filename).xml')" />
+      <_CapsuleStaleApiReferenceFile Include="$(_CapsuleApiReferenceDirectory)/schemas/*.json"
+                                     Exclude="@(_CapsuleSchemaFile->'$(_CapsuleApiReferenceDirectory)/schemas/%(Filename)%(Extension)')" />
     </ItemGroup>
 
     <Delete Files="@(_CapsuleStaleApiReferenceFile)" ContinueOnError="true" />
 
     <!-- Parallel role projects share this destination. -->
     <Copy SourceFiles="@(_CapsuleApiReferenceFile)"
-          DestinationFolder="$(CapsuleApiReferenceDirectory)"
+          DestinationFolder="$(_CapsuleApiReferenceDirectory)"
           SkipUnchangedFiles="true"
           Retries="3"
           RetryDelayMilliseconds="100" />
     <Copy SourceFiles="@(_CapsuleSchemaFile)"
-          DestinationFolder="$(CapsuleApiReferenceDirectory)/schemas"
+          DestinationFolder="$(_CapsuleApiReferenceDirectory)/schemas"
           SkipUnchangedFiles="true"
           Retries="3"
           RetryDelayMilliseconds="100" />

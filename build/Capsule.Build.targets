@@ -1,21 +1,17 @@
 <Project>
 
-  <!-- How a Capsule game builds. This file holds the mode switches and the generator, and imports every
+  <!-- How a Capsule game builds. This file holds the mode switch and the generator, and imports every
        other concern from its own file. A package consumer gets it as buildTransitive/JAG.Capsule.targets.
        Every project referencing JAG.Capsule imports it, whatever it is. Capsule.Build.props imports it
        for a source consumer. The pipeline, the generator, the shell's shape and its publish answer to a
        role. What a role-free library, test or tool receives is marked universal where it is set. -->
 
-  <!-- The mode switches. The files below read them at evaluation. -->
+  <!-- The mode switch. The files below read it at evaluation. -->
   <PropertyGroup>
     <!-- The build's shape: true for a publish, false for every other build. _IsPublishing flows
          through project references, and CapsuleShipping stays directly testable. -->
     <CapsuleShipping Condition="'$(CapsuleShipping)' == ''">$(_IsPublishing)</CapsuleShipping>
     <CapsuleShipping Condition="'$(CapsuleShipping)' == ''">false</CapsuleShipping>
-
-    <!-- The asset pipeline. A project that sets it reads the authoring tree and ships what it
-         derives. The logic role sets it, and a role-free test or tool may. -->
-    <CapsuleBuildAssets Condition="'$(CapsuleBuildAssets)' == '' and '$(CapsuleGameLogic)' == 'true'">true</CapsuleBuildAssets>
   </PropertyGroup>
 
   <!-- A role's JSON goes through the generated contexts only, which is what a NativeAOT publish
@@ -24,7 +20,7 @@
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(JsonSerializerIsReflectionEnabledByDefault)' == ''">false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
 
-  <!-- The switches come first because Capsule.Publish.targets reads CapsuleShipping at evaluation.
+  <!-- The switch comes first because Capsule.Publish.targets reads CapsuleShipping at evaluation.
        Targets hooked to the same point run in import order, and this list keeps the order they have
        always run in. -->
   <Import Project="$(MSBuildThisFileDirectory)Capsule.SourceConsumer.targets" />

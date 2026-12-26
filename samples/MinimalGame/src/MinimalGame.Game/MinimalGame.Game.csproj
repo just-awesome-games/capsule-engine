@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <CapsuleGameLogic>true</CapsuleGameLogic>
-    <CapsuleBuildProject>../MinimalGame.Build/MinimalGame.Build.csproj</CapsuleBuildProject>
   </PropertyGroup>
 
   <ItemGroup>

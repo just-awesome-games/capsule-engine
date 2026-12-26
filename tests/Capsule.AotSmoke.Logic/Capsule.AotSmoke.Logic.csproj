@@ -5,7 +5,6 @@
     <RootNamespace>Capsule.AotSmoke.Logic</RootNamespace>
     <IsPackable>false</IsPackable>
     <CapsuleGameLogic>true</CapsuleGameLogic>
-    <CapsuleBuildProject>../Capsule.FixtureBuild/Capsule.FixtureBuild.csproj</CapsuleBuildProject>
   </PropertyGroup>
 
   <!-- Assets/Textures/Packed/.config.json is the only file joining a texture to the smoke atlas.

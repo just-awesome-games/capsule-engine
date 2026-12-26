@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;SelfContained;RuntimeIdentifier">
+
+  <!-- The asset build every game runs unless it references a build project of its own. JAG.Capsule carries
+       it built, under tools/build/, and an engine clone builds it here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- Nothing here is a reference a consumer compiles against. It carries no API reference. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- One package serves every build machine. dotnet starts the assembly, and no native host ships. -->
+    <UseAppHost>false</UseAppHost>
+    <!-- It runs on the build machine, whatever the game publishes for. Local, as in Capsule.Build. -->
+    <PublishAot>false</PublishAot>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier></RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Capsule.Build/Capsule.Build.csproj" />
+  </ItemGroup>
+
+</Project>

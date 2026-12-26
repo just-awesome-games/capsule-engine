@@ -228,7 +228,8 @@ _puff.Emit(1);
 ```
 
 `Noise` swirls particles through a flow field, `Collision` bounces them off or ends them on what a
-`CollisionMask` names, and `EmitOnDeath` bursts a second emitter where each one dies:
+`CollisionMask` names, and `EmitOnDeath` bursts a second emitter where each one dies. A `ParticleDeath` keeps the
+burst to one cause, here a drop that lands and not one whose life runs out in the air:
 
 ```csharp
 ParticleEmitter spray = new(Sprite.White, capacity: 48) { Noise = new ParticleNoise(strength: 18f, size: 24f) };
@@ -237,7 +238,7 @@ Add(new ParticleEmitter(Sprite.White, capacity: 32)
     Rate = 20f,
     Gravity = new Vector2(0f, 400f),
     Collision = ParticleCollision.Kill(new CollisionMask("solid")),
-    EmitOnDeath = new SubEmission(spray, count: 3),
+    EmitOnDeath = new SubEmission(spray, count: 3, ParticleDeath.Collision),
 });
 Add(spray);
 ```

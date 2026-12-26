@@ -6,8 +6,8 @@ Capsule is a deterministic, code-first 2D game engine for C#. Scenes are authore
 
 | Package | Purpose |
 | --- | --- |
-| `JAG.Capsule` | Host-free gameplay APIs: simulation, input, rendering and audio contracts, save documents, tile maps, collision, and the world of scenes and entities. It also carries the build targets every game runs, and the source generators and analyzers. |
-| `JAG.Capsule.Build` | The build a game's build project runs through `CapsuleBuild`: asset naming, scene, sprite, font, audio and shader compilation, and atlas packing. An importer package implements its `IAssetImporter`. Only build projects and importer libraries reference it. |
+| `JAG.Capsule` | Host-free gameplay APIs: simulation, input, rendering and audio contracts, save documents, tile maps, collision, and the world of scenes and entities. It also carries the asset build and the build targets every game runs, and the source generators and analyzers. |
+| `JAG.Capsule.Build` | The asset build as a library, for a game that extends it. An importer package implements its `IAssetImporter`, and a game's own build project configures `CapsuleBuild`. Most games never reference it. |
 | `JAG.Capsule.Runtime` | The host a shell references, on SDL3 for Windows, Linux and macOS: window, device, clock, input sampling, renderer, sound playback, scene hosting, content and saves, and the `HostPlatform` a port overrides. |
 
 Each package carries the [third-party notices](https://github.com/just-awesome-games/capsule-engine/blob/main/THIRD-PARTY-NOTICES.md).

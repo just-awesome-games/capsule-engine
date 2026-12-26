@@ -21,7 +21,7 @@ dotnet restore --locked-mode
 dotnet run --project samples/MinimalGame/src/MinimalGame.Shell
 ```
 
-[`docs/getting-started.md`](docs/getting-started.md) takes it from there: three projects, a scene, and one entity on screen. Press `` ` `` in any windowed run for the debug overlay ([`docs/debugging.md`](docs/debugging.md)).
+[`docs/getting-started.md`](docs/getting-started.md) takes it from there: two projects, a scene, and one entity on screen. Press `` ` `` in any windowed run for the debug overlay ([`docs/debugging.md`](docs/debugging.md)).
 
 ## Documentation
 
@@ -29,7 +29,7 @@ Three packages ship, and [`PACKAGE.md`](PACKAGE.md) says what each holds. Every 
 
 ### Start
 
-- [`docs/getting-started.md`](docs/getting-started.md): clone, wire three projects, put one entity on screen, run it.
+- [`docs/getting-started.md`](docs/getting-started.md): clone, wire two projects, put one entity on screen, run it.
 
 ### Game
 

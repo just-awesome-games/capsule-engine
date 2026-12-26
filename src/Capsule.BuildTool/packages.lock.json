@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "JAG.Capsule.ShaderTools": {
+        "type": "Transitive",
+        "resolved": "1.1.0",
+        "contentHash": "gRW13ufE1qBN4Rdx8b/o2uQ4gHL//rwxqS8WvY4zpfkVodYHXMLgcjka0wob+FKLUFEhuaxIX3ay7F8MSaOw/A=="
+      },
+      "StbTrueTypeSharp": {
+        "type": "Transitive",
+        "resolved": "1.26.12",
+        "contentHash": "hCc6/OsfcPa5VsLECcEU2m78WOshBrKwK42nAodSm9Z5wH68f7n66SoiRLCdGCkDaqbWz2TlX4zYHIjogj1HJA=="
+      },
+      "JAG.Capsule": {
+        "type": "Project",
+        "dependencies": {
+          "JAG.Capsule.ShaderTools": "[1.1.0, 1.1.0]"
+        }
+      },
+      "JAG.Capsule.Build": {
+        "type": "Project",
+        "dependencies": {
+          "JAG.Capsule": "[0.0.0, )",
+          "StbTrueTypeSharp": "[1.26.12, )"
+        }
+      }
+    }
+  }
+}

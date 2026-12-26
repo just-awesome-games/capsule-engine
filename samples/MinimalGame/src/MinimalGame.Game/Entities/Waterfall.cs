@@ -49,7 +49,7 @@ public sealed class Waterfall : Entity
             Rate = 30f,
             Color = Spray,
             Collision = ParticleCollision.Kill(CollisionLayers.Blocking),
-            EmitOnDeath = new SubEmission(spray, count: 3),
+            EmitOnDeath = new SubEmission(spray, count: 3, ParticleDeath.Collision),
         });
         Add(spray);
     }

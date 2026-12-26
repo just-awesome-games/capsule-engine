@@ -110,13 +110,13 @@ jobs:
           name: packages
           path: artifacts/packages
 
+      # A plain restore, then the publish docs/build-and-publish.md gives, which restores for its runtime
+      # itself. A restore that named the runtime here would hide a project the publish leaves out.
       - name: Restore sample from local packages
         run: >
           dotnet restore samples/MinimalGame/MinimalGame.slnx
           --configfile samples/MinimalGame/NuGet.package-mode.config
-          --runtime ${{ matrix.runtime }}
           -p:CapsuleSourcePath=
-          -p:PublishAot=true
 
       # The shell publish verifies the complete game graph is ILC-analyzable.
       - name: Publish sample shell from local packages with NativeAOT
@@ -125,7 +125,7 @@ jobs:
           --configuration Release
           --runtime ${{ matrix.runtime }}
           --self-contained true
-          --no-restore
+          -p:RestoreConfigFile=${{ github.workspace }}/samples/MinimalGame/NuGet.package-mode.config
           -p:CapsuleSourcePath=
           -p:PublishAot=true
 

@@ -1,15 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- JAG.Capsule, the one package a game's logic references: the pure modules under lib/, the build
-       targets under buildTransitive/, the generator under tools/, and the shader tools as its
-       dependency. The build a build project runs is JAG.Capsule.Build. The ProjectReference list
+       targets under buildTransitive/, the generator and the asset build under tools/, and the shader
+       tools as its dependency. An importer references JAG.Capsule.Build. The ProjectReference list
        below is the package's admission list, gated by Capsule.Architecture.targets. This project
        holds no code, and its empty assembly ships anyway. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>JAG.Capsule</PackageId>
     <Description>Everything a Capsule game's logic is written against, and the build targets that turn its authoring tree into assets: the simulation seam and its fixed step, input as named actions, render intent, save documents, tile grids, collision shapes and queries, and the world of scenes, entities, components and the camera, together with the scene document format and its loader. Nothing in it reaches a graphics device, and a scene is assertable headlessly.</Description>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeCapsulePureModules;IncludeCapsuleGenerators</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeCapsulePureModules;IncludeCapsuleTools</TargetsForTfmSpecificContentInPackage>
     <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);IncludeCapsulePureModuleSymbols</TargetsForTfmSpecificDebugSymbolsInPackage>
   </PropertyGroup>
 
@@ -93,20 +93,25 @@
     </ItemGroup>
   </Target>
 
-  <!-- The generator, outside analyzers/ so NuGet hands it to no consumer. Capsule.Build.targets
-       adds it for a role. Nothing references its project. A pack builds the solution first, as CI
-       does. TargetFramework is removed because the generator targets netstandard2.0. -->
-  <Target Name="IncludeCapsuleGenerators">
-    <MSBuild Projects="../Capsule.Generators/Capsule.Generators.csproj"
+  <!-- What Capsule.Build.targets and Capsule.Assets.targets run: the generator, outside analyzers/ so NuGet
+       hands it to no consumer, and the asset build with every assembly it loads. Neither is a reference
+       here, and the asset build references this project. A pack builds the solution first, as CI does.
+       TargetFramework is removed because the generator targets netstandard2.0. -->
+  <Target Name="IncludeCapsuleTools">
+    <MSBuild Projects="../Capsule.Generators/Capsule.Generators.csproj;../Capsule.BuildTool/Capsule.BuildTool.csproj"
              Targets="GetTargetPath"
              Properties="Configuration=$(Configuration)"
              RemoveProperties="TargetFramework">
-      <Output TaskParameter="TargetOutputs" ItemName="_CapsuleGeneratorAssembly" />
+      <Output TaskParameter="TargetOutputs" ItemName="_CapsuleTool" />
     </MSBuild>
-    <Error Condition="!Exists('@(_CapsuleGeneratorAssembly)')"
-           Text="JAG.Capsule packs the generator, which is not built: @(_CapsuleGeneratorAssembly). Build the solution before packing." />
+    <Error Condition="!Exists('%(_CapsuleTool.FullPath)')"
+           Text="JAG.Capsule packs %(_CapsuleTool.FullPath), which is not built. Build the solution before packing." />
+    <PropertyGroup>
+      <_CapsuleBuildToolDirectory Condition="'%(_CapsuleTool.Filename)' == 'Capsule.BuildTool'">%(_CapsuleTool.RootDir)%(_CapsuleTool.Directory)</_CapsuleBuildToolDirectory>
+    </PropertyGroup>
     <ItemGroup>
-      <TfmSpecificPackageFile Include="@(_CapsuleGeneratorAssembly)" PackagePath="tools/generators/" />
+      <TfmSpecificPackageFile Include="@(_CapsuleTool)" Condition="'%(Filename)' == 'Capsule.Generators'" PackagePath="tools/generators/" />
+      <TfmSpecificPackageFile Include="$(_CapsuleBuildToolDirectory)*.dll;$(_CapsuleBuildToolDirectory)*.json" PackagePath="tools/build/" />
     </ItemGroup>
   </Target>
 

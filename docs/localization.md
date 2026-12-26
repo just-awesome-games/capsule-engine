@@ -50,9 +50,10 @@ Each language is another file with the same keys, as `de.strings.json` or `pt-BR
 their keys merge. A translation may move a placeholder, and it keeps its name. Its plurals give every form its
 language uses for counts up to 999.
 
-Only the source language, `en` unless the build project calls `WithSourceLanguage`, declares keys. The
-build fails on a key the source lacks, a different set of placeholders, or a key defined twice. A key a
-translation lacks shows the source text with a warning in a development build and fails a shipping one.
+Only the source language, `en` unless a [build project](packages.md#the-build-project) calls
+`WithSourceLanguage`, declares keys. The build fails on a key the source lacks, a different set of
+placeholders, or a key defined twice. A key a translation lacks shows the source text with a warning in a
+development build and fails a shipping one.
 
 Text compiles into the game's logic assembly, and a lookup reads no file and allocates nothing. Each megabyte
 of text, counted over every language, adds about 1.4 s to a rebuild and 1.7 MB to the assembly.
@@ -78,7 +79,7 @@ engine's names in capitals in every language.
 ## Switching
 
 `Run.Language` takes a BCP 47 tag and shows the closest shipped language, else the fallback, which is the
-source language unless the build project calls `WithFallbackLanguage`. A played run
+source language unless a build project calls `WithFallbackLanguage`. A played run
 starts in the one closest to the player's system preference, and a headless or driven run in the fallback.
 The getter returns the request at once for the save ([`persistence.md`](persistence.md)) that keeps it. A
 saved choice applied in the game scene's `OnStart` wins and shows from the first step:

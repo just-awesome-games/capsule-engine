@@ -23,24 +23,9 @@ public sealed partial class ParticleEmitter
         {
             _prewarmed = true;
 
-            // Prewarmed ticks hold the emitter at its current transform. The last is the real step below.
             if (PrewarmSeconds > 0f && Emitting && dt > 0f)
             {
-                int ticks = Math.Max(1, (int)MathF.Ceiling(PrewarmSeconds / dt));
-
-                // A burst asked for before this step counts as spawned in it, and no prewarm tick ages it.
-                foreach (ref Particle waited in _particles.AsSpan(0, _alive))
-                {
-                    waited.SpawnStep = entity.Scene.StepsBegun;
-                }
-
-                _prewarming = true;
-                for (int tick = 0; tick < ticks - 1; tick++)
-                {
-                    Step(dt, current, current);
-                }
-
-                _prewarming = false;
+                Prewarm(dt, current);
             }
         }
 
@@ -52,27 +37,18 @@ public sealed partial class ParticleEmitter
         }
     }
 
-    // Ages, integrates and spawns one tick, real or prewarmed.
+    // Ages, integrates and spawns one tick, real or prewarmed. A prewarm's stride does the same for several at once.
     private void Step(float dt, in Transform2D previous, in Transform2D current)
     {
         _hasBounds = false;
         bool local = Space == ParticleSpace.Local;
         Transform2D turn = Turn(current);
+        Vector2 gravityStep = GravityStep(turn, dt);
+        float drag = Drag(dt);
 
-        // Gravity pulls a world direction. A local particle takes it in the entity's current frame.
-        Vector2 gravityStep = local ? turn.InverseTransformPoint(Gravity * dt) : Gravity * dt;
-        float drag = MathF.Max(0f, 1f - (Damping * dt));
-
-        // The kill zone tests a particle in the entity's own space, through the frame that places Offset.
         bool kills = KillZone.HasValue;
         Shape2D zone = KillZone.GetValueOrDefault();
-        Transform2D zoneFrame = default;
-        if (kills)
-        {
-            zoneFrame = local
-                ? new Transform2D(Vector2.Zero, 0f, Vector2.Abs(current.Scale) * Flip)
-                : current.With(current.Position, current.Scale * Flip);
-        }
+        Transform2D zoneFrame = kills ? ZoneFrame(current) : default;
 
         // The noise field is read in lattice cells.
         ParticleNoise noise = Noise;
@@ -112,6 +88,7 @@ public sealed partial class ParticleEmitter
                 continue;
             }
 
+            ParticleDeath death = ParticleDeath.Expiry;
             particle.Age++;
             if (particle.Age < particle.Lifetime)
             {
@@ -127,8 +104,15 @@ public sealed partial class ParticleEmitter
                     particle.Position += Swirl(noiseChannel, (particle.PreviousPosition - noiseDrift) * perCell, noise.Strength * dt);
                 }
 
-                bool killed = world is not null && Collide(world, filter, collision, particle.PreviousPosition, ref particle.Position, ref particle.Velocity);
-                if (!killed && (!kills || !zone.Contains(zoneFrame.InverseTransformPoint(particle.Position))))
+                if (world is not null && Collide(world, filter, collision, particle.PreviousPosition, ref particle.Position, ref particle.Velocity))
+                {
+                    death = ParticleDeath.Collision;
+                }
+                else if (kills && zone.Contains(zoneFrame.InverseTransformPoint(particle.Position)))
+                {
+                    death = ParticleDeath.KillZone;
+                }
+                else
                 {
                     Survive(particle);
                     continue;
@@ -136,7 +120,7 @@ public sealed partial class ParticleEmitter
             }
 
             // Expired or killed, it leaves the live set the same way.
-            if (deaths is not null)
+            if (deaths is not null && burst.Answers(death))
             {
                 deaths[died++] = local ? deathFrame.TransformPoint(particle.Position) : particle.Position;
             }
@@ -150,9 +134,9 @@ public sealed partial class ParticleEmitter
         _alive = live + _alive - run;
         _endingOrdered = false;
 
-        for (int death = 0; death < died; death++)
+        for (int index = 0; index < died; index++)
         {
-            burst.Into!.BurstAt(burst.Count, deaths![death]);
+            burst.Into!.BurstAt(burst.Count, deaths![index]);
         }
 
         Vector2 displacement = current.Position - previous.Position;
@@ -188,6 +172,18 @@ public sealed partial class ParticleEmitter
             }
         }
     }
+
+    // Gravity pulls a world direction. A local particle takes it in the entity's current frame.
+    private Vector2 GravityStep(in Transform2D turn, float dt) =>
+        Space == ParticleSpace.Local ? turn.InverseTransformPoint(Gravity * dt) : Gravity * dt;
+
+    // The share of its velocity a particle keeps each step.
+    private float Drag(float dt) => MathF.Max(0f, 1f - (Damping * dt));
+
+    // The kill zone tests a particle in the entity's own space, through the frame that places Offset.
+    private Transform2D ZoneFrame(in Transform2D current) => Space == ParticleSpace.Local
+        ? new Transform2D(Vector2.Zero, 0f, Vector2.Abs(current.Scale) * Flip)
+        : current.With(current.Position, current.Scale * Flip);
 
     private void SpawnPending()
     {
@@ -240,7 +236,8 @@ public sealed partial class ParticleEmitter
 
     // Places one particle at fraction f of the centre's move, offset by its shape sample. The launch is
     // drawn in the entity's unit frame, and launch mirrors it and, in World space, turns it into the world.
-    private void SpawnOne(Vector2 sample, Vector2 previousCentre, Vector2 currentCentre, Vector2 emitterVelocity, float f, float dt, in Transform2D launch)
+    // Returns its slot, or -1 for one that died at once.
+    private int SpawnOne(Vector2 sample, Vector2 previousCentre, Vector2 currentCentre, Vector2 emitterVelocity, float f, float dt, in Transform2D launch)
     {
         Vector2 localDirection = Direction == Vector2.Zero
             ? Rotate(Vector2.UnitX, float.DegreesToRadians(_random.Range(0f, 360f)))
@@ -270,11 +267,7 @@ public sealed partial class ParticleEmitter
         }
 
         float lifetimeSeconds = _random.Range(Lifetime);
-        int lifetimeTicks = Math.Max(1, (int)MathF.Ceiling(lifetimeSeconds / MathF.Max(dt, 1e-6f)));
-        if (FrameMode == FrameMode.Clip && _clip is { Loop: false } clip)
-        {
-            lifetimeTicks = Math.Min(lifetimeTicks, clip.Duration);
-        }
+        int lifetimeTicks = LifetimeTicks(lifetimeSeconds, dt);
 
         float rotationDegrees = _random.Range(Rotation);
         float angularVelocityDegreesPerSecond = _random.Range(AngularVelocity);
@@ -306,16 +299,17 @@ public sealed partial class ParticleEmitter
             CollisionWorld2D world = Entity!.Scene.Physics.World;
             if (Collide(world, Collider2D.ResolveFilter(world, mask), Collision, origin, ref position, ref velocity))
             {
-                if (!_prewarming && !_bursting && EmitOnDeath.Into is { } into)
+                if (!_prewarming && !_bursting && EmitOnDeath.Into is { } into && EmitOnDeath.Answers(ParticleDeath.Collision))
                 {
                     BurstOnce(into, position);
                 }
 
-                return;
+                return -1;
             }
         }
 
-        ref Particle particle = ref _particles[_alive < _particles.Length ? _alive++ : NearestEnd()];
+        int slot = _alive < _particles.Length ? _alive++ : NearestEnd();
+        ref Particle particle = ref _particles[slot];
 
         particle.Velocity = velocity;
         particle.Rotation = spin * float.DegreesToRadians(rotationDegrees);
@@ -334,6 +328,16 @@ public sealed partial class ParticleEmitter
         particle.SpawnStep = (Entity!.SceneOrNull?.StepsBegun ?? 0) - (_prewarming ? 1 : 0);
 
         ExtendBounds(particle.PreviousPosition, particle.Position);
+
+        return slot;
+    }
+
+    // A clip that ends takes its particle with it.
+    private int LifetimeTicks(float seconds, float dt)
+    {
+        int ticks = Math.Max(1, (int)MathF.Ceiling(seconds / MathF.Max(dt, 1e-6f)));
+
+        return FrameMode == FrameMode.Clip && _clip is { Loop: false } clip ? Math.Min(ticks, clip.Duration) : ticks;
     }
 
     // Bursts for a particle that died as it spawned. Any that this sets off in turn dies without one.

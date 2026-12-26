@@ -21,7 +21,8 @@ Against the NuGet packages, which `-p:CapsuleSourcePath=` selects
 ([Consuming Capsule](../../docs/build-and-publish.md#consuming-capsule)):
 
 ```sh
-dotnet pack --configuration Release --output artifacts/packages
+dotnet build --configuration Release
+dotnet pack --configuration Release --no-build --output artifacts/packages
 dotnet restore samples/MinimalGame/MinimalGame.slnx --configfile samples/MinimalGame/NuGet.package-mode.config -p:CapsuleSourcePath=
 dotnet build samples/MinimalGame/MinimalGame.slnx --configuration Release --no-restore -p:CapsuleSourcePath=
 dotnet run --project samples/MinimalGame/src/MinimalGame.Shell --configuration Release --no-restore -p:CapsuleSourcePath=

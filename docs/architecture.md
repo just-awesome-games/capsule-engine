@@ -15,7 +15,8 @@ clock or platform. The runtime hosts them and draws, plays and samples on their 
 | `Capsule.Scenes` | Scenes, entities, components, cameras, audio sources, scene documents and their headless simulation. | Core, Physics |
 | `Capsule.Runtime` | The host on SDL3: window, GPU device, clock, input sampling, rendering, the sound mix, scene hosting, and the `HostPlatform` a port overrides. | the pure modules |
 | `Capsule.Generators` | Source generation from the game's C#: the entity, scene and input-driver registries and `CapsuleBoot`. In every project, the engine's own included, the class traits table the engine reads before it builds an entity or component. Compile-time enforcement of the game-logic boundary. | unconstrained |
-| `Capsule.Build` | The asset build a game's build project runs through `CapsuleBuild`: importers, keys, validation, compilation, atlas packing, `CapsuleAssets` and the derivation cache. | unconstrained |
+| `Capsule.Build` | The asset build, which `CapsuleBuild` configures and runs: importers, keys, validation, compilation, atlas packing, `CapsuleAssets` and the derivation cache. | unconstrained |
+| `Capsule.BuildTool` | The program that runs `Capsule.Build` for a game with no build project of its own. | `Capsule.Build` |
 | `Capsule` | No code. The pack root of `JAG.Capsule`, whose project references admit what the package holds. | the pure modules |
 
 The pure modules perform no external I/O, except `SceneRegistry.Create(SceneKey)` and `ComposeAll`, which

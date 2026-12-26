@@ -9,13 +9,22 @@ public readonly record struct SubEmission
     /// <summary>How many particles each death spawns.</summary>
     public int Count { get; }
 
-    /// <summary>Creates a burst of <paramref name="count"/> particles from <paramref name="into"/>.</summary>
-    public SubEmission(ParticleEmitter into, int count)
+    /// <summary>The deaths that spawn it.</summary>
+    public ParticleDeath Cause { get; }
+
+    /// <summary>
+    /// Creates a burst of <paramref name="count"/> particles from <paramref name="into"/> for each death of that
+    /// <paramref name="cause"/>.
+    /// </summary>
+    public SubEmission(ParticleEmitter into, int count, ParticleDeath cause = ParticleDeath.Any)
     {
         ArgumentNullException.ThrowIfNull(into);
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
 
         Into = into;
         Count = count;
+        Cause = cause;
     }
+
+    internal bool Answers(ParticleDeath death) => Cause == ParticleDeath.Any || Cause == death;
 }

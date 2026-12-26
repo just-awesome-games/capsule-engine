@@ -232,7 +232,8 @@ public sealed partial class ParticleEmitter : Renderer
     /// <summary>A burst another emitter spawns where each particle of this one dies. None by default.</summary>
     /// <remarks>
     /// A particle dies when its life runs out, in the <see cref="KillZone"/> or on a <see cref="ParticleCollision.Kill"/>,
-    /// and the burst is centred on the world point it died at. <see cref="Clear"/>, a full pool's replacement,
+    /// and the burst is centred on the world point it died at. <see cref="SubEmission.Cause"/> keeps it to one of the
+    /// three. A <see cref="ParticleCollision.Bounce"/> is no death. <see cref="Clear"/>, a full pool's replacement,
     /// leaving the scene and the prewarm burst nothing. Two emitters may burst into each other, but a
     /// death at spawn never sets off another in the same emitter. A burst into an emitter that has not started or is
     /// out of a scene is dropped. When the burst's emitter shares this emitter's entity, this one finishes only once
@@ -374,6 +375,13 @@ public sealed partial class ParticleEmitter : Renderer
     /// <remarks>
     /// Read once, on the first step after the emitter joins a scene, and only while <see cref="Emitting"/>.
     /// The prewarm holds the emitter still. <see cref="RateOverDistance"/> spawns nothing during it.
+    /// <para>
+    /// It goes back no further than the longest life. One longer than 60 steps moves its particles in 60 strides of
+    /// several, and spawns all that the steps would. A stride flies a particle as the steps would, but meets the
+    /// <see cref="Noise"/>, the <see cref="KillZone"/> and a <see cref="ParticleCollision.Kill"/> once. It can pass a zone
+    /// thinner than itself. A full pool may replace other particles than the steps would. Particles that
+    /// <see cref="ParticleCollision.Bounce"/> prewarm every step.
+    /// </para>
     /// </remarks>
     public float PrewarmSeconds
     {

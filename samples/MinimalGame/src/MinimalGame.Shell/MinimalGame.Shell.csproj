@@ -10,7 +10,4 @@
     <ProjectReference Include="../MinimalGame.Game/MinimalGame.Game.csproj" />
   </ItemGroup>
 
-  <!-- CI's assertions over the shipped package, not part of a game's wiring. -->
-  <Import Project="ConsumerProof.targets" />
-
 </Project>

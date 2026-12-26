@@ -1,73 +1,66 @@
 <Project>
 
-  <!-- The asset pipeline, on when CapsuleBuildAssets is true. MSBuild never walks Assets/. Every build
-       runs the game's build project before the compile, which writes under obj/capsule/, or
-       obj/capsule-shipping/ for a publish. A compile that writes a new logic assembly runs it once more. -->
-
-  <!-- Every path the run is handed starts from _CapsuleProjectDirectory, Capsule.Defaults.props's
-       spelling of the project directory. -->
-  <PropertyGroup>
-    <CapsuleAssetSourcesDeclared Condition="'$(CapsuleAssetSourcesDir)' != ''">true</CapsuleAssetSourcesDeclared>
-    <CapsuleAssetSourcesDir Condition="'$(CapsuleAssetSourcesDir)' == ''">Assets</CapsuleAssetSourcesDir>
-    <CapsuleAssetSourcesDir>$([MSBuild]::NormalizePath('$(_CapsuleProjectDirectory)', '$(CapsuleAssetSourcesDir)'))</CapsuleAssetSourcesDir>
-    <CapsuleDotNetHost Condition="'$(CapsuleDotNetHost)' == ''">$(DOTNET_HOST_PATH)</CapsuleDotNetHost>
-    <CapsuleDotNetHost Condition="'$(CapsuleDotNetHost)' == ''">dotnet</CapsuleDotNetHost>
-  </PropertyGroup>
+  <!-- The asset pipeline, which the logic project runs. MSBuild never walks Assets/. Every build runs the
+       asset build before the compile, which writes under obj/capsule/, or obj/capsule-shipping/ for a
+       publish. A compile that writes a new logic assembly runs it once more. -->
 
   <!-- No asset file is an MSBuild item. An IDE's own up-to-date check cannot see an edit. It
        always calls MSBuild, and the run decides. -->
-  <PropertyGroup Condition="'$(CapsuleBuildAssets)' == 'true'">
+  <PropertyGroup Condition="'$(CapsuleGameLogic)' == 'true'">
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
 
-  <!-- Every other target of the pipeline runs after this one. CapsuleObjDir is set here because
-       IntermediateOutputPath is final only after the SDK's targets, and a project may import this
-       file from its own body, ahead of them. Only an explicitly declared asset root must exist. -->
-  <Target Name="CapsuleAssetSourcesInit"
-          Condition="'$(CapsuleBuildAssets)' == 'true'"
-          BeforeTargets="AssignTargetPaths">
-    <PropertyGroup>
-      <CapsuleObjDir Condition="'$(CapsuleObjDir)' == '' and '$(CapsuleShipping)' == 'true'">$([MSBuild]::NormalizePath('$(_CapsuleProjectDirectory)', '$(IntermediateOutputPath)', 'capsule-shipping'))</CapsuleObjDir>
-      <CapsuleObjDir Condition="'$(CapsuleObjDir)' == ''">$([MSBuild]::NormalizePath('$(_CapsuleProjectDirectory)', '$(IntermediateOutputPath)', 'capsule'))</CapsuleObjDir>
-    </PropertyGroup>
-
-    <Error Condition="'$(CapsuleAssetSourcesDeclared)' == 'true' and !Exists('$(CapsuleAssetSourcesDir)')"
-           Text="Capsule: CapsuleAssetSourcesDir points at '$(CapsuleAssetSourcesDir)', which does not exist. Point it at the directory holding the game's authoring sources, or leave it unset to look for them at &lt;importing project&gt;/Assets." />
-  </Target>
-
-  <!-- The logic project builds the game's build project first and adds nothing of it to the game.
-       No GlobalPropertiesToRemove: it would request the build project's shared engine subgraph under
+  <!-- The program that builds the assets, @(CapsuleBuildTool): Capsule's own, packed beside these targets or
+       built from an engine clone, unless the logic project references a build project as one. That reference
+       stands in the game's own file because restore reads no package's targets, and would leave a project
+       referenced here on its last restore's engine.
+       No GlobalPropertiesToRemove on the clone's project: it would request the engine's projects under
        a second global-property set, and two builds would race into one output. -->
-  <ItemGroup Condition="'$(CapsuleBuildAssets)' == 'true' and '$(CapsuleBuildProject)' != ''">
-    <ProjectReference Include="$(CapsuleBuildProject)"
-                      ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true"
-                      ExcludeAssets="all"
-                      PrivateAssets="all"
-                      Private="false" />
+  <ItemGroup Condition="'$(CapsuleGameLogic)' == 'true' and '@(ProjectReference->WithMetadataValue('OutputItemType', 'CapsuleBuildTool'))' == ''">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Capsule.BuildTool/Capsule.BuildTool.csproj"
+                      Condition="'$(CapsuleSourceRoot)' != ''"
+                      OutputItemType="CapsuleBuildTool"
+                      ReferenceOutputAssembly="false" />
+    <CapsuleBuildTool Include="$(MSBuildThisFileDirectory)../tools/build/Capsule.BuildTool.dll"
+                      Condition="'$(CapsuleSourceRoot)' == ''" />
   </ItemGroup>
 
-  <!-- Asks the build project for its output in the configuration the ProjectReference above builds. -->
-  <Target Name="CapsuleResolveBuildTool" Condition="'$(CapsuleBuildAssets)' == 'true'">
-    <Error Condition="'$(CapsuleBuildProject)' == ''"
-           Text="Capsule: $(MSBuildProjectName) builds assets but names no build project. Set CapsuleBuildProject to the game's build project, a console app referencing JAG.Capsule.Build that runs CapsuleBuild, as docs/build-and-publish.md shows." />
+  <!-- IntermediateOutputPath is final only after the SDK's targets, and a project may import this file
+       from its own body, ahead of them. -->
+  <Target Name="CapsuleSetAssetOutput">
+    <PropertyGroup>
+      <CapsuleObjDir>$([MSBuild]::NormalizePath('$(_CapsuleProjectDirectory)', '$(IntermediateOutputPath)', 'capsule'))</CapsuleObjDir>
+      <CapsuleObjDir Condition="'$(CapsuleShipping)' == 'true'">$(CapsuleObjDir)-shipping</CapsuleObjDir>
+    </PropertyGroup>
+  </Target>
 
-    <MSBuild Projects="$(CapsuleBuildProject)"
-             Targets="GetTargetPath"
-             Properties="Configuration=$(Configuration)">
-      <Output TaskParameter="TargetOutputs" ItemName="_CapsuleBuildTool" />
-    </MSBuild>
+  <!-- A build project of the game's own pins its own engine package, and an older one would write assets the
+       game's engine cannot read. -->
+  <Target Name="CapsuleCheckBuildTool"
+          Condition="'$(CapsuleGameLogic)' == 'true'"
+          DependsOnTargets="ResolveProjectReferences">
+    <Error Condition="'@(CapsuleBuildTool->Count())' != '1'"
+           Text="Capsule: $(MSBuildProjectName) runs one asset build and found @(CapsuleBuildTool->Count()). Reference one build project, in $(MSBuildProjectFile) itself, as docs/packages.md shows, or none to run Capsule's own." />
+    <!-- Every release's Capsule.dll carries its full version, and no two releases share one. -->
+    <GetFileHash Condition="'$(CapsuleSourceRoot)' == ''"
+                 Files="$(MSBuildThisFileDirectory)../lib/net10.0/Capsule.dll;@(CapsuleBuildTool->'%(RootDir)%(Directory)Capsule.dll')">
+      <Output TaskParameter="Items" ItemName="_CapsuleEngine" />
+    </GetFileHash>
+    <Error Condition="'@(_CapsuleEngine->'%(FileHash)'->Distinct()->Count())' &gt; '1'"
+           Text="Capsule: $(MSBuildProjectName) and @(CapsuleBuildTool->'%(Filename)') are on two releases of Capsule. Give JAG.Capsule and JAG.Capsule.Build one version." />
   </Target>
 
   <!-- One process per build, on every build. Tiered PGO's instrumentation costs the short process
-       more than it saves. Each directory argument is trimmed of a trailing separator,
-       which would escape its closing quote on Windows. -->
+       more than it saves. Every path the run is handed starts from _CapsuleProjectDirectory,
+       Capsule.Defaults.props's spelling of the project directory. None ends in a separator, which would
+       escape its closing quote on Windows. -->
   <Target Name="CapsuleRunBuildTool"
-          Condition="'$(CapsuleBuildAssets)' == 'true'"
-          DependsOnTargets="CapsuleAssetSourcesInit;CapsuleResolveBuildTool;ResolveProjectReferences">
+          Condition="'$(CapsuleGameLogic)' == 'true'"
+          DependsOnTargets="CapsuleSetAssetOutput;CapsuleCheckBuildTool">
     <PropertyGroup>
-      <_CapsuleAssetsArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleAssetSourcesDir)'))</_CapsuleAssetsArgument>
-      <_CapsuleOutArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleObjDir)'))</_CapsuleOutArgument>
+      <_CapsuleDotNetHost>$(DOTNET_HOST_PATH)</_CapsuleDotNetHost>
+      <_CapsuleDotNetHost Condition="'$(_CapsuleDotNetHost)' == ''">dotnet</_CapsuleDotNetHost>
+      <_CapsuleAssetsArgument>$([MSBuild]::NormalizePath('$(_CapsuleProjectDirectory)', 'Assets'))</_CapsuleAssetsArgument>
       <_CapsuleShippingArgument Condition="'$(CapsuleShipping)' == 'true'"> --shipping</_CapsuleShippingArgument>
       <_CapsuleShaderToolsArgument>$([System.IO.Path]::TrimEndingDirectorySeparator('$(CapsuleShaderToolsFolder)'))</_CapsuleShaderToolsArgument>
       <!-- A platform module's further GPU formats, each a CapsuleShaderFormat item named for the format
@@ -75,7 +68,7 @@
            here or forwarded by the shell. docs/packages.md names the options the tool takes. -->
       <_CapsuleShaderFormatArguments>@(CapsuleShaderFormat->' --shader-format &quot;%(Identity)=%(Tool)&quot;', '')</_CapsuleShaderFormatArguments>
       <_CapsuleShaderFormatArguments Condition="'$(CapsuleShaderFormatTools)' != ''">$(_CapsuleShaderFormatArguments) --shader-format &quot;$(CapsuleShaderFormatTools.Replace('|', '&quot; --shader-format &quot;'))&quot;</_CapsuleShaderFormatArguments>
-      <_CapsuleBuildToolCommand>&quot;$(CapsuleDotNetHost)&quot; &quot;@(_CapsuleBuildTool)&quot; --assets &quot;$(_CapsuleAssetsArgument)&quot; --out &quot;$(_CapsuleOutArgument)&quot;$(_CapsuleShippingArgument) --shader-tools &quot;$(_CapsuleShaderToolsArgument)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleBuildToolCommand>
+      <_CapsuleBuildToolCommand>&quot;$(_CapsuleDotNetHost)&quot; &quot;@(CapsuleBuildTool->'%(FullPath)')&quot; --assets &quot;$(_CapsuleAssetsArgument)&quot; --out &quot;$(CapsuleObjDir)&quot;$(_CapsuleShippingArgument) --shader-tools &quot;$(_CapsuleShaderToolsArgument)&quot;$(_CapsuleShaderFormatArguments)</_CapsuleBuildToolCommand>
     </PropertyGroup>
 
     <MakeDir Directories="$(CapsuleObjDir)" />
@@ -89,7 +82,8 @@
   <!-- A platform module declares its formats on the shell, and the logic library it references builds
        the assets. The shell hands every project reference outside the engine clone's src/ the formats as
        CapsuleShaderFormatTools, name=tool pairs separated by |. The engine's modules, known by that path
-       and never by file name, stay out. No engine project then builds under two global-property sets. -->
+       and never by file name, stay out, and Capsule.SourceConsumer.targets keeps the logic library from
+       passing the formats on to them. -->
   <Target Name="CapsuleForwardShaderFormats"
           Condition="'$(CapsuleGameShell)' == 'true' and '@(CapsuleShaderFormat)' != ''"
           BeforeTargets="AssignProjectConfiguration">
@@ -106,7 +100,7 @@
   <!-- Runs on up-to-date builds too, from what the last run left on disk. It also runs before BeforeCompile,
        because a design-time build enters at Compile and never reaches AssignTargetPaths. -->
   <Target Name="CapsuleAddBuildOutputs"
-          Condition="'$(CapsuleBuildAssets)' == 'true'"
+          Condition="'$(CapsuleGameLogic)' == 'true'"
           DependsOnTargets="CapsuleRunBuildTool"
           BeforeTargets="AssignTargetPaths;BeforeCompile;CoreCompile">
 
@@ -118,8 +112,8 @@
         <Visible>false</Visible>
       </Content>
 
-      <Compile Condition="'$(CapsuleGameLogic)' == 'true'" Include="$(CapsuleObjDir)/CapsuleAssets.g.cs" />
-      <Compile Condition="'$(CapsuleGameLogic)' == 'true' and Exists('$(CapsuleObjDir)/CapsuleStrings.g.cs')" Include="$(CapsuleObjDir)/CapsuleStrings.g.cs" />
+      <Compile Include="$(CapsuleObjDir)/CapsuleAssets.g.cs" />
+      <Compile Condition="Exists('$(CapsuleObjDir)/CapsuleStrings.g.cs')" Include="$(CapsuleObjDir)/CapsuleStrings.g.cs" />
 
       <!-- Everything the tool writes is cleaned together. No clean leaves the cache behind the
            outputs it vouches for. -->
@@ -130,9 +124,9 @@
   <!-- The application icon pair the last run derived from Icon.png, which the shell asks its references
        for once they have built. The run leaves icon/ empty when the game authors no Icon.png. -->
   <Target Name="CapsuleGetApplicationIcon"
-          DependsOnTargets="CapsuleAssetSourcesInit"
+          DependsOnTargets="CapsuleSetAssetOutput"
           Returns="@(_CapsuleApplicationIcon)">
-    <ItemGroup Condition="'$(CapsuleBuildAssets)' == 'true' and Exists('$(CapsuleObjDir)/icon/Icon.ico') and Exists('$(CapsuleObjDir)/icon/Icon.png')">
+    <ItemGroup Condition="'$(CapsuleGameLogic)' == 'true' and Exists('$(CapsuleObjDir)/icon/Icon.ico') and Exists('$(CapsuleObjDir)/icon/Icon.png')">
       <_CapsuleApplicationIcon Include="$(CapsuleObjDir)/icon/Icon.ico" CapsuleIcon="Executable" />
       <_CapsuleApplicationIcon Include="$(CapsuleObjDir)/icon/Icon.png" CapsuleIcon="Window" />
     </ItemGroup>

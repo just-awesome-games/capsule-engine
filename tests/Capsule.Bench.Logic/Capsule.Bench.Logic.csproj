@@ -5,7 +5,6 @@
     <RootNamespace>Capsule.Bench.Logic</RootNamespace>
     <IsPackable>false</IsPackable>
     <CapsuleGameLogic>true</CapsuleGameLogic>
-    <CapsuleBuildProject>../Capsule.FixtureBuild/Capsule.FixtureBuild.csproj</CapsuleBuildProject>
   </PropertyGroup>
 
   <Import Project="$(CapsuleSourceRoot)/build/Capsule.Build.targets" />

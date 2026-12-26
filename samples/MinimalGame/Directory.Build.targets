@@ -1,5 +1,55 @@
 <Project>
 
-  <!-- Shadows the engine repository's Directory.Build.targets. A game outside it has no such file. -->
+  <!-- The engine repository's alone, and a copy of the sample deletes it. It shadows the repository's own
+       Directory.Build.targets, and holds CI's proofs over the shipped package, whose one consumer in
+       package mode is this sample. -->
+
+  <!-- The host looks the window icon up by its exact manifest resource name. A name derived from
+       the root namespace would silently leave the window the system's icon. A shell built without
+       Capsule's application manifest silently takes the compiler's, which leaves Windows stretching
+       the window. The built assembly is checked, in every consumption mode. -->
+  <UsingTask TaskName="CapsuleAssertExecutableResources"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <AssemblyPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Reflection" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // From bytes. The build never holds the shell open. Manifest names load no reference.
+        byte[] assembly = File.ReadAllBytes(AssemblyPath);
+        string[] names = Assembly.Load(assembly).GetManifestResourceNames();
+        if (Array.IndexOf(names, "Icon.png") < 0)
+        {
+            Log.LogError(
+                "'" + AssemblyPath + "' embeds no manifest resource named exactly 'Icon.png'; it has: "
+                + string.Join(", ", names) + ".");
+            return false;
+        }
+
+        // The Win32 manifest is stored as its UTF-8 text.
+        if (System.Text.Encoding.ASCII.GetString(assembly).IndexOf("PerMonitorV2", StringComparison.Ordinal) < 0)
+        {
+            Log.LogError("'" + AssemblyPath + "' carries no application manifest declaring PerMonitorV2 display awareness.");
+            return false;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- The stamp is touched only after a pass. A shell that failed is asserted again on the next build. -->
+  <Target Name="CapsuleAssertExecutableResourcesEmbedded"
+          AfterTargets="Build"
+          Condition="'$(CapsuleGameShell)' == 'true'"
+          Inputs="$(TargetPath)"
+          Outputs="$(IntermediateOutputPath)executable-resources.stamp">
+    <CapsuleAssertExecutableResources AssemblyPath="$(TargetPath)" />
+    <Touch Files="$(IntermediateOutputPath)executable-resources.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)executable-resources.stamp" />
+    </ItemGroup>
+  </Target>
 
 </Project>

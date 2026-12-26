@@ -12,16 +12,15 @@ registry of packages and asks for no manifest.
 | --- | --- |
 | C# a game calls | A library referencing `JAG.Capsule` |
 | Turn an editor's files into assets | An `IAssetImporter` in a library referencing `JAG.Capsule.Build` |
-| Configure a game's whole asset build | `CapsuleBuild` in the game's build project |
+| Configure a game's whole asset build | `CapsuleBuild` in a build project of the game's own |
 | Port Capsule to another platform | A `HostPlatform` subclass in a private port |
 
 ## What a package receives
 
 Referencing `JAG.Capsule` gives a project the API, the staged API reference and the
-[development-build axis](build-and-publish.md#development-builds), as in a game. The generator and
-Capsule's build defaults run only in a project that declares a game role. The asset pipeline runs by default
-only there, and a role-free project opts in with
-[`CapsuleBuildAssets`](build-and-publish.md#authoring-sources-and-output).
+[development-build axis](build-and-publish.md#development-builds), as in a game. The registries, the asset
+build and Capsule's build defaults belong to a project that declares a
+[game role](build-and-publish.md#project-roles).
 
 ## Naming
 
@@ -40,9 +39,13 @@ search find every Capsule package in one place.
 
 ## The build project
 
-Every build of a game's logic project builds its build project first and runs it before the compile, from the
-logic project's directory. The run reads every file under `Assets/` and writes what the game ships and the
-`CapsuleAssets` it compiles. Game-wide build configuration and importers live on `CapsuleBuild`:
+Every build of a game's logic project runs the asset build before the compile, from the logic project's
+directory. The run reads every file under `Assets/` and writes what the game ships and the `CapsuleAssets` it
+compiles. Capsule's own program does this for a game that sets nothing.
+
+A game that adds an importer, or sets a source or fallback language other than English
+([`localization.md`](localization.md)), runs a build project of its own in that program's place. Its
+`Program.cs` configures `CapsuleBuild`:
 
 ```csharp
 using Acme.Capsule.Notes;
@@ -51,6 +54,31 @@ using Capsule.Build;
 return CapsuleBuild.Configure(args)
     .AddImporter(new NoteImporter())
     .Run();
+```
+
+The project is a console app on the game's Capsule version. Its `PublishAot` lines keep a game's NativeAOT
+publish from compiling it for the player's machine:
+
+```xml
+<!-- src/MyGame.Build/MyGame.Build.csproj -->
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="JAG.Capsule.Build" Version="[{YOUR_PINNED_VERSION}]" />
+    <PackageReference Include="Acme.Capsule.Notes" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+```
+
+The logic project's own file references it as the build tool:
+
+```xml
+<ProjectReference Include="../MyGame.Build/MyGame.Build.csproj" OutputItemType="CapsuleBuildTool" ReferenceOutputAssembly="false" />
 ```
 
 The run reuses what it derived before. A derivation runs again only when the content of a file it reads,
@@ -72,11 +100,9 @@ or `obj/capsule-shipping/imported/` for a publish, and are never committed. `Ass
 
 ## Developing a package against a game
 
-A game builds against a package's clone through `CapsuleSourceOverrides`
-([Consuming Capsule](build-and-publish.md#consuming-capsule)). The package's repository supplies the
-`build/<PackageId>.targets` that override reads, referencing the package's project in place of the package.
-An importer runs inside the game's build process and must compile against the game's engine. A package
-clone that builds against an engine clone names that same engine clone.
+Swap the game's `PackageReference` for a `ProjectReference` to the package's clone while you work on both.
+The package compiles against the game's engine: the same release, or the same
+[engine clone](build-and-publish.md#consuming-capsule).
 
 ## Porting to another platform
 

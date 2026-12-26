@@ -3,11 +3,13 @@ using Capsule.Build.Shaders;
 
 namespace Capsule.Build;
 
-/// <summary>A game's build configuration, which its build project's entry point configures and runs.</summary>
+/// <summary>A game's build configuration, which the entry point of a build project configures and runs.</summary>
 /// <remarks>
-/// The build project is a console app referencing the <c>JAG.Capsule.Build</c> package, and the logic project
-/// names it in <c>CapsuleBuildProject</c>. Capsule's build targets run it before every compile, and its arguments go to <see cref="Configure"/> unchanged. The run
-/// reuses whatever it derived before from sources that have not changed since.
+/// Only a game with an importer or a setting below needs a build project. It is a console app referencing the
+/// <c>JAG.Capsule.Build</c> package, and the logic project references it with an <c>OutputItemType</c> of
+/// <c>CapsuleBuildTool</c>. Capsule's build targets run it before every compile, and its arguments go to
+/// <see cref="Configure"/> unchanged. The run reuses whatever it derived before from sources that have not
+/// changed since.
 /// </remarks>
 /// <example>
 /// <code>
@@ -19,7 +21,7 @@ namespace Capsule.Build;
 public sealed class CapsuleBuild
 {
     private const string Usage =
-        "usage: <build project> --assets <dir> --out <dir> [--shipping] --shader-tools <dir> [--shader-format <name>=<tool>]... Capsule's build targets run the build project with these.";
+        "usage: <asset build> --assets <dir> --out <dir> [--shipping] --shader-tools <dir> [--shader-format <name>=<tool>]... Capsule's build targets run the asset build with these.";
 
     private readonly string[] _args;
 

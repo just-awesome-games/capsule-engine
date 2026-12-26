@@ -68,10 +68,8 @@ jobs:
         run: >
           dotnet restore samples/MinimalGame/MinimalGame.slnx
           --configfile samples/MinimalGame/NuGet.package-mode.config
-          --runtime linux-x64
           -p:CapsuleVersion=$CAPSULE_PACKAGE_VERSION
           -p:CapsuleSourcePath=
-          -p:PublishAot=true
 
       - name: Validate release packages with NativeAOT
         run: >
@@ -79,7 +77,7 @@ jobs:
           --configuration Release
           --runtime linux-x64
           --self-contained true
-          --no-restore
+          -p:RestoreConfigFile=$GITHUB_WORKSPACE/samples/MinimalGame/NuGet.package-mode.config
           -p:CapsuleVersion=$CAPSULE_PACKAGE_VERSION
           -p:CapsuleSourcePath=
           -p:PublishAot=true

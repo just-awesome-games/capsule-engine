@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;SelfContained;RuntimeIdentifier">
 
-  <!-- JAG.Capsule.Build, the package a game's build project and an importer library reference: the
-       build a build project runs through CapsuleBuild. It holds code only. The targets, generator
-       and shader tools every build runs stay in JAG.Capsule. -->
+  <!-- JAG.Capsule.Build, the package an importer library and a game's own build project reference: the
+       asset build, which CapsuleBuild runs. It holds code only. What an ordinary game runs, this build
+       included, is in JAG.Capsule. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Capsule.Build</RootNamespace>
     <AssemblyName>Capsule.Build</AssemblyName>
     <PackageId>JAG.Capsule.Build</PackageId>
-    <Description>The build a Capsule game's build project runs through CapsuleBuild, and the IAssetImporter contract an importer package implements: asset naming, scene document validation, sprite sheet, font, audio and shader compilation, and atlas packing.</Description>
+    <Description>The asset build of a Capsule game, which a build project of its own configures through CapsuleBuild, and the IAssetImporter contract an importer package implements: asset naming, scene document validation, sprite sheet, font, audio and shader compilation, and atlas packing.</Description>
     <!-- An internal member documents only the parameters that need it. -->
     <NoWarn>$(NoWarn);CS1573</NoWarn>
     <!-- The font rasterizer takes pointers, and FontRasterizer alone holds them. -->

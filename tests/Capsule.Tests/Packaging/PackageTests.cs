@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
 using System.Xml.Linq;
@@ -22,13 +21,23 @@ public sealed class PackageTests
 
         Assert.Equal(["JAG.Capsule.ShaderTools"], Dependencies(package, "JAG.Capsule").Keys.Order(StringComparer.Ordinal));
         Assert.Equal(["Capsule.Core.dll", "Capsule.Physics.dll", "Capsule.Scenes.dll", "Capsule.dll"], Libraries(package));
-        Assert.DoesNotContain(package.Entries, static entry => entry.Name.StartsWith("Capsule.Build.", StringComparison.Ordinal));
         Assert.NotNull(package.GetEntry("LICENSE"));
         Assert.NotNull(package.GetEntry("THIRD-PARTY-NOTICES.md"));
     }
 
-    // Build-time code only: the machinery every project runs stays in JAG.Capsule, which this package
-    // pins at its own release.
+    // A game with no build project of its own runs this program from the package, on any build machine.
+    [Fact]
+    public void JagCapsule_CarriesTheAssetBuildWithEveryAssemblyItLoads()
+    {
+        using ZipArchive package = Pack("Capsule", "JAG.Capsule");
+
+        Assert.Equal(
+            ["Capsule.Build.dll", "Capsule.BuildTool.deps.json", "Capsule.BuildTool.dll", "Capsule.BuildTool.runtimeconfig.json", "Capsule.Core.dll", "Capsule.Physics.dll", "Capsule.Scenes.dll", "Capsule.dll", "StbTrueTypeSharp.dll"],
+            package.Entries.Where(static entry => entry.FullName.StartsWith("tools/build/", StringComparison.Ordinal)).Select(static entry => entry.Name).Order(StringComparer.Ordinal));
+    }
+
+    // The library an importer references holds build-time code only. What every game runs is in JAG.Capsule,
+    // which this package pins at its own release.
     [Fact]
     public void JagCapsuleBuild_ShipsOnlyTheBuildInLib_AndPinsJagCapsuleAtItsRelease()
     {
@@ -67,34 +76,17 @@ public sealed class PackageTests
     }
 
     // Packs the engine checkout's src/<project> without building it, in the configuration these tests
-    // were built in. A reusable MSBuild node the pack starts would inherit its output pipes and outlive
-    // it, and reading the output to its end would then never return.
+    // were built in.
     private static ZipArchive Pack(string project, string id)
     {
         string configuration = typeof(Scene).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
         string output = Directory.CreateTempSubdirectory("capsule-package-").FullName;
 
-        ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (string argument in (string[])["pack", Path.Combine(ToolWorkspace.Metadata("CapsuleCheckout"), "src", project, $"{project}.csproj"),
-            "--no-build", "--no-restore", "--configuration", configuration, "--output", output, "-nologo", "-nodeReuse:false"])
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using Process pack = Process.Start(start)!;
-        Task<string> log = pack.StandardOutput.ReadToEndAsync();
-        Task<string> errors = pack.StandardError.ReadToEndAsync();
-        if (!pack.WaitForExit(PackLimit))
-        {
-            pack.Kill(entireProcessTree: true);
-            Assert.Fail($"dotnet pack of {id} ran past {PackLimit.TotalMinutes} minutes.");
-        }
-
-        Assert.True(pack.ExitCode == 0, $"dotnet pack of {id} failed. Build the solution in {configuration} first.{Environment.NewLine}{log.Result}{errors.Result}");
+        (int exitCode, string log, string errors) = DotnetRun.Of(
+            PackLimit,
+            "pack", Path.Combine(ToolWorkspace.Metadata("CapsuleCheckout"), "src", project, $"{project}.csproj"),
+            "--no-build", "--no-restore", "--configuration", configuration, "--output", output, "-nologo", "-nodeReuse:false");
+        Assert.True(exitCode == 0, $"dotnet pack of {id} failed. Build the solution in {configuration} first.{Environment.NewLine}{log}{errors}");
 
         // Read whole. The directory goes before the assertions run.
         MemoryStream bytes = new(File.ReadAllBytes(Directory.EnumerateFiles(output, $"{id}.*.nupkg").Single()));

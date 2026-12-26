@@ -30,12 +30,12 @@ internal static class AssetCorpusProjects
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
             <CapsuleGameLogic>true</CapsuleGameLogic>
-            <CapsuleBuildProject>../AssetCorpus.Build/AssetCorpus.Build.csproj</CapsuleBuildProject>
           </PropertyGroup>
 
           <!-- Source mode replaces the package with the clone's project before restore. -->
           <ItemGroup>
             <PackageReference Include="JAG.Capsule" Version="[0.0.0]" />
+            <ProjectReference Include="../AssetCorpus.Build/AssetCorpus.Build.csproj" OutputItemType="CapsuleBuildTool" ReferenceOutputAssembly="false" />
           </ItemGroup>
         </Project>
 

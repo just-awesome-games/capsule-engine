@@ -17,6 +17,7 @@ public sealed class SubEmissionTests
         KillZone,
         Collision,
         CollisionAtSpawn,
+        Bounce,
     }
 
     // The burst's emitter sits on a moved, mirrored entity and mirrors its own spawns. A burst lands on the death
@@ -33,13 +34,7 @@ public sealed class SubEmissionTests
         EntityHierarchyFixtures.Node mirrored = Holding(burst, new Vector2(50f, 20f));
         mirrored.Scale = new Vector2(-2f, 1f);
 
-        ParticleEmitter source = death switch
-        {
-            Death.Expiry => Still(lifetime: 0.1f),
-            Death.KillZone => Zoned(Still(lifetime: 10f)),
-            Death.Collision => Emitter(new Vector2(0f, 300f), ParticleCollision.Kill(new CollisionMask("solid"))),
-            _ => Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(new CollisionMask("solid"))),
-        };
+        ParticleEmitter source = Dying(death);
         source.EmitOnDeath = new SubEmission(burst, count: 3);
 
         // The burst's emitter starts first. A death as the source starts then has somewhere to land.
@@ -53,6 +48,33 @@ public sealed class SubEmissionTests
         Assert.Equal(0, source.Alive);
         Assert.Equal(3, burst.Alive);
         Assert.All(Drawn(host, size: 2f), intent => Assert.True(Vector2.Distance(expected, intent.Position) <= 1e-3f, $"burst at {intent.Position}"));
+    }
+
+    // The bounce lands and lies there, touching the ground again as it settles.
+    [Theory]
+    [InlineData(ParticleDeath.Expiry, Death.Expiry, 3)]
+    [InlineData(ParticleDeath.Expiry, Death.CollisionAtSpawn, 0)]
+    [InlineData(ParticleDeath.KillZone, Death.KillZone, 3)]
+    [InlineData(ParticleDeath.KillZone, Death.Expiry, 0)]
+    [InlineData(ParticleDeath.Collision, Death.Collision, 3)]
+    [InlineData(ParticleDeath.Collision, Death.CollisionAtSpawn, 3)]
+    [InlineData(ParticleDeath.Collision, Death.Expiry, 0)]
+    [InlineData(ParticleDeath.Collision, Death.KillZone, 0)]
+    [InlineData(ParticleDeath.Collision, Death.Bounce, 0)]
+    public void ABurstForOneCause_AnswersOnlyThatDeath(ParticleDeath cause, Death death, int bursts)
+    {
+        Scene scene = SceneFixtures.Terrain("....", "....", "####");
+        ParticleEmitter burst = new(SceneFixtures.Frame(2, 2), capacity: 8) { Lifetime = new FloatRange(1f, 1f) };
+        ParticleEmitter source = Dying(death);
+        source.EmitOnDeath = new SubEmission(burst, count: 3, cause);
+        scene.Add(Holding(burst, Vector2.Zero));
+        scene.Add(Holding(source, new Vector2(24f, 8f)));
+        using SimulationHost host = new(scene);
+
+        host.Step(20);
+
+        Assert.Equal(death == Death.Bounce ? 1 : 0, source.Alive);
+        Assert.Equal(bursts, burst.Alive);
     }
 
     // A burst into an emitter out of the scene is dropped, not held for a rejoin that would place it elsewhere.
@@ -204,6 +226,27 @@ public sealed class SubEmissionTests
 
         Assert.Equal(1, burst.Alive);
         ParticleEmitterTests.AssertClose(new Vector2(50f, 8f), Assert.Single(Drawn(host, size: 2f)).Position, 1e-3f);
+    }
+
+    private static ParticleEmitter Dying(Death death)
+    {
+        CollisionMask solid = new("solid");
+
+        return death switch
+        {
+            Death.Expiry => Still(lifetime: 0.1f),
+            Death.KillZone => Zoned(Still(lifetime: 10f)),
+            Death.Collision => Emitter(new Vector2(0f, 300f), ParticleCollision.Kill(solid)),
+            Death.CollisionAtSpawn => Emitter(new Vector2(0f, 6000f), ParticleCollision.Kill(solid)),
+            _ => Falling(Emitter(new Vector2(0f, 300f), ParticleCollision.Bounce(solid, bounce: 0f))),
+        };
+    }
+
+    private static ParticleEmitter Falling(ParticleEmitter emitter)
+    {
+        emitter.Gravity = new Vector2(0f, 600f);
+
+        return emitter;
     }
 
     private static ParticleEmitter Still(float lifetime)

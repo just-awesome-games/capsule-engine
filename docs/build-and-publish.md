@@ -1,7 +1,7 @@
 # Build and publish
 
 After this page you can wire a Capsule game from empty directories, run and test it from the command
-line, build it against an engine clone or against the packages, and publish it. Each property's row and
+line, build it against the packages or an engine clone, and publish it. Each property's row and
 each type's XML docs hold its rules.
 
 ## Repository shape
@@ -9,9 +9,6 @@ each type's XML docs hold its rules.
 ```text
 my-game/
   src/
-    MyGame.Build/
-      MyGame.Build.csproj
-      Program.cs
     MyGame.Game/
       MyGame.Game.csproj
       Assets/
@@ -22,6 +19,7 @@ my-game/
       MyGame.Tests.csproj
   hooks/
     pre-commit
+  global.json
   MyGame.slnx
 ```
 
@@ -35,16 +33,25 @@ file. Folders map to namespaces, and a namespace is the key a document names a t
 ([`scenes.md`](scenes.md#entries-and-composition)). The assembly root holds the game's declarations:
 collision layers, input actions, audio buses, save keys, world units.
 
-Create the [three projects and the tests](getting-started.md#three-projects) from the repository root,
+Create the [two projects and the tests](getting-started.md#two-projects) from the repository root,
 then replace each generated project file's body with the wiring below:
 
 ```text
 dotnet new sln --name MyGame --format slnx
 dotnet new classlib -o src/MyGame.Game
 dotnet new console -o src/MyGame.Shell
-dotnet new console -o src/MyGame.Build
 dotnet new xunit -o tests/MyGame.Tests
-dotnet sln MyGame.slnx add src/MyGame.Game src/MyGame.Shell src/MyGame.Build tests/MyGame.Tests
+dotnet sln MyGame.slnx add src/MyGame.Game src/MyGame.Shell tests/MyGame.Tests
+```
+
+`dotnet test` runs current test packages only where `global.json` names their runner:
+
+```json
+{
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}
 ```
 
 ## Consuming Capsule
@@ -54,12 +61,11 @@ one package named for its role:
 
 | Project | References |
 | --- | --- |
-| Logic | `JAG.Capsule`, the API the game is written against and the build targets that run its asset build. |
+| Logic | `JAG.Capsule`, the API the game is written against and the asset build every build of it runs. |
 | Shell | `JAG.Capsule.Runtime`, the host, which brings SDL3. |
-| Build | `JAG.Capsule.Build`, the build it runs, and any importer package. |
 
-Build-time code reaches only the build project, and none of it ships with the game. The logic and shell
-projects also state their role, which the build and the generators read:
+No build-time code ships with the game. Each project also states its role, which the build and the
+generators read:
 
 ```xml
 <!-- src/MyGame.Game/MyGame.Game.csproj -->
@@ -68,7 +74,6 @@ projects also state their role, which the build and the generators read:
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <CapsuleGameLogic>true</CapsuleGameLogic>
-    <CapsuleBuildProject>../MyGame.Build/MyGame.Build.csproj</CapsuleBuildProject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -89,64 +94,46 @@ projects also state their role, which the build and the generators read:
     <ProjectReference Include="../MyGame.Game/MyGame.Game.csproj" />
   </ItemGroup>
 </Project>
-
-<!-- src/MyGame.Build/MyGame.Build.csproj -->
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="JAG.Capsule.Build" Version="[{YOUR_PINNED_VERSION}]" />
-  </ItemGroup>
-</Project>
 ```
 
 The pinned version is a Capsule release on NuGet.org, each tagged `v<version>` in the engine repository
 ([`RELEASING.md`](../RELEASING.md)).
 
-The build project's `Program.cs` runs the asset build:
-
-```csharp
-return Capsule.Build.CapsuleBuild.Configure(args).Run();
-```
-
-Build-wide settings and importers are [`packages.md`](packages.md#the-build-project). A shell is
+An importer, or a source or fallback language other than English, takes a
+[build project](packages.md#the-build-project) as well. A game's translations need none. A shell is
 a console app, and a Windows-subsystem app in Release, where a double-click opens no console. A test
 driving `EngineBuilder.RunHeadless` also references `JAG.Capsule.Runtime`.
 
-To build against clones instead, one git-ignored `Directory.Build.local.props` names them and imports the
-engine clone's `build/Capsule.Build.props`:
+To build against an engine clone instead, a git-ignored `Directory.Build.local.props` names it and imports
+its `build/Capsule.Build.props`:
 
 ```xml
 <!-- Directory.Build.local.props -->
 <Project>
   <PropertyGroup>
     <CapsuleSourcePath>../capsule-engine</CapsuleSourcePath>
-    <CapsuleSourceOverrides>Acme.Capsule.Notes=../acme-capsule-notes</CapsuleSourceOverrides>
   </PropertyGroup>
   <Import Project="$(CapsuleSourcePath)/build/Capsule.Build.props" Condition="'$(CapsuleSourcePath)' != ''" />
 </Project>
 ```
 
 The committed `Directory.Build.props` imports it the conventional way, and a game that never builds from
-clones needs neither file:
+a clone needs neither file:
 
 ```xml
 <Import Project="$(MSBuildThisFileDirectory)Directory.Build.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
 ```
 
-Every reference to an engine package then becomes its project in the engine clone. An override's clone
-supplies `build/<PackageId>.targets` in place of its package, and needs the engine clone too.
-`-p:CapsuleSourcePath=` builds from the packages whatever the local file says.
+Every reference to an engine package then becomes its project in the clone. `-p:CapsuleSourcePath=` builds
+from the packages whatever the local file says.
 
-Commit each project's `packages.lock.json` and restore CI with `--locked-mode`. A build from clones keeps its
+Commit each project's `packages.lock.json` and restore CI with `--locked-mode`. A build from a clone keeps its
 own lock file under `obj/`.
 
-Capsule's XML comments are its API reference. Every build stages them at `artifacts/capsule-api/` before
-each project compiles, in either mode, with the JSON Schema of every authored format under `schemas/`. The
-staged reference stays current when a build fails against a changed engine API.
+Capsule's XML comments are its API reference. Every build stages them at `artifacts/capsule-api/` before each
+project compiles, in either mode, with the JSON Schema of every authored format under `schemas/`. That is
+beside the repository's `Directory.Build.targets`, else its `Directory.Build.props`, else each project file.
+The staged reference stays current when a build fails against a changed engine API.
 
 ## Commands
 
@@ -194,7 +181,8 @@ asset fails to compile. The marker file's contents are not read.
 
 ## Publishing
 
-Games ship under NativeAOT. No project file sets `PublishAot`. Pass it with a runtime identifier:
+Games ship under NativeAOT. Neither the logic nor the shell project sets `PublishAot`. Pass it with a
+runtime identifier:
 
 ```text
 dotnet publish src/MyGame.Shell --configuration Release --runtime win-x64 --self-contained true -p:PublishAot=true
@@ -268,27 +256,22 @@ to the importing project unless a row says otherwise.
 
 | Property | Value | Effect |
 | --- | --- | --- |
-| `CapsuleGameLogic` | `true` | Enables game-boundary analysis, generates the scene, entity and asset registries, and turns `CapsuleBuildAssets` on. Set it on the host-free logic library. |
+| `CapsuleGameLogic` | `true` | Enables game-boundary analysis, builds the authoring tree under `Assets/`, ships the result under `assets/`, and generates the scene, entity and asset registries. Set it on the host-free logic library. |
 | `CapsuleGameShell` | `true` | Generates `CapsuleBoot`, takes the application icons its logic library derives, else Capsule's defaults, and supplies the default application manifest. Reads no authoring sources. Set it on the executable shell. |
 
-### Authoring sources and output
+### Output
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `CapsuleAssetSourcesDir` | `Assets` under the importing project | Locates the authoring tree. A named directory must exist. |
-| `CapsuleBuildAssets` | `true` for the logic library, else `false` | Reads the authoring tree and ships the result under `assets/`. A role-free test or tool can opt in, and receives no `CapsuleAssets`. |
-| `CapsuleBuildProject` | unset | The game's build project, which a project building assets must name. |
 | `CapsuleShipping` | `true` for the duration of a publish | Switches the build to shipping shape. See [Development builds](#development-builds). |
 | `CapsuleShaderFormats` | the runtime identifier's, as [Publishing](#publishing) names them | The GPU formats a shell's publish carries, separated by `;`: `spirv`, `dxil`, `msl` or a platform module's own. Unset for an unknown runtime identifier, which carries every format. |
 | `CapsuleSymbolsDirectory` | the publish directory's path with `-symbols` appended | Receives a publish's symbols: the native pdb under NativeAOT, the managed pdbs otherwise. |
 
-### Package and source properties
+### Source properties
 
 | Property | Default | Effect |
 | --- | --- | --- |
 | `CapsuleSourcePath` | unset | Points at an engine clone, relative to `Directory.Build.local.props`. |
-| `CapsuleSourceOverrides` | unset | Replaces Capsule-family packages with clones, as `<PackageId>=<path>` separated by `;`, each path relative to the repository root. |
-| `CapsuleApiReferenceDirectory` | `artifacts/capsule-api` | Where the build stages Capsule's XML documentation and schemas. A relative path resolves against the repository root, the directory holding `Directory.Build.targets`, else `Directory.Build.props`, else the project's own directory. |
 | `CapsuleSourceConfiguration` | `Release` | The configuration an engine clone's own projects build in, whatever the game builds. Set `Debug` to step into engine source. |
 
 ### Application icons and manifest

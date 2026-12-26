@@ -13,13 +13,12 @@ tree, `Directory.Build.targets`, `NuGet.package-mode.config` and the engine-only
 `Directory.Build.props`, and sets `CapsuleVersion` there to a release
 ([Consuming Capsule](build-and-publish.md#consuming-capsule)).
 
-## Three projects
+## Two projects
 
 | Project | Role | What it holds |
 | --- | --- | --- |
 | `src/MyGame.Game` | `<CapsuleGameLogic>true</CapsuleGameLogic>` | Scenes, entities, components, the `Assets/` authoring tree. It cannot reach a device, a file or a clock ([logic boundary](architecture.md#logic-boundary)). |
 | `src/MyGame.Shell` | `<CapsuleGameShell>true</CapsuleGameShell>` | The executable. One file, the entry point below. |
-| `src/MyGame.Build` | no role | The asset build's host, a console app referencing `JAG.Capsule.Build`. One file that runs `CapsuleBuild` ([`packages.md`](packages.md#the-build-project)). |
 | `tests/MyGame.Tests` | no role | Headless tests of the logic project ([`testing.md`](testing.md)). |
 
 The project files and their package references are in
